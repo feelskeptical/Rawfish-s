@@ -1,0 +1,87 @@
+### 3. openvidu platform
+
+---
+
+### Comparing OpenVidu
+
+---
+
+### 1) openvidu platform vs openvidu meet 비교
+
+결론: 기존 서비스에 화상회의 덧붙일거면 platform이 맞다.
+
+### 2) openvidu vs LiveKit
+
+- OpenVidu는 LiveKit의 custom fork입니다. LiveKit과 100% 호환됩니다: LiveKit용으로 구축된 모든 애플리케이션은 OpenVidu와 호환됩니다.
+- OpenVidu는 LiveKit의 모든 오픈소스 기능을 제공하고 모든 SDK를 지원하지만, 추가 기능, API 및 내부 개선 사항으로 LiveKit을 확장합니다. 특히 mediasoup과의 통합이 두드러집니다.
+- OpenVidu는 즉시 생산 환경에 적용 가능한 자체 호스팅 솔루션입니다. 고성능, 내결함성, 확장성 및 관측성을 갖춘 클러스터를 자체 호스팅하기 위한 간편한 배포 프로세스를 제공합니다.
+
+### 3) **OpenVidu COMMUNITY vs LiveKit Open Source**
+
+**OpenVidu Community가 LiveKit Open Source 위에 제공하는 것**
+
+> 👉 “LiveKit을 바로 실전에서 쓰기 좋게 패키징한 환경”
+> 
+1. **Egress / Ingress 완전 통합**
+    - 녹화·미디어 유입 기능을 위한
+        
+        Egress / Ingress + Redis가 **미리 연동**
+        
+    - 복잡한 설정 없이 바로 사용 가능
+2. **녹화 파일 저장소 기본 제공**
+    - Egress 녹화 결과를 저장할 **S3 호환 스토리지(Minio)** 기본 구성
+3. **관리자 대시보드**
+    - 실시간 + 히스토리 기반 룸 모니터링
+    - 참여자 수, 트랙 수, 녹화/인입 상태 확인 가능
+    - 개발·디버깅에 매우 유용
+4. **OpenVidu Meet 제공**
+    - 즉시 사용 가능한 **완성형 화상회의 앱**
+5. **강력한 로컬 개발 환경**
+    - Docker Compose 기반
+    - LAN 내 모바일 테스트 가능
+    - 인증서 자동 관리까지 포함
+
+### 4) OpenVidu vs mediasoup
+
+**mediasoup**
+
+- WebRTC 기반 **SFU(Media Server)**
+- 매우 **로우레벨(low-level) API** 제공
+- 실시간 애플리케이션을 **완전 커스텀**으로 구현 가능
+- SFU 중에서도 **성능이 매우 뛰어남**으로 유명
+- 대신, 직접 사용하려면 WebRTC·네트워크·시그널링에 대한 깊은 이해 필요
+
+**OpenVidu**
+
+- mediasoup를 **내부 엔진으로 사용**
+- mediasoup를 **LiveKit Open Source의 핵심 WebRTC 엔진**으로 내장
+- 결과적으로:
+    - **LiveKit의 강력하고 편리한 API·SDK**
+    - **mediasoup의 최상급 성능**
+        
+        을 동시에 제공
+        
+
+### Developing your OpenVidu app
+
+---
+
+어플리케이션에 OpenVidu 통합할 때 수행하는 일반적인 작업
+
+**Genearting access token**
+
+- 클라이언트가 룸에 연결하기 위해서는 액세스 토큰이 필요함.
+
+**Mange Rooms**
+
+- Connect to a Room
+- Disconnect from a Room
+- Publish a Track
+    - 카메라랑 마이크 on
+- Mute/Unmute a Track
+    - 카메라랑 마이크 off
+- Unpublish a Track
+    - 이것도 송출 끄는거인듯?
+- Send messages
+
+등등등…
