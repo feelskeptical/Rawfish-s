@@ -1,0 +1,66 @@
+
+
+### 1️⃣ 평가 파이프라인 구조 분리
+
+기존 실시간 STT 코드와 평가 코드를 분리하여 **재현성과 디버깅 용이성** 확보.
+
+* `pcm_convert.py`
+
+  * 16kHz / 16bit / mono / little-endian **PCM → WAV 변환**
+* `stt_runner.py`
+
+  * `faster-whisper` 기반 **WAV → 텍스트 추론**
+* `eval_metrics.py`
+
+  * **허용 처리((A)/(B))**
+  * **불필요한 특수 토큰 제거**
+  * CER / WER 계산
+* `run_eval.py`
+
+  * 변환 → 추론 → 평가 → 결과 저장 전체 오케스트레이션
+
+---
+
+### 2️⃣ 평가 데이터 전처리 핵심 포인트
+
+* **PCM은 그대로 평가 불가 → WAV 변환 필수**
+* 정답 스크립트(`.trn`)는 **확장자 무관**, 내용만 중요
+* GT 인코딩은 **EUC-KR / UTF-8 자동 처리**
+* `(A)/(B)` 표기는 **정답 허용 처리**로 확장 평가
+
+---
+
+### 3️⃣ CER 왜곡 원인 해결
+
+KsponSpeech 계열 GT에 포함된 **의미 없는 메타 토큰**이 CER을 깎는 문제 발견.
+
+👉 평가 시 제거하도록 처리:
+
+```text
+b/, l/, n/, o/, u/
+```
+
+* 평가 전 **GT/PRED 동일 전처리**
+* 숫자/발음 변형 `(20년)/(이십 년)` 등은 **절대 제거 금지**
+
+---
+
+### 4️⃣ 한국어 특화 Whisper 모델 실험
+
+* 기본 `large-v3-turbo` 외에
+  **`ghost613/faster-whisper-large-v3-turbo-korean`** 모델 테스트
+* Hugging Face에서 **로컬로 직접 다운로드 후 로컬 경로로 로딩**
+
+```bash
+huggingface-cli download ghost613/faster-whisper-large-v3-turbo-korean \
+  --local-dir ./models/faster-whisper-large-v3-turbo-korean \
+  --local-dir-use-symlinks False
+```
+
+```python
+model = WhisperModel(
+    "./models/faster-whisper-large-v3-turbo-korean",
+    device="cuda",
+    compute_type="float16"
+)
+```
