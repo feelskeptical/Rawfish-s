@@ -1,0 +1,62 @@
+### ERD 작성
+
+``` sql
+CREATE TABLE `user` (
+	`사용자 id`	bigint	NOT NULL,
+	`아이디`	varchar	NOT NULL,
+	`비밀번호`	varchar	NOT NULL,
+	`이름`	varchar	NOT NULL,
+	`생성일자`	datetime	NOT NULL,
+	`수정일자`	datetime	NOT NULL
+);
+
+CREATE TABLE `meeting` (
+	`회의 아이디`	bigint	NOT NULL,
+	`회의 제목`	varchar	NOT NULL,
+	`회의 설명`	varchar	NOT NULL,
+	`회의 상태`	enum	NOT NULL,
+	`회의 링크`	text	NOT NULL,
+	`참여 코드`	varchar	NOT NULL,
+	`종료 일자`	datetime	NOT NULL,
+	`시작일자`	datetime	NOT NULL,
+	`수정일자`	datetime	NOT NULL
+);
+
+CREATE TABLE `agenda` (
+	`아젠다 id`	bigint	NOT NULL,
+	`아젠다명`	varchar	NOT NULL,
+	`상태`	enum	NOT NULL,
+	`순서`	int	NOT NULL,
+	`생성일자`	datetime	NOT NULL,
+	`수정일자`	datetime	NOT NULL,
+	`회의 id`	bigint	NOT NULL
+);
+
+CREATE TABLE `meeting_participant` (
+	`회의 참여자 id`	bigint	NOT NULL,
+	`역할`	enum	NOT NULL,
+	`생성일자`	datetime	NOT NULL,
+	`수정일자`	datetime	NOT NULL,
+	`사용자 id`	bigint	NOT NULL,
+	`회의 아이디`	bigint	NOT NULL
+);
+
+ALTER TABLE `user` ADD CONSTRAINT `PK_USER` PRIMARY KEY (
+	`사용자 id`
+);
+
+ALTER TABLE `meeting` ADD CONSTRAINT `PK_MEETING` PRIMARY KEY (
+	`회의 아이디`
+);
+
+ALTER TABLE `agenda` ADD CONSTRAINT `PK_AGENDA` PRIMARY KEY (
+	`아젠다 id`
+);
+
+ALTER TABLE `meeting_participant` ADD CONSTRAINT `PK_MEETING_PARTICIPANT` PRIMARY KEY (
+	`회의 참여자 id`
+);
+
+
+
+```
