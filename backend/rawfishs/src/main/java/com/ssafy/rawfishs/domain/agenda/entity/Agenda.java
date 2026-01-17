@@ -21,17 +21,17 @@ public class Agenda extends BaseTimeEntity {
 
     private boolean isChecked;
 
-    private int order;
+    private int sortOrder;
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "meeting_id", nullable = false)
     private Meeting meeting;
 
     @Builder
-    private Agenda(String title, boolean isChecked, int order, Meeting meeting) {
+    private Agenda(String title, boolean isChecked, int sortOrder, Meeting meeting) {
         this.title = title;
         this.isChecked = isChecked;
-        this.order = order;
+        this.sortOrder = sortOrder;
         this.meeting = meeting;
     }
 }

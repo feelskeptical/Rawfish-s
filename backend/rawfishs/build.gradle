@@ -37,6 +37,10 @@ dependencies {
 	implementation("org.springdoc:springdoc-openapi-starter-webmvc-ui:3.0.1")
 	implementation("io.swagger.core.v3:swagger-annotations:2.2.41")
 
+	// dotenv
+	implementation(platform("me.paulschwarz:spring-dotenv-bom:5.1.0"))
+	developmentOnly("me.paulschwarz:springboot4-dotenv")
+
 	// mysql
 	runtimeOnly 'com.mysql:mysql-connector-j'
 
