@@ -38,10 +38,10 @@ dependencies {
 	implementation("io.swagger.core.v3:swagger-annotations:2.2.41")
 
 	// mysql
-	//runtimeOnly 'com.mysql:mysql-connector-j'
+	runtimeOnly 'com.mysql:mysql-connector-j'
 
 	// spring data jpa
-	//implementation 'org.springframework.boot:spring-boot-starter-data-jpa'
+	implementation 'org.springframework.boot:spring-boot-starter-data-jpa'
 
 	// mongodb
 	implementation 'org.springframework.boot:spring-boot-starter-mongodb'
