@@ -1,8 +1,6 @@
 package com.ssafy.rawfishs.presentation.config;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.ssafy.rawfishs.presentation.annontation.ApiDocsErrorType;
-import io.swagger.v3.core.jackson.ModelResolver;
 import io.swagger.v3.oas.models.Components;
 import io.swagger.v3.oas.models.OpenAPI;
 import io.swagger.v3.oas.models.info.Info;
@@ -48,11 +46,6 @@ public class SwaggerConfig {
                 .info(info())
                 .addSecurityItem(new SecurityRequirement().addList(JWT))
                 .components(new Components().addSecuritySchemes(JWT, securityScheme));
-    }
-
-    @Bean
-    ModelResolver modelResolver(ObjectMapper objectMapper) {
-        return new ModelResolver(objectMapper);
     }
 
     @Bean

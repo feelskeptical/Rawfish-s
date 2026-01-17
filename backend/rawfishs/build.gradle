@@ -35,6 +35,7 @@ dependencies {
 
 	// swagger
 	implementation("org.springdoc:springdoc-openapi-starter-webmvc-ui:3.0.1")
+	implementation("io.swagger.core.v3:swagger-annotations:2.2.41")
 
 	// mysql
 	//runtimeOnly 'com.mysql:mysql-connector-j'
