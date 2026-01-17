@@ -1,6 +1,7 @@
 package com.ssafy.rawfishs.domain.meetingparticipant.entity;
 
 import com.ssafy.rawfishs.domain.meeting.entity.Meeting;
+import com.ssafy.rawfishs.domain.meetingparticipant.type.Role;
 import com.ssafy.rawfishs.domain.user.entity.User;
 import jakarta.persistence.*;
 import lombok.AccessLevel;
@@ -8,7 +9,6 @@ import lombok.Builder;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 
-import javax.management.relation.Role;
 
 @Getter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
