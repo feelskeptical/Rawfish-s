@@ -1,0 +1,38 @@
+package com.ssafy.rawfishs.domain.meetingparticipant.entity;
+
+import com.ssafy.rawfishs.domain.meeting.entity.Meeting;
+import com.ssafy.rawfishs.domain.user.entity.User;
+import jakarta.persistence.*;
+import lombok.AccessLevel;
+import lombok.Builder;
+import lombok.Getter;
+import lombok.NoArgsConstructor;
+
+import javax.management.relation.Role;
+
+@Getter
+@NoArgsConstructor(access = AccessLevel.PROTECTED)
+@Entity
+public class MeetingParticipant {
+    @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    private Long id;
+
+    @Enumerated(EnumType.STRING)
+    private Role role;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "user_id", nullable = false)
+    private User user;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "meeting_id", nullable = false)
+    private Meeting meeting;
+
+    @Builder
+    private MeetingParticipant(Role role, User user, Meeting meeting) {
+        this.role = role;
+        this.user = user;
+        this.meeting = meeting;
+    }
+}
