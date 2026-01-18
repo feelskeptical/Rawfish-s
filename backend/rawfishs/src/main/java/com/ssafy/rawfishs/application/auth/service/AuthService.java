@@ -1,15 +1,16 @@
-package com.ssafy.rawfishs.application.service;
+package com.ssafy.rawfishs.application.auth.service;
 
-import com.ssafy.rawfishs.application.dto.JwtTokenDto;
-import com.ssafy.rawfishs.application.dto.SignInDto;
-import com.ssafy.rawfishs.application.dto.SignUpDto;
-import com.ssafy.rawfishs.common.auth.jwt.helper.JwtHelper;
+import com.ssafy.rawfishs.application.auth.dto.JwtTokenDto;
+import com.ssafy.rawfishs.application.auth.dto.SignInDto;
+import com.ssafy.rawfishs.application.auth.dto.SignUpDto;
+import com.ssafy.rawfishs.common.auth.cookie.util.CookieUtil;
+import com.ssafy.rawfishs.common.auth.jwt.JwtConstants;
+import com.ssafy.rawfishs.common.auth.jwt.JwtHelper;
 import com.ssafy.rawfishs.common.exception.BusinessException;
 import com.ssafy.rawfishs.common.response.error.ErrorType;
 import com.ssafy.rawfishs.domain.user.entity.User;
 import com.ssafy.rawfishs.domain.user.repository.UserRepository;
 import jakarta.servlet.http.HttpServletResponse;
-import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
@@ -51,5 +52,6 @@ public class AuthService {
 
     public void signOut(String refreshToken, HttpServletResponse response) {
         jwtHelper.deleteRefreshToken(refreshToken, response);
+        CookieUtil.deleteCookie(JwtConstants.REFRESH_TOKEN_COOKIE_KEY, response);
     }
 }

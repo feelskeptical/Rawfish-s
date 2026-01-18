@@ -1,17 +1,16 @@
-package com.ssafy.rawfishs.common.auth.jwt.helper;
+package com.ssafy.rawfishs.common.auth.jwt;
 
 
-import com.ssafy.rawfishs.application.dto.JwtTokenDto;
-import com.ssafy.rawfishs.application.service.RefreshTokenService;
+import com.ssafy.rawfishs.application.auth.dto.JwtTokenDto;
+import com.ssafy.rawfishs.application.auth.service.RefreshTokenService;
 import com.ssafy.rawfishs.common.auth.cookie.util.CookieUtil;
-import com.ssafy.rawfishs.common.auth.jwt.provider.JwtProvider;
 import com.ssafy.rawfishs.common.exception.BusinessException;
 import com.ssafy.rawfishs.common.response.error.ErrorType;
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
-import static com.ssafy.rawfishs.common.auth.jwt.constant.JwtConstants.*;
+import static com.ssafy.rawfishs.common.auth.jwt.JwtConstants.*;
 
 @Component
 @RequiredArgsConstructor
@@ -32,7 +31,7 @@ public class JwtHelper {
         Long userId = jwtProvider.getUserId(refreshToken);
 
         if (!refreshTokenService.existsByUserId(userId)) {
-            throw new BusinessException(ErrorType.INVALID_TOKEN);
+            throw new BusinessException(ErrorType.INVALID_ACCESS_TOKEN);
         }
         refreshTokenService.delete(userId);
 

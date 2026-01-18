@@ -1,4 +1,4 @@
-package com.ssafy.rawfishs.application.dto;
+package com.ssafy.rawfishs.application.auth.dto;
 
 public record JwtTokenDto(String accessToken,
                           String refreshToken

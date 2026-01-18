@@ -1,4 +1,4 @@
-package com.ssafy.rawfishs.common.auth.jwt.constant;
+package com.ssafy.rawfishs.common.auth.jwt;
 
 import lombok.AccessLevel;
 import lombok.NoArgsConstructor;

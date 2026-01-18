@@ -1,6 +1,5 @@
-package com.ssafy.rawfishs.application.service;
+package com.ssafy.rawfishs.application.auth.service;
 
-import com.ssafy.rawfishs.common.auth.jwt.constant.JwtConstants;
 import com.ssafy.rawfishs.infrastructure.redis.service.RedisService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
@@ -8,7 +7,7 @@ import org.springframework.stereotype.Service;
 
 import java.time.Duration;
 
-import static com.ssafy.rawfishs.common.auth.jwt.constant.JwtConstants.*;
+import static com.ssafy.rawfishs.common.auth.jwt.JwtConstants.*;
 
 @Service
 @RequiredArgsConstructor
