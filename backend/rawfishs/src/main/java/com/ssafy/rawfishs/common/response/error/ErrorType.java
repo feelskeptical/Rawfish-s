@@ -8,10 +8,13 @@ import org.springframework.http.HttpStatus;
 @RequiredArgsConstructor
 public enum ErrorType implements BaseErrorType {
 
-    INTERNAL_SERVER_ERROR(HttpStatus.INTERNAL_SERVER_ERROR, "G001", "서버 내부 에러입니다. 관리자에게 문의하세요."),
-    ARGUMENT_VALID_FAILED(HttpStatus.UNPROCESSABLE_ENTITY, "G002", "유효하지 않은 요청 데이터입니다."),
-    NOT_FOUND_URL(HttpStatus.NOT_FOUND, "G003", "존재하지 않는 URL입니다."),
-    ;
+    // GLOBAL
+    INTERNAL_SERVER_ERROR(HttpStatus.INTERNAL_SERVER_ERROR, "GLOBAL_001", "서버 내부 에러입니다. 관리자에게 문의하세요."),
+    ARGUMENT_VALID_FAILED(HttpStatus.UNPROCESSABLE_ENTITY, "GLOBAL_002", "유효하지 않은 요청 데이터입니다."),
+    NOT_FOUND_URL(HttpStatus.NOT_FOUND, "GLOBAL_003", "존재하지 않는 URL입니다."),
+
+    // USER
+    ALREADY_EXIST_USERNAME(HttpStatus.CONFLICT,"USER_001", "이미 존재하는 회원 아이디입니다.");
 
     private final HttpStatus status;
     private final String code;

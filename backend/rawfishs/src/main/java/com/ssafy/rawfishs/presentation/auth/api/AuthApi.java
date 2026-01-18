@@ -1,0 +1,33 @@
+package com.ssafy.rawfishs.presentation.auth.api;
+
+
+import com.ssafy.rawfishs.application.dto.SignUpDto;
+import com.ssafy.rawfishs.common.response.error.ErrorType;
+import com.ssafy.rawfishs.presentation.annontation.ApiDocsErrorType;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.Valid;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.RequestBody;
+
+@Tag(name = "Auth", description = "인증 관련 API")
+public interface AuthApi {
+    @Operation(summary = "회원가입", description = "사용자 정보를 등록하는 API")
+    @ApiResponse(responseCode = "200", description = "회원가입 성공")
+    @ApiDocsErrorType(ErrorType.ALREADY_EXIST_USERNAME)
+    ResponseEntity<?> signUp(
+            @Parameter(
+                    description = "회원 정보",
+                    required = true,
+                    content = @Content(
+                            mediaType = MediaType.APPLICATION_JSON_VALUE,
+                            schema = @Schema(implementation = SignUpDto.Request.class)
+                    )
+            )
+            @RequestBody @Valid SignUpDto.Request request);
+}
