@@ -14,6 +14,7 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.CookieValue;
 import org.springframework.web.bind.annotation.RequestBody;
 
 @Tag(name = "Auth", description = "인증 관련 API")
@@ -50,4 +51,16 @@ public interface AuthApi {
                     )
             )
             @RequestBody @Valid SignInDto.Request request);
+
+    @Operation(summary = "토큰 재발급", description = "Refresh Token을 사용하여 새로운 Access Token과 Refresh Token을 발급하는 API")
+    @ApiResponse(responseCode = "200", description = "토큰 재발급 성공",
+            content = @Content(
+                    mediaType = MediaType.APPLICATION_JSON_VALUE,
+                    schema = @Schema(description = "성공 응답 (Access Token은 Authorization 헤더, Refresh Token은 쿠키로 전달됨)")
+            )
+    )
+    @ApiDocsErrorType(ErrorType.COOKIE_NOT_FOND)
+    ResponseEntity<?> reissueToken(
+            @Parameter(description = "Refresh Token (쿠키)", required = false)
+            @CookieValue(name = "refreshToken", required = false) String refreshToken);
 }

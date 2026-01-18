@@ -4,6 +4,9 @@ import com.ssafy.rawfishs.application.dto.JwtTokenDto;
 import com.ssafy.rawfishs.application.dto.SignInDto;
 import com.ssafy.rawfishs.application.dto.SignUpDto;
 import com.ssafy.rawfishs.application.service.AuthService;
+import com.ssafy.rawfishs.common.auth.jwt.constant.JwtConstants;
+import com.ssafy.rawfishs.common.exception.BusinessException;
+import com.ssafy.rawfishs.common.response.error.ErrorType;
 import com.ssafy.rawfishs.common.response.success.SuccessResponse;
 import com.ssafy.rawfishs.common.auth.cookie.util.CookieUtil;
 import com.ssafy.rawfishs.presentation.auth.api.AuthApi;
@@ -11,10 +14,7 @@ import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseCookie;
 import org.springframework.http.ResponseEntity;
-import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.RequestBody;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.bind.annotation.*;
 
 import java.time.Duration;
 
@@ -38,6 +38,16 @@ public class AuthController implements AuthApi {
     @PostMapping("/sign-in")
     public ResponseEntity<?> signIn(@RequestBody @Valid SignInDto.Request request) {
         JwtTokenDto jwtTokenDto = authService.signIn(request);
+        return buildTokenResponse(jwtTokenDto);
+    }
+
+    @Override
+    @PostMapping("/reissue")
+    public ResponseEntity<?> reissueToken(@CookieValue(name = REFRESH_TOKEN_COOKIE_KEY, required = false) String refreshToken) {
+        if (refreshToken == null) {
+            throw new BusinessException(ErrorType.COOKIE_NOT_FOND);
+        }
+        JwtTokenDto jwtTokenDto = authService.reissueToken(refreshToken);
         return buildTokenResponse(jwtTokenDto);
     }
 
