@@ -1,6 +1,7 @@
 package com.ssafy.rawfishs.presentation.auth.api;
 
 
+import com.ssafy.rawfishs.application.dto.SignInDto;
 import com.ssafy.rawfishs.application.dto.SignUpDto;
 import com.ssafy.rawfishs.common.response.error.ErrorType;
 import com.ssafy.rawfishs.presentation.annontation.ApiDocsErrorType;
@@ -30,4 +31,23 @@ public interface AuthApi {
                     )
             )
             @RequestBody @Valid SignUpDto.Request request);
+
+    @Operation(summary = "로그인", description = "사용자 로그인 및 JWT 토큰 발급 API")
+    @ApiResponse(responseCode = "200", description = "로그인 성공",
+            content = @Content(
+                    mediaType = MediaType.APPLICATION_JSON_VALUE,
+                    schema = @Schema(description = "성공 응답 (Access Token은 Authorization 헤더, Refresh Token은 쿠키로 전달됨)")
+            )
+    )
+    @ApiDocsErrorType({ErrorType.INVALID_CREDENTIALS, ErrorType.FAILED_AUTHENTICATION})
+    ResponseEntity<?> signIn(
+            @Parameter(
+                    description = "로그인 정보 (uid, password)",
+                    required = true,
+                    content = @Content(
+                            mediaType = MediaType.APPLICATION_JSON_VALUE,
+                            schema = @Schema(implementation = SignUpDto.Request.class)
+                    )
+            )
+            @RequestBody @Valid SignInDto.Request request);
 }

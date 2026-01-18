@@ -1,10 +1,14 @@
 package com.ssafy.rawfishs.application.service;
 
+import com.ssafy.rawfishs.application.dto.JwtTokenDto;
+import com.ssafy.rawfishs.application.dto.SignInDto;
 import com.ssafy.rawfishs.application.dto.SignUpDto;
+import com.ssafy.rawfishs.common.auth.jwt.helper.JwtHelper;
 import com.ssafy.rawfishs.common.exception.BusinessException;
 import com.ssafy.rawfishs.common.response.error.ErrorType;
 import com.ssafy.rawfishs.domain.user.entity.User;
 import com.ssafy.rawfishs.domain.user.repository.UserRepository;
+import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
@@ -15,6 +19,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class AuthService {
     private final UserRepository userRepository;
     private final PasswordEncoder passwordEncoder;
+    private final JwtHelper jwtHelper;
 
     @Transactional
     public void signup(SignUpDto.Request request) {
@@ -25,5 +30,17 @@ public class AuthService {
         String encodedPassword = passwordEncoder.encode(request.password());
         User user = request.toEntity(encodedPassword);
         userRepository.save(user);
+    }
+
+    @Transactional(readOnly = true)
+    public JwtTokenDto signIn(SignInDto.Request request) {
+        User user = userRepository.findByUsername(request.username())
+                .orElseThrow(() -> new BusinessException(ErrorType.INVALID_CREDENTIALS));
+
+        if (!passwordEncoder.matches(request.password(), user.getPassword())) {
+            throw new BusinessException(ErrorType.FAILED_AUTHENTICATION);
+        }
+
+        return jwtHelper.createToken(user.getId(), user.getUsername());
     }
 }
