@@ -1,10 +1,10 @@
 package com.ssafy.rawfishs.presentation.auth.controller;
 
-import com.ssafy.rawfishs.application.dto.JwtTokenDto;
-import com.ssafy.rawfishs.application.dto.SignInDto;
-import com.ssafy.rawfishs.application.dto.SignUpDto;
-import com.ssafy.rawfishs.application.service.AuthService;
-import com.ssafy.rawfishs.common.auth.jwt.constant.JwtConstants;
+import com.ssafy.rawfishs.application.auth.dto.JwtTokenDto;
+import com.ssafy.rawfishs.application.auth.dto.SignInDto;
+import com.ssafy.rawfishs.application.auth.dto.SignUpDto;
+import com.ssafy.rawfishs.application.auth.service.AuthService;
+import com.ssafy.rawfishs.common.auth.jwt.JwtConstants;
 import com.ssafy.rawfishs.common.exception.BusinessException;
 import com.ssafy.rawfishs.common.response.error.ErrorType;
 import com.ssafy.rawfishs.common.response.success.SuccessResponse;
@@ -19,7 +19,7 @@ import org.springframework.web.bind.annotation.*;
 
 import java.time.Duration;
 
-import static com.ssafy.rawfishs.common.auth.jwt.constant.JwtConstants.*;
+import static com.ssafy.rawfishs.common.auth.jwt.JwtConstants.*;
 import static org.springframework.http.HttpHeaders.*;
 
 @RestController

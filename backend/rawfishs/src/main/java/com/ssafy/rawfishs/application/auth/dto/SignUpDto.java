@@ -1,4 +1,4 @@
-package com.ssafy.rawfishs.application.dto;
+package com.ssafy.rawfishs.application.auth.dto;
 
 import com.ssafy.rawfishs.domain.user.entity.User;
 import io.swagger.v3.oas.annotations.media.Schema;

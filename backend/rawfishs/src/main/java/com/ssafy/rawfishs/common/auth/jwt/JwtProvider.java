@@ -1,4 +1,4 @@
-package com.ssafy.rawfishs.common.auth.jwt.provider;
+package com.ssafy.rawfishs.common.auth.jwt;
 
 import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.Jwts;

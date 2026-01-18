@@ -1,8 +1,8 @@
 package com.ssafy.rawfishs.presentation.auth.api;
 
 
-import com.ssafy.rawfishs.application.dto.SignInDto;
-import com.ssafy.rawfishs.application.dto.SignUpDto;
+import com.ssafy.rawfishs.application.auth.dto.SignInDto;
+import com.ssafy.rawfishs.application.auth.dto.SignUpDto;
 import com.ssafy.rawfishs.common.response.error.ErrorType;
 import com.ssafy.rawfishs.presentation.annontation.ApiDocsErrorType;
 import io.swagger.v3.oas.annotations.Operation;
