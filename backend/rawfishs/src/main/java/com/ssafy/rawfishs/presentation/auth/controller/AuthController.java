@@ -10,6 +10,7 @@ import com.ssafy.rawfishs.common.response.error.ErrorType;
 import com.ssafy.rawfishs.common.response.success.SuccessResponse;
 import com.ssafy.rawfishs.common.auth.cookie.util.CookieUtil;
 import com.ssafy.rawfishs.presentation.auth.api.AuthApi;
+import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseCookie;
@@ -49,6 +50,14 @@ public class AuthController implements AuthApi {
         }
         JwtTokenDto jwtTokenDto = authService.reissueToken(refreshToken);
         return buildTokenResponse(jwtTokenDto);
+    }
+
+    @Override
+    @PostMapping("/sign-out")
+    public ResponseEntity<?> signOut(@CookieValue(name = JwtConstants.REFRESH_TOKEN_COOKIE_KEY, required = false) String refreshToken,
+                                     HttpServletResponse response) {
+        authService.signOut(refreshToken, response);
+        return ResponseEntity.ok(SuccessResponse.ok());
     }
 
     private static ResponseEntity<?> buildTokenResponse(JwtTokenDto jwtTokenDto) {

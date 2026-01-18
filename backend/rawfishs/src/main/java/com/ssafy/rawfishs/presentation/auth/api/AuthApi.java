@@ -11,6 +11,7 @@ import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -63,4 +64,10 @@ public interface AuthApi {
     ResponseEntity<?> reissueToken(
             @Parameter(description = "Refresh Token (쿠키)", required = false)
             @CookieValue(name = "refreshToken", required = false) String refreshToken);
+
+    @Operation(summary = "로그아웃", description = "사용자 로그아웃 및 Refresh Token 삭제 API")
+    @ApiResponse(responseCode = "200", description = "로그아웃 성공")
+    ResponseEntity<?> signOut(
+            @Parameter(description = "Refresh Token (쿠키)", required = false)
+            @CookieValue(name = "refreshToken", required = false) String refreshToken, HttpServletResponse response);
 }

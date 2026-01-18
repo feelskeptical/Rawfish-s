@@ -8,6 +8,7 @@ import com.ssafy.rawfishs.common.exception.BusinessException;
 import com.ssafy.rawfishs.common.response.error.ErrorType;
 import com.ssafy.rawfishs.domain.user.entity.User;
 import com.ssafy.rawfishs.domain.user.repository.UserRepository;
+import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -48,5 +49,7 @@ public class AuthService {
         return jwtHelper.reissueToken(refreshToken);
     }
 
-
+    public void signOut(String refreshToken, HttpServletResponse response) {
+        jwtHelper.deleteRefreshToken(refreshToken, response);
+    }
 }
