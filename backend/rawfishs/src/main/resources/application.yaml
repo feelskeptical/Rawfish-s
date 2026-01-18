@@ -7,7 +7,7 @@ spring:
 
   jpa:
     hibernate:
-      ddl-auto: create
+      ddl-auto: update
     show-sql: true
     open-in-view: false
 
@@ -18,3 +18,9 @@ spring:
       password: ${REDIS_PASSWORD:}
       ssl:
         enabled: ${REDIS_SSL_ENABLED:false}
+
+jwt:
+  secret: ${JWT_SECRET_KEY:rawfishs-secret-key}
+  access-expiration: ${JWT_ACCESS_TOKEN_EXPIRATION:3600000}
+  refresh-expiration: ${JWT_REFRESH_TOKEN_EXPIRATION:86400000}
+  issuer: ${JWT_ISSUER:rawfishs}
