@@ -1,0 +1,26 @@
+spring:
+  datasource:
+    driver-class-name: com.mysql.cj.jdbc.Driver
+    url: jdbc:mysql://${DATABASE_HOST:localhost}:${DATABASE_PORT:3306}/${DATABASE_NAME:rawfishs}
+    username: ${DATABASE_USER:ssafy}
+    password: ${DATABASE_PASSWORD:}
+
+  jpa:
+    hibernate:
+      ddl-auto: update
+    show-sql: true
+    open-in-view: false
+
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+      password: ${REDIS_PASSWORD:}
+      ssl:
+        enabled: ${REDIS_SSL_ENABLED:false}
+
+jwt:
+  secret: ${JWT_SECRET_KEY:rawfishs-secret-key}
+  access-expiration: ${JWT_ACCESS_TOKEN_EXPIRATION:3600000}
+  refresh-expiration: ${JWT_REFRESH_TOKEN_EXPIRATION:86400000}
+  issuer: ${JWT_ISSUER:rawfishs}
