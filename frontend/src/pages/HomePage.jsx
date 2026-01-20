@@ -66,7 +66,6 @@ const HomePage = () => {
       sx={{
         minHeight: '100vh',
         bgcolor: theme.palette.background.default,
-        overflow: 'auto',
       }}
     >
       <HomeHeader username={username} onLogout={handleLogout} />

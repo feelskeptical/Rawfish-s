@@ -60,7 +60,6 @@ const LandingPage = () => {
       sx={{
         minHeight: '100vh',
         bgcolor: theme.palette.background.default,
-        overflow: 'auto',
       }}
     >
       <LandingHeader

@@ -113,7 +113,6 @@ const CreateMeetingPage = () => {
         minHeight: '100vh',
         bgcolor: theme.palette.background.default,
         py: { xs: 4, sm: 6, md: 8 },
-        overflow: 'auto',
       }}
     >
       <Container maxWidth="md">

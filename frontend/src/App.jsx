@@ -19,12 +19,12 @@ export default function App() {
               },
               'html, body': {
                 width: '100%',
-                height: '100%',
-                overflow: 'hidden',
+                minHeight: '100vh',
+                overflow: 'auto',
               },
               '#root': {
                 width: '100%',
-                height: '100%',
+                minHeight: '100vh',
               },
             }}
           />

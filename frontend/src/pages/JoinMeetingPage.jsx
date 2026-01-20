@@ -118,7 +118,6 @@ const JoinMeetingPage = () => {
         display: 'flex',
         alignItems: 'center',
         py: { xs: 4, sm: 6, md: 8 },
-        position: 'relative',
       }}
     >
       {/* Back Button */}
