@@ -20,7 +20,7 @@ const AppRouter = () => {
       <Route path="/create" element={<CreateMeetingPage />} />
       <Route path="/media-setup" element={<MediaSetupPage />} />
       <Route path="/meeting/:roomId" element={<MeetingRoomPage />} />
-      <Route path="/summary/:roomId" element={<MeetingSummaryPage />} />
+      <Route path="/summary" element={<MeetingSummaryPage />} />
     </Routes>
   );
 };
