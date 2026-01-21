@@ -3,6 +3,70 @@ import { Box, Stack, IconButton, Typography } from '@mui/material';
 import { useTheme, alpha } from '@mui/material/styles';
 import { Mic, MicOff, Video, VideoOff, MonitorUp, Hand, Settings, PhoneOff, Clock } from 'lucide-react';
 
+// ActionButton을 외부로 이동하여 불필요한 리렌더링 방지
+const ActionButton = ({ icon, label, isActive, critical, onClick, theme }) => (
+  <Stack
+    alignItems="center"
+    spacing={0.5}
+    onClick={onClick}
+    sx={{
+      cursor: 'pointer',
+      userSelect: 'none',
+    }}
+  >
+    <IconButton
+      sx={{
+        width: 56,
+        height: 56,
+        bgcolor: critical
+          ? theme.palette.error.light
+          : isActive
+          ? alpha(theme.palette.primary.main, 0.15)
+          : alpha(theme.palette.text.disabled, 0.1),
+        border: critical
+          ? `2px solid ${theme.palette.error.border}`
+          : isActive
+          ? `2px solid ${alpha(theme.palette.primary.main, 0.3)}`
+          : `2px solid ${alpha(theme.palette.text.disabled, 0.2)}`,
+        color: critical
+          ? theme.palette.error.main
+          : isActive
+          ? theme.palette.primary.main
+          : theme.palette.text.disabled,
+        transition: 'all 0.2s ease',
+        pointerEvents: 'none',
+        '&:hover': {
+          bgcolor: critical
+            ? alpha(theme.palette.error.main, 0.25)
+            : isActive
+            ? alpha(theme.palette.primary.main, 0.25)
+            : alpha(theme.palette.text.disabled, 0.2),
+          transform: 'translateY(-2px)',
+        },
+        '&:active': {
+          transform: 'translateY(0)',
+        },
+      }}
+    >
+      {icon}
+    </IconButton>
+    <Typography
+      sx={{
+        fontSize: '12px',
+        fontWeight: 500,
+        color: critical
+          ? theme.palette.error.main
+          : isActive
+          ? theme.palette.primary.main
+          : theme.palette.text.disabled,
+        pointerEvents: 'none',
+      }}
+    >
+      {label}
+    </Typography>
+  </Stack>
+);
+
 const InteractionArea = ({
   isMicOn,
   isCameraOn,
@@ -16,59 +80,6 @@ const InteractionArea = ({
   onSettingsClick,
 }) => {
   const theme = useTheme();
-  const ActionButton = ({ icon, label, isActive, critical, onClick }) => (
-    <Stack alignItems="center" spacing={0.5}>
-      <IconButton
-        onClick={onClick}
-        sx={{
-          width: 56,
-          height: 56,
-          bgcolor: critical
-            ? theme.palette.error.light
-            : isActive
-            ? alpha(theme.palette.primary.main, 0.15)
-            : alpha(theme.palette.text.disabled, 0.1),
-          border: critical
-            ? `2px solid ${theme.palette.error.border}`
-            : isActive
-            ? `2px solid ${alpha(theme.palette.primary.main, 0.3)}`
-            : `2px solid ${alpha(theme.palette.text.disabled, 0.2)}`,
-          color: critical
-            ? theme.palette.error.main
-            : isActive
-            ? theme.palette.primary.main
-            : theme.palette.text.disabled,
-          transition: 'all 0.2s ease',
-          '&:hover': {
-            bgcolor: critical
-              ? alpha(theme.palette.error.main, 0.25)
-              : isActive
-              ? alpha(theme.palette.primary.main, 0.25)
-              : alpha(theme.palette.text.disabled, 0.2),
-            transform: 'translateY(-2px)',
-          },
-          '&:active': {
-            transform: 'translateY(0)',
-          },
-        }}
-      >
-        {icon}
-      </IconButton>
-      <Typography
-        sx={{
-          fontSize: '12px',
-          fontWeight: 500,
-          color: critical
-            ? theme.palette.error.main
-            : isActive
-            ? theme.palette.primary.main
-            : theme.palette.text.disabled,
-        }}
-      >
-        {label}
-      </Typography>
-    </Stack>
-  );
 
   return (
     <Box
@@ -89,6 +100,7 @@ const InteractionArea = ({
           isActive={isMicOn}
           critical={!isMicOn}
           onClick={onMicToggle}
+          theme={theme}
         />
 
         <ActionButton
@@ -97,6 +109,7 @@ const InteractionArea = ({
           isActive={isCameraOn}
           critical={!isCameraOn}
           onClick={onCameraToggle}
+          theme={theme}
         />
 
         <ActionButton
@@ -104,6 +117,7 @@ const InteractionArea = ({
           label={isScreenSharing ? '공유 중지' : '화면 공유'}
           isActive={isScreenSharing}
           onClick={onScreenShareToggle}
+          theme={theme}
         />
 
         <ActionButton
@@ -111,6 +125,7 @@ const InteractionArea = ({
           label="발언 요청"
           isActive={false}
           onClick={onSpeakRequest}
+          theme={theme}
         />
 
         <Box
@@ -127,6 +142,7 @@ const InteractionArea = ({
           label="타이머"
           isActive={false}
           onClick={onTimerClick}
+          theme={theme}
         />
 
         <ActionButton
@@ -134,6 +150,7 @@ const InteractionArea = ({
           label="설정"
           isActive={false}
           onClick={onSettingsClick}
+          theme={theme}
         />
 
         <Box

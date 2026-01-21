@@ -140,7 +140,79 @@ class OpenViduService {
   }
 
   /**
-   * Toggle audio
+   * Toggle audio with specific device handling (stops track to turn off light)
+   * @param {boolean} enabled - Enable/disable audio
+   * @param {string} deviceId - Device ID to use when enabling
+   */
+  async toggleAudioWithDevice(enabled, deviceId) {
+    if (!this.publisher) return;
+
+    try {
+      if (enabled) {
+        // Turning ON: Get new track and replace
+        const constraints = {
+          audio: deviceId ? { deviceId: { exact: deviceId } } : true,
+          video: false,
+        };
+        const mediaStream = await navigator.mediaDevices.getUserMedia(constraints);
+        const newTrack = mediaStream.getAudioTracks()[0];
+
+        if (newTrack) {
+          await this.publisher.replaceTrack(newTrack);
+          this.publisher.publishAudio(true);
+        }
+      } else {
+        // Turning OFF: Publish false then stop track
+        this.publisher.publishAudio(false);
+        const audioTrack = this.publisher.stream.getMediaStream().getAudioTracks()[0];
+        if (audioTrack) {
+          audioTrack.stop();
+        }
+      }
+    } catch (error) {
+      console.error('Error toggling audio:', error);
+      throw error;
+    }
+  }
+
+  /**
+   * Toggle video with specific device handling (stops track to turn off light)
+   * @param {boolean} enabled - Enable/disable video
+   * @param {string} deviceId - Device ID to use when enabling
+   */
+  async toggleVideoWithDevice(enabled, deviceId) {
+    if (!this.publisher) return;
+
+    try {
+      if (enabled) {
+        // Turning ON: Get new track and replace
+        const constraints = {
+          video: deviceId ? { deviceId: { exact: deviceId } } : true,
+          audio: false,
+        };
+        const mediaStream = await navigator.mediaDevices.getUserMedia(constraints);
+        const newTrack = mediaStream.getVideoTracks()[0];
+
+        if (newTrack) {
+          await this.publisher.replaceTrack(newTrack);
+          this.publisher.publishVideo(true);
+        }
+      } else {
+        // Turning OFF: Publish false then stop track
+        this.publisher.publishVideo(false);
+        const videoTrack = this.publisher.stream.getMediaStream().getVideoTracks()[0];
+        if (videoTrack) {
+          videoTrack.stop();
+        }
+      }
+    } catch (error) {
+      console.error('Error toggling video:', error);
+      throw error;
+    }
+  }
+
+  /**
+   * Toggle audio (Legacy: Use toggleAudioWithDevice for hardware control)
    * @param {boolean} enabled - Enable/disable audio
    */
   toggleAudio(enabled) {
@@ -150,7 +222,7 @@ class OpenViduService {
   }
 
   /**
-   * Toggle video
+   * Toggle video (Legacy: Use toggleVideoWithDevice for hardware control)
    * @param {boolean} enabled - Enable/disable video
    */
   toggleVideo(enabled) {
@@ -180,6 +252,18 @@ class OpenViduService {
    */
   disconnect() {
     try {
+      // Stop all media tracks from publisher
+      if (this.publisher && this.publisher.stream) {
+        const mediaStream = this.publisher.stream.getMediaStream();
+        if (mediaStream) {
+          mediaStream.getTracks().forEach((track) => {
+            track.stop();
+            console.log('Stopped track:', track.kind);
+          });
+        }
+      }
+
+      // Disconnect session
       if (this.session) {
         this.session.disconnect();
       }
@@ -326,11 +410,19 @@ class OpenViduService {
 
       // Return cleanup function
       return () => {
-        if (animationId) {
-          cancelAnimationFrame(animationId);
+        try {
+          if (animationId) {
+            cancelAnimationFrame(animationId);
+          }
+          if (microphone && microphone.disconnect) {
+            microphone.disconnect();
+          }
+          if (audioContext && audioContext.state !== 'closed') {
+            audioContext.close();
+          }
+        } catch (error) {
+          console.error('Error cleaning up audio monitoring:', error);
         }
-        microphone.disconnect();
-        audioContext.close();
       };
     } catch (error) {
       console.error('Error monitoring audio level:', error);

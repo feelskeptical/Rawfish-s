@@ -1,72 +1,49 @@
 package com.ssafy.rawfishs.common.auth.security.filter;
 
-import com.ssafy.rawfishs.common.auth.jwt.JwtProvider;
-import io.jsonwebtoken.ExpiredJwtException;
+import com.ssafy.rawfishs.common.auth.jwt.JwtTokenAuthenticator;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
-import org.springframework.http.HttpHeaders;
-import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
-import org.springframework.security.core.userdetails.UserDetails;
-import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.stereotype.Component;
-import org.springframework.util.StringUtils;
+import org.springframework.util.AntPathMatcher;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 import java.io.IOException;
+import java.util.Arrays;
 
-import static com.ssafy.rawfishs.common.auth.jwt.JwtConstants.*;
+import static com.ssafy.rawfishs.common.auth.security.constants.SecurityConstants.*;
+import static org.springframework.http.HttpHeaders.*;
 
+@Slf4j
 @Component
 @RequiredArgsConstructor
 public class JwtAuthenticationFilter extends OncePerRequestFilter {
-    private final JwtProvider jwtProvider;
-    private final UserDetailsService userDetailsService;
+    private final JwtTokenAuthenticator jwtTokenAuthenticator;
+    private final AntPathMatcher antPathMatcher = new AntPathMatcher();
 
     @Override
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain filterChain) throws ServletException, IOException {
-        String authHeader = request.getHeader(HttpHeaders.AUTHORIZATION);
-
-        if (isNotValidAuthHeader(authHeader)) {
-            filterChain.doFilter(request, response);
+        if(isPublicResource(request)){
+            filterChain.doFilter(request,response);
             return;
         }
 
-        String accessToken = resolveAccessToken(authHeader);
-        authenticateUser(accessToken);
+        String authHeader = request.getHeader(AUTHORIZATION);
+        Authentication authentication = jwtTokenAuthenticator.attemptAuthentication(authHeader);
+        SecurityContextHolder.getContext().setAuthentication(authentication);
 
         filterChain.doFilter(request, response);
     }
 
-    private boolean isNotValidAuthHeader(String authHeader) {
-        return authHeader == null || !authHeader.startsWith(ACCESS_TOKEN_HEADER_PREFIX);
-    }
+    private boolean isPublicResource(HttpServletRequest request) {
+        String requestURI = request.getRequestURI();
 
-    private String resolveAccessToken(String authHeader) {
-        String accessToken = resolveToken(authHeader);
-
-        if (jwtProvider.isExpired(accessToken)) {
-            throw new ExpiredJwtException(null, null, "");
-        }
-
-        return accessToken;
-    }
-
-    private void authenticateUser(String accessToken) {
-        String userId = String.valueOf(jwtProvider.getUserId(accessToken));
-        UserDetails userDetails = userDetailsService.loadUserByUsername(userId);
-
-        UsernamePasswordAuthenticationToken authToken = new UsernamePasswordAuthenticationToken(userDetails, null, userDetails.getAuthorities());
-        SecurityContextHolder.getContext().setAuthentication(authToken);
-    }
-
-    private String resolveToken(String authHeader) {
-        if (StringUtils.hasText(authHeader) && authHeader.startsWith(ACCESS_TOKEN_HEADER_PREFIX)) {
-            return authHeader.substring(ACCESS_TOKEN_HEADER_PREFIX.length());
-        }
-        return "";
+        return Arrays.stream(PUBLIC_ENDPOINTS)
+                .anyMatch(pattern -> antPathMatcher.match(pattern, requestURI));
     }
 }

@@ -14,6 +14,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
+import org.springframework.security.authentication.AuthenticationCredentialsNotFoundException;
 import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
 import tools.jackson.databind.json.JsonMapper;
@@ -30,6 +31,8 @@ public class JwtExceptionFilter extends OncePerRequestFilter {
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain filterChain) throws ServletException, IOException {
         try {
             filterChain.doFilter(request, response);
+        }catch (AuthenticationCredentialsNotFoundException e){
+            setJwtExceptionResponse(response, ErrorType.FAILED_AUTHENTICATION);
         } catch (ExpiredJwtException e) {
             setJwtExceptionResponse(response, ErrorType.EXPIRED_ACCESS_TOKEN);
         } catch (MalformedJwtException e) {

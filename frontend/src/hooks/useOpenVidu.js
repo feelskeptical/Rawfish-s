@@ -71,11 +71,14 @@ export const useOpenVidu = () => {
       (volume) => {
         const isSpeaking = volume > 15; // Threshold for speaking detection
 
-        setParticipants((prev) =>
-          prev.map((p) =>
-            p.id === participantId ? { ...p, isSpeaking } : p
-          )
-        );
+        // Use queueMicrotask to avoid updating state during render
+        queueMicrotask(() => {
+          setParticipants((prev) =>
+            prev.map((p) =>
+              p.id === participantId ? { ...p, isSpeaking } : p
+            )
+          );
+        });
       }
     );
 
@@ -226,13 +229,26 @@ export const useOpenVidu = () => {
       try {
         console.log('[MOCK MODE] Starting local media only...');
 
-        // Get local media stream without OpenVidu
+        // Always get both video and audio tracks, then control them via enabled property
         const stream = await navigator.mediaDevices.getUserMedia({
-          video: videoEnabled,
-          audio: audioEnabled,
+          video: true,
+          audio: true,
         });
 
-        // Create mock publisher-like object
+        // Set initial enabled state based on user preferences
+        stream.getVideoTracks().forEach((track) => {
+          track.enabled = videoEnabled;
+        });
+        stream.getAudioTracks().forEach((track) => {
+          track.enabled = audioEnabled;
+        });
+
+        // Create mock publisher-like object with mutable stream state
+        const streamState = {
+          audioActive: audioEnabled,
+          videoActive: videoEnabled,
+        };
+
         const mockPublisher = {
           stream: {
             getMediaStream: () => stream,
@@ -245,8 +261,12 @@ export const useOpenVidu = () => {
                 isGuest: true,
               }),
             },
-            audioActive: audioEnabled,
-            videoActive: videoEnabled,
+            get audioActive() {
+              return streamState.audioActive;
+            },
+            get videoActive() {
+              return streamState.videoActive;
+            },
           },
           addVideoElement: (videoElement) => {
             if (videoElement && stream) {
@@ -257,11 +277,13 @@ export const useOpenVidu = () => {
             stream.getAudioTracks().forEach((track) => {
               track.enabled = enabled;
             });
+            streamState.audioActive = enabled;
           },
           publishVideo: (enabled) => {
             stream.getVideoTracks().forEach((track) => {
               track.enabled = enabled;
             });
+            streamState.videoActive = enabled;
           },
         };
 
@@ -498,6 +520,11 @@ export const useOpenVidu = () => {
   const leaveSession = useCallback(
     async (meetingCode) => {
       try {
+        // Prevent multiple cleanup calls
+        if (sessionState.isConnected === false && !localStream) {
+          return; // Already cleaned up
+        }
+
         // Stop all audio monitoring
         audioMonitorsRef.current.forEach((stopFn) => stopFn());
         audioMonitorsRef.current.clear();
@@ -508,16 +535,23 @@ export const useOpenVidu = () => {
           // Stop local media tracks
           if (localStream && localStream.stream) {
             const stream = localStream.stream.getMediaStream();
-            stream.getTracks().forEach((track) => track.stop());
+            stream.getTracks().forEach((track) => {
+              track.stop();
+              console.log('[MOCK MODE] Stopped track:', track.kind);
+            });
           }
           console.log('[MOCK MODE] Stopped local media');
         } else {
-          // Disconnect from OpenVidu
+          // Disconnect from OpenVidu (this stops all tracks)
           openViduService.disconnect();
 
           // Notify backend
           if (meetingCode) {
-            await meetingService.leaveSession(meetingCode);
+            try {
+              await meetingService.leaveSession(meetingCode);
+            } catch (error) {
+              console.error('Failed to notify backend about leaving:', error);
+            }
           }
         }
 
@@ -552,70 +586,148 @@ export const useOpenVidu = () => {
    * Toggle microphone
    */
   const toggleMicrophone = useCallback(
-    (enabled) => {
+    async (enabled) => {
       // Check if in mock mode
       const isMockMode = import.meta.env.VITE_MOCK_MODE === 'true';
 
-      if (isMockMode && localStream) {
-        // Toggle audio track directly
-        localStream.publishAudio(enabled);
-      } else {
-        openViduService.toggleAudio(enabled);
-      }
-
-      setMediaDevice((prev) => ({
-        ...prev,
-        audioEnabled: enabled,
-      }));
-
-      // Update local participant
-      setParticipants((prev) => {
-        const localParticipant = prev.find((p) => p.isLocal);
-        if (!localParticipant) return prev;
-
-        // Start or stop audio monitoring
-        if (enabled) {
-          startAudioMonitoring(localStream, localParticipant.id);
+      try {
+        if (isMockMode && localStream) {
+          // Mock Mode: Hard toggle for hardware light control
+          if (enabled) {
+            // Turning ON
+            try {
+              const stream = await navigator.mediaDevices.getUserMedia({
+                audio: {
+                  deviceId: mediaDevice.audioDeviceId
+                    ? { exact: mediaDevice.audioDeviceId }
+                    : undefined,
+                },
+                video: false,
+              });
+              const newTrack = stream.getAudioTracks()[0];
+              
+              if (newTrack) {
+                const currentStream = localStream.stream.getMediaStream();
+                const oldTrack = currentStream.getAudioTracks()[0];
+                if (oldTrack) {
+                  currentStream.removeTrack(oldTrack);
+                  oldTrack.stop();
+                }
+                currentStream.addTrack(newTrack);
+                localStream.publishAudio(true);
+              }
+            } catch (e) {
+              console.error('[MOCK MODE] Failed to restart audio:', e);
+              return; // Don't update state if failed
+            }
+          } else {
+            // Turning OFF
+            localStream.publishAudio(false);
+            const track = localStream.stream.getMediaStream().getAudioTracks()[0];
+            if (track) track.stop();
+          }
         } else {
-          stopAudioMonitoring(localParticipant.id);
+          // Real OpenVidu: Use new method with device handling
+          await openViduService.toggleAudioWithDevice(enabled, mediaDevice.audioDeviceId);
         }
 
-        return prev.map((p) =>
-          p.isLocal ? { ...p, isMicOn: enabled, isSpeaking: false } : p
-        );
-      });
+        setMediaDevice((prev) => ({
+          ...prev,
+          audioEnabled: enabled,
+        }));
+
+        // Get local participant ID before updating state
+        let localParticipantId = null;
+        setParticipants((prev) => {
+          const localParticipant = prev.find((p) => p.isLocal);
+          if (localParticipant) {
+            localParticipantId = localParticipant.id;
+          }
+          return prev.map((p) =>
+            p.isLocal ? { ...p, isMicOn: enabled, isSpeaking: false } : p
+          );
+        });
+
+        // Start or stop audio monitoring (outside of state updater)
+        if (localParticipantId) {
+          if (enabled) {
+            startAudioMonitoring(localStream, localParticipantId);
+          } else {
+            stopAudioMonitoring(localParticipantId);
+          }
+        }
+      } catch (error) {
+        console.error('Error toggling microphone:', error);
+      }
     },
-    [setMediaDevice, setParticipants, localStream, startAudioMonitoring, stopAudioMonitoring]
+    [setMediaDevice, setParticipants, localStream, startAudioMonitoring, stopAudioMonitoring, mediaDevice.audioDeviceId]
   );
 
   /**
    * Toggle camera
    */
   const toggleCamera = useCallback(
-    (enabled) => {
+    async (enabled) => {
       // Check if in mock mode
       const isMockMode = import.meta.env.VITE_MOCK_MODE === 'true';
 
-      if (isMockMode && localStream) {
-        // Toggle video track directly
-        localStream.publishVideo(enabled);
-      } else {
-        openViduService.toggleVideo(enabled);
+      try {
+        if (isMockMode && localStream) {
+          // Mock Mode: Hard toggle for hardware light control
+          if (enabled) {
+            // Turning ON
+            try {
+              const stream = await navigator.mediaDevices.getUserMedia({
+                video: {
+                  deviceId: mediaDevice.videoDeviceId
+                    ? { exact: mediaDevice.videoDeviceId }
+                    : undefined,
+                },
+                audio: false,
+              });
+              const newTrack = stream.getVideoTracks()[0];
+              
+              if (newTrack) {
+                const currentStream = localStream.stream.getMediaStream();
+                const oldTrack = currentStream.getVideoTracks()[0];
+                if (oldTrack) {
+                  currentStream.removeTrack(oldTrack);
+                  oldTrack.stop();
+                }
+                currentStream.addTrack(newTrack);
+                localStream.publishVideo(true);
+              }
+            } catch (e) {
+              console.error('[MOCK MODE] Failed to restart video:', e);
+              return; // Don't update state if failed
+            }
+          } else {
+            // Turning OFF
+            localStream.publishVideo(false);
+            const track = localStream.stream.getMediaStream().getVideoTracks()[0];
+            if (track) track.stop();
+          }
+        } else {
+          // Real OpenVidu: Use new method with device handling
+          await openViduService.toggleVideoWithDevice(enabled, mediaDevice.videoDeviceId);
+        }
+
+        setMediaDevice((prev) => ({
+          ...prev,
+          videoEnabled: enabled,
+        }));
+
+        // Update local participant
+        setParticipants((prev) =>
+          prev.map((p) =>
+            p.isLocal ? { ...p, isCameraOn: enabled } : p
+          )
+        );
+      } catch (error) {
+        console.error('Error toggling camera:', error);
       }
-
-      setMediaDevice((prev) => ({
-        ...prev,
-        videoEnabled: enabled,
-      }));
-
-      // Update local participant
-      setParticipants((prev) =>
-        prev.map((p) =>
-          p.isLocal ? { ...p, isCameraOn: enabled } : p
-        )
-      );
     },
-    [setMediaDevice, setParticipants, localStream]
+    [setMediaDevice, setParticipants, localStream, mediaDevice.videoDeviceId]
   );
 
   /**
