@@ -35,6 +35,8 @@ const MediaSetupPage = () => {
   const navigate = useNavigate();
   const location = useLocation();
   const videoRef = useRef(null);
+  const streamRef = useRef(null);
+  const audioContextRef = useRef(null);
   const [stream, setStream] = useState(null);
   const [videoEnabled, setVideoEnabled] = useState(true);
   const [audioEnabled, setAudioEnabled] = useState(true);
@@ -50,11 +52,21 @@ const MediaSetupPage = () => {
   useEffect(() => {
     initializeMedia();
     return () => {
-      if (stream) {
-        stream.getTracks().forEach(track => track.stop());
+      if (streamRef.current) {
+        streamRef.current.getTracks().forEach(track => track.stop());
+      }
+      if (audioContextRef.current && audioContextRef.current.state !== 'closed') {
+        audioContextRef.current.close();
       }
     };
   }, []);
+
+  // Update video element when stream or videoEnabled changes
+  useEffect(() => {
+    if (stream && videoRef.current && videoEnabled) {
+      videoRef.current.srcObject = stream;
+    }
+  }, [stream, videoEnabled]);
 
   const initializeMedia = async () => {
     try {
@@ -75,9 +87,7 @@ const MediaSetupPage = () => {
       });
 
       setStream(mediaStream);
-      if (videoRef.current) {
-        videoRef.current.srcObject = mediaStream;
-      }
+      streamRef.current = mediaStream;
 
       // Set default devices
       const videoTrack = mediaStream.getVideoTracks()[0];
@@ -99,7 +109,14 @@ const MediaSetupPage = () => {
   };
 
   const setupAudioMonitoring = (mediaStream) => {
+    // Close existing context if any
+    if (audioContextRef.current && audioContextRef.current.state !== 'closed') {
+      audioContextRef.current.close();
+    }
+
     const audioContext = new (window.AudioContext || window.webkitAudioContext)();
+    audioContextRef.current = audioContext;
+
     const analyser = audioContext.createAnalyser();
     const microphone = audioContext.createMediaStreamSource(mediaStream);
     const dataArray = new Uint8Array(analyser.frequencyBinCount);
@@ -108,6 +125,8 @@ const MediaSetupPage = () => {
     analyser.fftSize = 256;
 
     const detectAudio = () => {
+      if (audioContext.state === 'closed') return;
+
       analyser.getByteFrequencyData(dataArray);
       const average = dataArray.reduce((a, b) => a + b) / dataArray.length;
       setAudioLevel(Math.min(average / 128 * 100, 100));
@@ -117,41 +136,90 @@ const MediaSetupPage = () => {
     detectAudio();
   };
 
-  const toggleVideo = () => {
-    if (stream) {
-      const videoTrack = stream.getVideoTracks()[0];
-      videoTrack.enabled = !videoTrack.enabled;
-      setVideoEnabled(videoTrack.enabled);
-    }
+  const toggleVideo = async () => {
+    const newVideoEnabled = !videoEnabled;
+    setVideoEnabled(newVideoEnabled);
+    await refreshMediaStream(newVideoEnabled, audioEnabled);
   };
 
-  const toggleAudio = () => {
-    if (stream) {
-      const audioTrack = stream.getAudioTracks()[0];
-      audioTrack.enabled = !audioTrack.enabled;
-      setAudioEnabled(audioTrack.enabled);
+  const toggleAudio = async () => {
+    const newAudioEnabled = !audioEnabled;
+    setAudioEnabled(newAudioEnabled);
+    await refreshMediaStream(videoEnabled, newAudioEnabled);
+  };
+
+  const refreshMediaStream = async (targetVideoEnabled, targetAudioEnabled) => {
+    try {
+      // 1. Stop existing tracks to ensure hardware light goes off
+      if (streamRef.current) {
+        streamRef.current.getTracks().forEach(track => track.stop());
+      }
+
+      // 2. Prepare constraints based on enabled state and selected devices
+      const constraints = {
+        video: targetVideoEnabled 
+          ? (selectedDevices.video ? { deviceId: { exact: selectedDevices.video } } : true)
+          : false,
+        audio: targetAudioEnabled 
+          ? (selectedDevices.audio ? { deviceId: { exact: selectedDevices.audio } } : true)
+          : false,
+      };
+
+      // 3. If both are disabled, just clear stream and return
+      if (!targetVideoEnabled && !targetAudioEnabled) {
+        setStream(null);
+        streamRef.current = null;
+        return;
+      }
+
+      // 4. Get new stream
+      const newStream = await navigator.mediaDevices.getUserMedia(constraints);
+      
+      // 5. Update state and refs
+      setStream(newStream);
+      streamRef.current = newStream;
+
+      // 6. Setup audio monitoring if audio is present
+      if (targetAudioEnabled) {
+        setupAudioMonitoring(newStream);
+      }
+
+    } catch (err) {
+      console.error('Error refreshing media stream:', err);
+      setError('장치 상태를 변경하는 중 오류가 발생했습니다.');
     }
   };
 
   const handleDeviceChange = async (type, deviceId) => {
     try {
-      if (stream) {
-        stream.getTracks().forEach(track => track.stop());
+      const newSelectedDevices = { ...selectedDevices, [type]: deviceId };
+      setSelectedDevices(newSelectedDevices);
+
+      // Stop existing tracks
+      if (streamRef.current) {
+        streamRef.current.getTracks().forEach(track => track.stop());
       }
 
       const constraints = {
-        video: type === 'video' ? { deviceId: { exact: deviceId } } : { deviceId: selectedDevices.video },
-        audio: type === 'audio' ? { deviceId: { exact: deviceId } } : { deviceId: selectedDevices.audio },
+        video: videoEnabled 
+          ? (type === 'video' ? { deviceId: { exact: deviceId } } : (newSelectedDevices.video ? { deviceId: { exact: newSelectedDevices.video } } : true))
+          : false,
+        audio: audioEnabled 
+          ? (type === 'audio' ? { deviceId: { exact: deviceId } } : (newSelectedDevices.audio ? { deviceId: { exact: newSelectedDevices.audio } } : true))
+          : false,
       };
+
+      if (!videoEnabled && !audioEnabled) {
+        return;
+      }
 
       const newStream = await navigator.mediaDevices.getUserMedia(constraints);
       setStream(newStream);
-      if (videoRef.current) {
-        videoRef.current.srcObject = newStream;
+      streamRef.current = newStream;
+      
+      if (audioEnabled) {
+        setupAudioMonitoring(newStream);
       }
-
-      setSelectedDevices(prev => ({ ...prev, [type]: deviceId }));
-      setupAudioMonitoring(newStream);
     } catch (err) {
       console.error('Device change error:', err);
       setError('장치 변경에 실패했습니다.');

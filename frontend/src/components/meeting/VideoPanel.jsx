@@ -124,6 +124,14 @@ const VideoPanel = ({
   }
 
   // 일반 그리드 모드
+  // 참가자 수에 따라 최대 너비 동적 조정
+  const getMaxWidth = () => {
+    if (participants.length === 1) return "400px";
+    if (participants.length === 2) return "500px";
+    if (participants.length <= 4) return "600px";
+    return "1fr";
+  };
+
   return (
     <Box
       sx={{
@@ -139,7 +147,7 @@ const VideoPanel = ({
         sx={{
           flex: 1,
           display: "grid",
-          gridTemplateColumns: "repeat(auto-fit, minmax(280px, 1fr))",
+          gridTemplateColumns: `repeat(auto-fit, minmax(280px, ${getMaxWidth()}))`,
           gridAutoRows: "min-content",
           alignContent: "center",
           justifyContent: "center",
@@ -177,10 +185,16 @@ const ParticipantThumbnail = ({ participant, compact = false }) => {
 
   // Attach OpenVidu stream to video element
   useEffect(() => {
-    if (participant.streamManager && videoRef.current) {
+    if (participant.streamManager && videoRef.current && participant.isCameraOn) {
       participant.streamManager.addVideoElement(videoRef.current);
     }
-  }, [participant.streamManager]);
+
+    return () => {
+      if (videoRef.current) {
+        videoRef.current.srcObject = null;
+      }
+    };
+  }, [participant.streamManager, participant.isCameraOn]);
 
   return (
     <Box
