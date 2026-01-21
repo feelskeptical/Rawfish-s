@@ -1,4 +1,7 @@
-import React, { useState } from "react";
+/* eslint-disable react-hooks/set-state-in-effect */
+/* eslint-disable no-unused-vars */
+// MeetingRoomPage.jsx
+import { useCallback, useEffect, useState } from "react";
 import { Box } from "@mui/material";
 import ViewingArea from "../components/meeting/ViewingArea";
 import AgendaPanel from "../components/meeting/AgendaPanel";
@@ -10,7 +13,18 @@ import TimerDialog from "../components/meeting/TimerDialog";
 import FloatingTimer from "../components/meeting/FloatingTimer";
 import { useLocation, useNavigate, useParams } from "react-router-dom";
 
+import {
+  cleanupAllMeetingMedia,
+  registerMediaStream,
+  registerCleanup,
+} from "../utils/mediaRegistry"; // ✅ 경로는 프로젝트에 맞게 조정 필요
+
 const MeetingRoomPage = () => {
+  const location = useLocation();
+  const navigate = useNavigate();
+  const { roomId } = useParams();
+
+  const { nickname, videoEnabled, audioEnabled } = location.state || {};
   const [activeRightTab, setActiveRightTab] = useState("transcript");
   const [isMicOn, setIsMicOn] = useState(audioEnabled ?? true);
   const [isCameraOn, setIsCameraOn] = useState(videoEnabled ?? true);
@@ -22,21 +36,63 @@ const MeetingRoomPage = () => {
   const [isSidePanelOpen, setIsSidePanelOpen] = useState(true);
 
   // 타이머 상태 관리
-  const [timerSeconds, setTimerSeconds] = useState(0); // 초기값 0
-  const [initialTimerSeconds, setInitialTimerSeconds] = useState(0); // 전체 시간 (progress bar용)
+  const [timerSeconds, setTimerSeconds] = useState(0);
+  const [initialTimerSeconds, setInitialTimerSeconds] = useState(0);
   const [isTimerRunning, setIsTimerRunning] = useState(false);
   const [isTimerDialogOpen, setIsTimerDialogOpen] = useState(false);
-  const [isTimerVisible, setIsTimerVisible] = useState(false); // 타이머 표시 여부
-  const [isTimerMinimized, setIsTimerMinimized] = useState(false); // 타이머 최소화 여부
+  const [isTimerVisible, setIsTimerVisible] = useState(false);
+  const [isTimerMinimized, setIsTimerMinimized] = useState(false);
 
-  const location = useLocation();
-  const navigate = useNavigate();
-  const { roomId } = useParams();
+  // =========================
+  // ✅ 1) DOM 기반 트랙 정리
+  // =========================
+  const stopAllMediaTracksFromDOM = useCallback(() => {
+    const mediaElements = document.querySelectorAll("video, audio");
 
-  const { nickname, videoEnabled, audioEnabled } = location.state || {};
+    mediaElements.forEach((el) => {
+      try {
+        const stream = el.srcObject;
+        if (stream && typeof stream.getTracks === "function") {
+          stream.getTracks().forEach((track) => track.stop());
+        }
+        el.srcObject = null;
+      } catch (_) {
+        // noop
+      }
+    });
+  }, []);
+
+  // =========================
+  // ✅ 2) 레지스트리 기반 트랙/세션 정리
+  // =========================
+  const stopAllMeetingMedia = useCallback(() => {
+    // DOM에 붙은 트랙 정리
+    stopAllMediaTracksFromDOM();
+
+    // DOM에 안 붙은 트랙/cleanup 정리 (핵심)
+    cleanupAllMeetingMedia();
+  }, [stopAllMediaTracksFromDOM]);
+
+  /**
+   * ✅ 나가기 핸들러
+   * - 트랙/세션 정리 후 summary로 이동
+   */
+  const handleLeave = useCallback(() => {
+    stopAllMeetingMedia();
+    navigate(`/summary/${roomId}`);
+  }, [navigate, roomId, stopAllMeetingMedia]);
+
+  /**
+   * ✅ 언마운트 시에도 무조건 정리
+   */
+  useEffect(() => {
+    return () => {
+      stopAllMeetingMedia();
+    };
+  }, [stopAllMeetingMedia]);
 
   // 타이머 로직
-  React.useEffect(() => {
+  useEffect(() => {
     let interval = null;
     if (isTimerRunning && timerSeconds > 0) {
       interval = setInterval(() => {
@@ -44,19 +100,9 @@ const MeetingRoomPage = () => {
       }, 1000);
     } else if (timerSeconds === 0 && isTimerRunning) {
       setIsTimerRunning(false);
-      // 시간이 다 되면 알림 등 추가 가능
     }
     return () => clearInterval(interval);
   }, [isTimerRunning, timerSeconds]);
-
-  const handleTimerStart = (seconds) => {
-    setTimerSeconds(seconds);
-    setInitialTimerSeconds(seconds);
-    setIsTimerRunning(true);
-    setIsTimerVisible(true);
-    setIsTimerMinimized(false); // 시작 시 펼침 상태로
-    setIsTimerDialogOpen(false);
-  };
 
   const handleTimerReset = () => {
     setIsTimerRunning(false);
@@ -67,7 +113,9 @@ const MeetingRoomPage = () => {
   const formatTime = (totalSeconds) => {
     const minutes = Math.floor(totalSeconds / 60);
     const seconds = totalSeconds % 60;
-    return `${minutes.toString().padStart(2, "0")}:${seconds.toString().padStart(2, "0")}`;
+    return `${minutes.toString().padStart(2, "0")}:${seconds
+      .toString()
+      .padStart(2, "0")}`;
   };
 
   // Mock data
@@ -200,7 +248,7 @@ const MeetingRoomPage = () => {
         <ViewingArea
           currentAgenda={meetingData.currentAgenda}
           focusStatus={meetingData.focusStatus}
-          timer={meetingData.timer} // 기존 타이머 (경과 시간)
+          timer={meetingData.timer}
           totalTime={meetingData.totalTime}
           participantCount={meetingData.participantCount}
           onInfoClick={() => setMeetingInfoOpen(true)}
@@ -227,11 +275,16 @@ const MeetingRoomPage = () => {
           onAgendaAdd={() => console.log("Add agenda")}
           onAgendaEdit={(agenda) => console.log("Edit agenda", agenda)}
         />
+
+        {/* ✅ 핵심: VideoPanel(혹은 스트림 생성 컴포넌트)에 registry 함수 전달 */}
         <VideoPanel
           participants={meetingData.participants}
           isScreenSharing={isScreenSharing}
           screenSharerId={isScreenSharing ? 1 : null}
+          registerMediaStream={registerMediaStream}
+          registerCleanup={registerCleanup}
         />
+
         <SidePanel
           activeTab={activeRightTab}
           onTabChange={setActiveRightTab}
@@ -253,7 +306,7 @@ const MeetingRoomPage = () => {
           onCameraToggle={() => setIsCameraOn(!isCameraOn)}
           onScreenShareToggle={() => setIsScreenSharing(!isScreenSharing)}
           onSpeakRequest={() => console.log("Speak request")}
-          onLeave={() => navigate(`/summary/${roomId}`)}
+          onLeave={handleLeave} // ✅ 여기!
           onTimerClick={() => setIsTimerDialogOpen(true)}
         />
       </Box>
@@ -283,7 +336,7 @@ const MeetingRoomPage = () => {
         }}
       />
 
-      {/* 플로팅 타이머 (Sonner style) */}
+      {/* 플로팅 타이머 */}
       <FloatingTimer
         visible={isTimerVisible}
         isMinimized={isTimerMinimized}
