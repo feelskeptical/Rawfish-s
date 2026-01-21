@@ -1,16 +1,18 @@
 import React, { useEffect, useState } from 'react';
 import { Box, Typography, IconButton, Slide, Tooltip } from '@mui/material';
+import { useTheme, alpha } from '@mui/material/styles';
 import { X, Minus, RotateCcw, Timer as TimerIcon } from 'lucide-react';
 
-const FloatingTimer = ({ 
-  seconds, 
-  totalSeconds, 
+const FloatingTimer = ({
+  seconds,
+  totalSeconds,
   onMinimize,
   onClose,
   onExpand, // 자동 펼침을 위해 필요
   visible,
   isMinimized // 현재 최소화 상태인지 확인
 }) => {
+  const theme = useTheme();
   const [status, setStatus] = useState('normal'); // 'normal' | 'warning' | 'ended'
 
   useEffect(() => {
@@ -41,11 +43,11 @@ const FloatingTimer = ({
   const getConfig = () => {
     switch (status) {
       case 'warning':
-        return { color: '#f59e0b', glow: 'rgba(245, 158, 11, 0.3)' };
+        return { color: theme.palette.warning.main, glow: alpha(theme.palette.warning.main, 0.3) };
       case 'ended':
-        return { color: '#ef4444', glow: 'rgba(239, 68, 68, 0.4)' };
+        return { color: theme.palette.error.main, glow: alpha(theme.palette.error.main, 0.4) };
       default:
-        return { color: '#14b8a6', glow: 'rgba(20, 184, 166, 0.3)' };
+        return { color: theme.palette.primary.main, glow: alpha(theme.palette.primary.main, 0.3) };
     }
   };
 
@@ -132,7 +134,7 @@ const FloatingTimer = ({
                 size="small"
                 onClick={onMinimize}
                 sx={{
-                  color: '#9ca3af',
+                  color: theme.palette.text.disabled,
                   '&:hover': { color: 'white', bgcolor: 'rgba(255,255,255,0.1)' },
                   width: 32,
                   height: 32,
@@ -141,14 +143,14 @@ const FloatingTimer = ({
                 <Minus size={18} />
               </IconButton>
             </Tooltip>
-            
+
             <Tooltip title={status === 'ended' ? "타이머 종료" : "타이머 취소"}>
               <IconButton
                 size="small"
                 onClick={onClose}
                 sx={{
-                  color: '#9ca3af',
-                  '&:hover': { color: '#ef4444', bgcolor: 'rgba(239, 68, 68, 0.15)' },
+                  color: theme.palette.text.disabled,
+                  '&:hover': { color: theme.palette.error.main, bgcolor: alpha(theme.palette.error.main, 0.15) },
                   width: 32,
                   height: 32,
                 }}
