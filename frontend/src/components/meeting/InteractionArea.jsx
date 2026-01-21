@@ -13,6 +13,7 @@ const InteractionArea = ({
   onSpeakRequest,
   onLeave,
   onTimerClick,
+  onSettingsClick,
 }) => {
   const theme = useTheme();
   const ActionButton = ({ icon, label, isActive, critical, onClick }) => (
@@ -132,7 +133,7 @@ const InteractionArea = ({
           icon={<Settings size={24} />}
           label="설정"
           isActive={false}
-          onClick={() => {}}
+          onClick={onSettingsClick}
         />
 
         <Box

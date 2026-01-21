@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useRef, useEffect } from "react";
 import {
   Box,
   Stack,
@@ -173,6 +173,15 @@ const VideoPanel = ({
 // 참가자 썸네일 컴포넌트
 const ParticipantThumbnail = ({ participant, compact = false }) => {
   const theme = useTheme();
+  const videoRef = useRef(null);
+
+  // Attach OpenVidu stream to video element
+  useEffect(() => {
+    if (participant.streamManager && videoRef.current) {
+      participant.streamManager.addVideoElement(videoRef.current);
+    }
+  }, [participant.streamManager]);
+
   return (
     <Box
       sx={{
@@ -199,20 +208,31 @@ const ParticipantThumbnail = ({ participant, compact = false }) => {
     >
       {/* 비디오 영역 */}
       {participant.isCameraOn ? (
-        <Avatar
-          sx={{
-            width: compact ? 48 : 80,
-            height: compact ? 48 : 80,
-            background: `linear-gradient(135deg, ${theme.palette.primary.main} 10%, #fffdb7 100%)`,
-            fontSize: compact ? "20px" : "32px",
-            fontWeight: 700,
+        <video
+          ref={videoRef}
+          autoPlay
+          playsInline
+          muted={participant.isLocal}
+          style={{
+            width: "100%",
+            height: "100%",
+            objectFit: "cover",
+            transform: participant.isLocal ? "scaleX(-1)" : "none",
           }}
-        >
-          {participant.name[0]}
-        </Avatar>
+        />
       ) : (
         <Stack alignItems="center" spacing={compact ? 1 : 2}>
-          <Video size={compact ? 32 : 56} color={theme.palette.text.hint} />
+          <Avatar
+            sx={{
+              width: compact ? 48 : 80,
+              height: compact ? 48 : 80,
+              background: `linear-gradient(135deg, ${theme.palette.primary.main} 10%, #fffdb7 100%)`,
+              fontSize: compact ? "20px" : "32px",
+              fontWeight: 700,
+            }}
+          >
+            {participant.name[0]}
+          </Avatar>
           {!compact && (
             <Typography
               sx={{ fontSize: "14px", color: theme.palette.text.hint }}
