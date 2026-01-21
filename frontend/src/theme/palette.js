@@ -1,5 +1,5 @@
 // Primary 색상 변경 지점 - 이 값만 수정하면 전체 앱에 반영
-const PRIMARY_BASE = "#ffa1d8"; // Teal
+const PRIMARY_BASE = "#39c5bb"; // Teal
 
 export const palette = {
   primary: {
