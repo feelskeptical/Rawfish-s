@@ -13,11 +13,6 @@ import MeetingInfoDialog from "../components/meeting/MeetingInfoDialog";
 import TimerDialog from "../components/meeting/TimerDialog";
 import FloatingTimer from "../components/meeting/FloatingTimer";
 
-import {
-  cleanupAllMeetingMedia,
-  registerMediaStream,
-  registerCleanup,
-} from "../utils/mediaRegistry";
 import DeviceSettingsDialog from "../components/meeting/DeviceSettingsDialog";
 import { useOpenVidu } from "../hooks/useOpenVidu";
 
@@ -68,53 +63,32 @@ const MeetingRoomPage = () => {
   const [isTimerVisible, setIsTimerVisible] = useState(false);
   const [isTimerMinimized, setIsTimerMinimized] = useState(false);
 
-  // =========================
-  // ✅ 1) DOM 기반 트랙 정리
-  // =========================
-  const stopAllMediaTracksFromDOM = useCallback(() => {
-    const mediaElements = document.querySelectorAll("video, audio");
-
-    mediaElements.forEach((el) => {
-      try {
-        const stream = el.srcObject;
-        if (stream && typeof stream.getTracks === "function") {
-          stream.getTracks().forEach((track) => track.stop());
-        }
-        el.srcObject = null;
-      } catch (_) {
-        // noop
-      }
-    });
-  }, []);
-
-  // =========================
-  // ✅ 2) 레지스트리 기반 트랙/세션 정리
-  // =========================
-  const stopAllMeetingMedia = useCallback(() => {
-    // DOM에 붙은 트랙 정리
-    stopAllMediaTracksFromDOM();
-
-    // DOM에 안 붙은 트랙/cleanup 정리 (핵심)
-    cleanupAllMeetingMedia();
-  }, [stopAllMediaTracksFromDOM]);
-
   /**
    * ✅ 나가기 핸들러
    * - 트랙/세션 정리 후 summary로 이동
    */
-  const handleLeave = useCallback(() => {
-    stopAllMeetingMedia();
-    navigate(`/summary`);
-  }, [navigate, meetingCode, stopAllMeetingMedia]);
+  const handleLeave = useCallback(async () => {
+    // OpenVidu 세션 정리 (모든 미디어 트랙 stop 포함)
+    await leaveSession(meetingCode);
 
-  /**
-   * ✅ 언마운트 시에도 무조건 정리
-   */
-  useEffect(() => {
-    return () => {
-      stopAllMeetingMedia();
-    };
-  }, [stopAllMeetingMedia]);
+    // DOM의 모든 video/audio 엘리먼트 정리
+    document.querySelectorAll('video, audio').forEach((element) => {
+      try {
+        if (element.srcObject) {
+          element.srcObject = null;
+        }
+        element.pause();
+        element.load();
+      } catch (error) {
+        console.error('Error cleaning up media element:', error);
+      }
+    });
+
+    // 브라우저가 정리할 시간을 주기 위해 약간의 delay
+    await new Promise(resolve => setTimeout(resolve, 100));
+
+    navigate(`/summary`);
+  }, [navigate, meetingCode, leaveSession]);
 
   // 타이머 로직
   useEffect(() => {
@@ -428,13 +402,10 @@ const MeetingRoomPage = () => {
           onAgendaEdit={(agenda) => console.log("Edit agenda", agenda)}
         />
 
-        {/* ✅ 핵심: VideoPanel(혹은 스트림 생성 컴포넌트)에 registry 함수 전달 */}
         <VideoPanel
           participants={participants}
           isScreenSharing={isScreenSharing}
           screenSharerId={isScreenSharing ? 1 : null}
-          registerMediaStream={registerMediaStream}
-          registerCleanup={registerCleanup}
         />
 
         <SidePanel

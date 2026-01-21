@@ -1,15 +1,23 @@
-import { Box, Typography, Button, TextField, Stack, useTheme, Container } from '@mui/material';
-import { alpha } from '@mui/material/styles';
-import { motion } from 'framer-motion';
-import { Plus, LogIn, Check } from 'lucide-react';
-import HeroVisual from './HeroVisual';
+import {
+  Box,
+  Typography,
+  Button,
+  TextField,
+  Stack,
+  useTheme,
+  Container,
+} from "@mui/material";
+import { alpha } from "@mui/material/styles";
+import { motion } from "framer-motion";
+import { Plus, LogIn, Check } from "lucide-react";
+import HeroVisual from "./HeroVisual";
 
 const HeroSection = ({
   isAuthenticated,
   meetingCode,
   onMeetingCodeChange,
   onCreateMeeting,
-  onJoinMeeting
+  onJoinMeeting,
 }) => {
   const theme = useTheme();
 
@@ -40,10 +48,10 @@ const HeroSection = ({
       <Container maxWidth="lg">
         <Box
           sx={{
-            display: 'grid',
-            gridTemplateColumns: { xs: '1fr', md: '1fr 1fr' },
+            display: "grid",
+            gridTemplateColumns: { xs: "1fr", md: "1fr 1fr" },
             gap: { xs: 6, md: 8 },
-            alignItems: 'center',
+            alignItems: "center",
           }}
         >
           {/* Left Content */}
@@ -56,13 +64,18 @@ const HeroSection = ({
               <Typography
                 variant="h1"
                 sx={{
-                  fontSize: { xs: '2.5rem', sm: '3rem', md: '3.5rem', lg: '4rem' },
+                  fontSize: {
+                    xs: "2.5rem",
+                    sm: "3rem",
+                    md: "3.5rem",
+                    lg: "4rem",
+                  },
                   fontWeight: 800,
                   mb: 3,
                   lineHeight: 1.2,
                   background: `linear-gradient(135deg, ${theme.palette.text.primary} 0%, ${theme.palette.text.secondary} 100%)`,
-                  WebkitBackgroundClip: 'text',
-                  WebkitTextFillColor: 'transparent',
+                  WebkitBackgroundClip: "text",
+                  WebkitTextFillColor: "transparent",
                 }}
               >
                 회의를 흐트러지지 않게
@@ -75,11 +88,12 @@ const HeroSection = ({
                 sx={{
                   mb: 5,
                   color: theme.palette.text.secondary,
-                  fontSize: { xs: '1rem', sm: '1.125rem' },
+                  fontSize: { xs: "1rem", sm: "1.125rem" },
                   lineHeight: 1.8,
                 }}
               >
-                안건 중심으로 진행되는 스마트 화상회의 플랫폼<br />
+                안건 중심으로 진행되는 스마트 화상회의 플랫폼
+                <br />
                 발언 순서 관리, 실시간 회의록, 자동 요약까지
               </Typography>
             </motion.div>
@@ -93,16 +107,16 @@ const HeroSection = ({
                   onClick={onCreateMeeting}
                   sx={{
                     py: 2,
-                    fontSize: '1.125rem',
+                    fontSize: "1.125rem",
                     fontWeight: 600,
                     bgcolor: theme.palette.primary.main,
                     boxShadow: `0 8px 24px ${alpha(theme.palette.primary.main, 0.25)}`,
-                    '&:hover': {
+                    "&:hover": {
                       bgcolor: theme.palette.primary.dark,
-                      transform: 'translateY(-2px)',
+                      transform: "translateY(-2px)",
                       boxShadow: `0 12px 32px ${alpha(theme.palette.primary.main, 0.35)}`,
                     },
-                    transition: 'all 0.3s ease',
+                    transition: "all 0.3s ease",
                   }}
                 >
                   새 회의 시작
@@ -115,11 +129,11 @@ const HeroSection = ({
                   onClick={() => {}}
                   sx={{
                     py: 2,
-                    fontSize: '1.125rem',
+                    fontSize: "1.125rem",
                     fontWeight: 600,
                     borderColor: theme.palette.border.primary,
                     color: theme.palette.text.primary,
-                    '&:hover': {
+                    "&:hover": {
                       borderColor: theme.palette.primary.main,
                       bgcolor: alpha(theme.palette.primary.main, 0.05),
                     },
@@ -133,8 +147,8 @@ const HeroSection = ({
             <motion.div variants={itemVariants}>
               <Box
                 sx={{
-                  display: 'flex',
-                  alignItems: 'center',
+                  display: "flex",
+                  alignItems: "center",
                   gap: 1,
                   color: theme.palette.success.main,
                 }}
@@ -143,7 +157,7 @@ const HeroSection = ({
                 <Typography
                   variant="body2"
                   sx={{
-                    fontSize: '0.9375rem',
+                    fontSize: "0.9375rem",
                     fontWeight: 500,
                   }}
                 >

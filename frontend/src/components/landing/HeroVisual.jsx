@@ -1,6 +1,6 @@
-import { Box, useTheme } from '@mui/material';
-import { alpha } from '@mui/material/styles';
-import { motion } from 'framer-motion';
+import { Box, useTheme } from "@mui/material";
+import { alpha } from "@mui/material/styles";
+import { motion } from "framer-motion";
 
 const HeroVisual = () => {
   const theme = useTheme();
@@ -8,8 +8,8 @@ const HeroVisual = () => {
   return (
     <Box
       sx={{
-        position: 'relative',
-        display: { xs: 'none', md: 'block' },
+        position: "relative",
+        display: { xs: "none", md: "block" },
       }}
     >
       <motion.div
@@ -22,7 +22,7 @@ const HeroVisual = () => {
             bgcolor: theme.palette.background.card,
             borderRadius: 3,
             border: `1px solid ${theme.palette.border.primary}`,
-            overflow: 'hidden',
+            overflow: "hidden",
             boxShadow: `0 20px 60px ${alpha(theme.palette.primary.main, 0.15)}`,
           }}
         >
@@ -31,16 +31,11 @@ const HeroVisual = () => {
             sx={{
               p: 2,
               borderBottom: `1px solid ${theme.palette.border.primary}`,
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'space-between',
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "space-between",
             }}
           >
-            <Box sx={{ display: 'flex', gap: 1 }}>
-              <Box sx={{ width: 12, height: 12, borderRadius: '50%', bgcolor: '#FF5F56' }} />
-              <Box sx={{ width: 12, height: 12, borderRadius: '50%', bgcolor: '#FFBD2E' }} />
-              <Box sx={{ width: 12, height: 12, borderRadius: '50%', bgcolor: '#27C93F' }} />
-            </Box>
             <Box
               sx={{
                 px: 2,
@@ -48,7 +43,7 @@ const HeroVisual = () => {
                 borderRadius: 1,
                 bgcolor: alpha(theme.palette.primary.main, 0.1),
                 color: theme.palette.primary.main,
-                fontSize: '0.75rem',
+                fontSize: "0.75rem",
                 fontWeight: 600,
               }}
             >
@@ -57,13 +52,13 @@ const HeroVisual = () => {
           </Box>
 
           {/* Card Body */}
-          <Box sx={{ p: 3, display: 'flex', gap: 2 }}>
+          <Box sx={{ p: 3, display: "flex", gap: 2 }}>
             {/* Video Grid */}
             <Box sx={{ flex: 1 }}>
               <Box
                 sx={{
-                  display: 'grid',
-                  gridTemplateColumns: 'repeat(2, 1fr)',
+                  display: "grid",
+                  gridTemplateColumns: "repeat(2, 1fr)",
                   gap: 1.5,
                 }}
               >
@@ -71,15 +66,18 @@ const HeroVisual = () => {
                   <Box
                     key={i}
                     sx={{
-                      aspectRatio: '4/3',
+                      aspectRatio: "4/3",
                       borderRadius: 2,
                       bgcolor: theme.palette.background.elevated,
-                      border: i === 3 ? `2px solid ${theme.palette.success.main}` : `1px solid ${theme.palette.border.primary}`,
-                      position: 'relative',
-                      overflow: 'hidden',
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'center',
+                      border:
+                        i === 3
+                          ? `2px solid ${theme.palette.success.main}`
+                          : `1px solid ${theme.palette.border.primary}`,
+                      position: "relative",
+                      overflow: "hidden",
+                      display: "flex",
+                      alignItems: "center",
+                      justifyContent: "center",
                     }}
                   >
                     {/* Avatar */}
@@ -87,26 +85,26 @@ const HeroVisual = () => {
                       sx={{
                         width: 40,
                         height: 40,
-                        borderRadius: '50%',
+                        borderRadius: "50%",
                         background: `linear-gradient(135deg, ${theme.palette.primary.main}, ${theme.palette.primary.light})`,
                       }}
                     />
                     {/* Name Tag */}
                     <Box
                       sx={{
-                        position: 'absolute',
+                        position: "absolute",
                         bottom: 8,
                         left: 8,
                         px: 1,
                         py: 0.5,
                         borderRadius: 1,
-                        bgcolor: alpha('#000', 0.7),
-                        color: '#fff',
-                        fontSize: '0.65rem',
+                        bgcolor: alpha("#000", 0.7),
+                        color: "#fff",
+                        fontSize: "0.65rem",
                         fontWeight: 500,
                       }}
                     >
-                      {i === 3 ? '발언 중' : `참가자 ${i}`}
+                      {i === 3 ? "발언 중" : `참가자 ${i}`}
                     </Box>
                   </Box>
                 ))}
@@ -130,9 +128,9 @@ const HeroVisual = () => {
                   borderRadius: 1,
                   bgcolor: alpha(theme.palette.primary.main, 0.1),
                   color: theme.palette.primary.main,
-                  fontSize: '0.75rem',
+                  fontSize: "0.75rem",
                   fontWeight: 600,
-                  textAlign: 'center',
+                  textAlign: "center",
                   mb: 2,
                 }}
               >
@@ -140,9 +138,9 @@ const HeroVisual = () => {
               </Box>
 
               {[
-                { label: '프로젝트 현황 공유', status: 'completed' },
-                { label: '다음 스프린트 계획', status: 'active' },
-                { label: '기술 스택 논의', status: 'pending' },
+                { label: "프로젝트 현황 공유", status: "completed" },
+                { label: "다음 스프린트 계획", status: "active" },
+                { label: "기술 스택 논의", status: "pending" },
               ].map((agenda, i) => (
                 <Box
                   key={i}
@@ -152,27 +150,28 @@ const HeroVisual = () => {
                     mb: 1,
                     borderRadius: 1.5,
                     bgcolor:
-                      agenda.status === 'completed'
+                      agenda.status === "completed"
                         ? alpha(theme.palette.success.main, 0.1)
-                        : agenda.status === 'active'
-                        ? alpha(theme.palette.primary.main, 0.15)
-                        : theme.palette.background.paper,
+                        : agenda.status === "active"
+                          ? alpha(theme.palette.primary.main, 0.15)
+                          : theme.palette.background.paper,
                     border: `1px solid ${
-                      agenda.status === 'completed'
+                      agenda.status === "completed"
                         ? theme.palette.success.border
-                        : agenda.status === 'active'
-                        ? theme.palette.primary.main
-                        : theme.palette.border.primary
+                        : agenda.status === "active"
+                          ? theme.palette.primary.main
+                          : theme.palette.border.primary
                     }`,
-                    fontSize: '0.7rem',
+                    fontSize: "0.7rem",
                     color:
-                      agenda.status === 'completed'
+                      agenda.status === "completed"
                         ? theme.palette.success.main
-                        : agenda.status === 'active'
-                        ? theme.palette.primary.main
-                        : theme.palette.text.secondary,
-                    fontWeight: agenda.status === 'active' ? 600 : 400,
-                    textDecoration: agenda.status === 'completed' ? 'line-through' : 'none',
+                        : agenda.status === "active"
+                          ? theme.palette.primary.main
+                          : theme.palette.text.secondary,
+                    fontWeight: agenda.status === "active" ? 600 : 400,
+                    textDecoration:
+                      agenda.status === "completed" ? "line-through" : "none",
                   }}
                 >
                   {agenda.label}
