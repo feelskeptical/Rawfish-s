@@ -2,7 +2,8 @@
 /* eslint-disable no-unused-vars */
 // MeetingRoomPage.jsx
 import { useCallback, useEffect, useState } from "react";
-import { Box } from "@mui/material";
+import { useLocation, useNavigate, useParams } from "react-router-dom";
+import { Box, CircularProgress, Alert } from "@mui/material";
 import ViewingArea from "../components/meeting/ViewingArea";
 import AgendaPanel from "../components/meeting/AgendaPanel";
 import VideoPanel from "../components/meeting/VideoPanel";
@@ -11,25 +12,49 @@ import InteractionArea from "../components/meeting/InteractionArea";
 import MeetingInfoDialog from "../components/meeting/MeetingInfoDialog";
 import TimerDialog from "../components/meeting/TimerDialog";
 import FloatingTimer from "../components/meeting/FloatingTimer";
-import { useLocation, useNavigate, useParams } from "react-router-dom";
 
 import {
   cleanupAllMeetingMedia,
   registerMediaStream,
   registerCleanup,
-} from "../utils/mediaRegistry"; // ✅ 경로는 프로젝트에 맞게 조정 필요
+} from "../utils/mediaRegistry";
+import DeviceSettingsDialog from "../components/meeting/DeviceSettingsDialog";
+import { useOpenVidu } from "../hooks/useOpenVidu";
 
 const MeetingRoomPage = () => {
   const location = useLocation();
   const navigate = useNavigate();
-  const { roomId } = useParams();
+  const { roomId: meetingCode } = useParams();
 
-  const { nickname, videoEnabled, audioEnabled } = location.state || {};
+  // Get nickname and media settings from router state
+  const { nickname, videoEnabled, audioEnabled } = location.state || {
+    nickname: "Guest",
+    videoEnabled: true,
+    audioEnabled: true,
+  };
+
+  // OpenVidu hook
+  const {
+    participants,
+    sessionState,
+    mediaDevice,
+    joinSession,
+    leaveSession,
+    toggleMicrophone,
+    toggleCamera,
+    getDevices,
+    switchVideoDevice,
+    switchAudioDevice,
+  } = useOpenVidu();
+
   const [activeRightTab, setActiveRightTab] = useState("transcript");
-  const [isMicOn, setIsMicOn] = useState(audioEnabled ?? true);
-  const [isCameraOn, setIsCameraOn] = useState(videoEnabled ?? true);
   const [isScreenSharing, setIsScreenSharing] = useState(false);
   const [meetingInfoOpen, setMeetingInfoOpen] = useState(false);
+  const [deviceSettingsOpen, setDeviceSettingsOpen] = useState(false);
+  const [availableDevices, setAvailableDevices] = useState({
+    videoDevices: [],
+    audioDevices: [],
+  });
 
   // 패널 접기/펼치기 상태 관리
   const [isAgendaOpen, setIsAgendaOpen] = useState(true);
@@ -79,8 +104,8 @@ const MeetingRoomPage = () => {
    */
   const handleLeave = useCallback(() => {
     stopAllMeetingMedia();
-    navigate(`/summary/${roomId}`);
-  }, [navigate, roomId, stopAllMeetingMedia]);
+    navigate(`/summary`);
+  }, [navigate, meetingCode, stopAllMeetingMedia]);
 
   /**
    * ✅ 언마운트 시에도 무조건 정리
@@ -103,6 +128,62 @@ const MeetingRoomPage = () => {
     }
     return () => clearInterval(interval);
   }, [isTimerRunning, timerSeconds]);
+
+  // OpenVidu session management
+  useEffect(() => {
+    const initSession = async () => {
+      try {
+        await joinSession(meetingCode, nickname, videoEnabled, audioEnabled);
+      } catch (error) {
+        console.error("Failed to join session:", error);
+        // Navigate back to join page on error
+        navigate("/meeting/join", {
+          state: { error: "Failed to join meeting. Please try again." },
+        });
+      }
+    };
+
+    if (meetingCode) {
+      initSession();
+    }
+
+    // Cleanup on unmount
+    return () => {
+      leaveSession(meetingCode);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [meetingCode]);
+
+  // Warn user before leaving page
+  useEffect(() => {
+    const handleBeforeUnload = (e) => {
+      e.preventDefault();
+      e.returnValue = "";
+    };
+
+    window.addEventListener("beforeunload", handleBeforeUnload);
+    return () => window.removeEventListener("beforeunload", handleBeforeUnload);
+  }, []);
+
+  // Load available devices when settings dialog opens
+  useEffect(() => {
+    const loadDevices = async () => {
+      if (deviceSettingsOpen) {
+        const devices = await getDevices();
+        setAvailableDevices(devices);
+      }
+    };
+    loadDevices();
+  }, [deviceSettingsOpen, getDevices]);
+
+  const handleTimerStart = (seconds) => {
+    setTimerSeconds(seconds);
+    setInitialTimerSeconds(seconds);
+    setIsTimerRunning(true);
+    setIsTimerVisible(true);
+    setIsTimerMinimized(false); // 시작 시 펼침 상태로
+    setIsTimerDialogOpen(false);
+  };
 
   const handleTimerReset = () => {
     setIsTimerRunning(false);
@@ -227,6 +308,77 @@ const MeetingRoomPage = () => {
     return "normal";
   };
 
+  // Handle media toggle
+  const handleMicToggle = () => {
+    const newState = !mediaDevice.audioEnabled;
+    toggleMicrophone(newState);
+  };
+
+  const handleCameraToggle = () => {
+    const newState = !mediaDevice.videoEnabled;
+    toggleCamera(newState);
+  };
+
+  const handleVideoDeviceChange = async (deviceId) => {
+    try {
+      await switchVideoDevice(deviceId);
+    } catch (error) {
+      console.error("Failed to switch video device:", error);
+    }
+  };
+
+  const handleAudioDeviceChange = async (deviceId) => {
+    try {
+      await switchAudioDevice(deviceId);
+    } catch (error) {
+      console.error("Failed to switch audio device:", error);
+    }
+  };
+
+  // Show loading state while connecting
+  if (sessionState.isConnecting) {
+    return (
+      <Box
+        sx={{
+          width: "100vw",
+          height: "100vh",
+          bgcolor: "#0a0f1a",
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "center",
+          flexDirection: "column",
+          gap: 2,
+        }}
+      >
+        <CircularProgress sx={{ color: "#fff" }} />
+        <Box sx={{ color: "#fff", fontSize: "18px" }}>
+          Connecting to meeting...
+        </Box>
+      </Box>
+    );
+  }
+
+  // Show error state if connection failed
+  if (sessionState.error && !sessionState.isConnected) {
+    return (
+      <Box
+        sx={{
+          width: "100vw",
+          height: "100vh",
+          bgcolor: "#0a0f1a",
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "center",
+          padding: 3,
+        }}
+      >
+        <Alert severity="error" sx={{ maxWidth: "500px" }}>
+          {sessionState.error}
+        </Alert>
+      </Box>
+    );
+  }
+
   return (
     <Box
       sx={{
@@ -250,7 +402,7 @@ const MeetingRoomPage = () => {
           focusStatus={meetingData.focusStatus}
           timer={meetingData.timer}
           totalTime={meetingData.totalTime}
-          participantCount={meetingData.participantCount}
+          participantCount={participants.length}
           onInfoClick={() => setMeetingInfoOpen(true)}
           dockedTimerVisible={isTimerVisible && isTimerMinimized}
           dockedTime={formatTime(timerSeconds)}
@@ -278,7 +430,7 @@ const MeetingRoomPage = () => {
 
         {/* ✅ 핵심: VideoPanel(혹은 스트림 생성 컴포넌트)에 registry 함수 전달 */}
         <VideoPanel
-          participants={meetingData.participants}
+          participants={participants}
           isScreenSharing={isScreenSharing}
           screenSharerId={isScreenSharing ? 1 : null}
           registerMediaStream={registerMediaStream}
@@ -299,15 +451,16 @@ const MeetingRoomPage = () => {
       {/* Interaction Area - 하단 액션 버튼 */}
       <Box sx={{ height: "88px", flexShrink: 0 }}>
         <InteractionArea
-          isMicOn={isMicOn}
-          isCameraOn={isCameraOn}
+          isMicOn={mediaDevice.audioEnabled}
+          isCameraOn={mediaDevice.videoEnabled}
           isScreenSharing={isScreenSharing}
-          onMicToggle={() => setIsMicOn(!isMicOn)}
-          onCameraToggle={() => setIsCameraOn(!isCameraOn)}
+          onMicToggle={handleMicToggle}
+          onCameraToggle={handleCameraToggle}
           onScreenShareToggle={() => setIsScreenSharing(!isScreenSharing)}
           onSpeakRequest={() => console.log("Speak request")}
-          onLeave={handleLeave} // ✅ 여기!
+          onLeave={handleLeave}
           onTimerClick={() => setIsTimerDialogOpen(true)}
+          onSettingsClick={() => setDeviceSettingsOpen(true)}
         />
       </Box>
 
@@ -345,6 +498,18 @@ const MeetingRoomPage = () => {
         onExpand={() => setIsTimerMinimized(false)}
         onMinimize={() => setIsTimerMinimized(true)}
         onClose={handleTimerReset}
+      />
+
+      {/* 디바이스 설정 다이얼로그 */}
+      <DeviceSettingsDialog
+        open={deviceSettingsOpen}
+        onClose={() => setDeviceSettingsOpen(false)}
+        videoDevices={availableDevices.videoDevices}
+        audioDevices={availableDevices.audioDevices}
+        selectedVideoDeviceId={mediaDevice.videoDeviceId}
+        selectedAudioDeviceId={mediaDevice.audioDeviceId}
+        onVideoDeviceChange={handleVideoDeviceChange}
+        onAudioDeviceChange={handleAudioDeviceChange}
       />
     </Box>
   );

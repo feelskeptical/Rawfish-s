@@ -1,23 +1,23 @@
-import { Box, useTheme } from '@mui/material';
-import { useNavigate } from 'react-router-dom';
-import { useState, useEffect } from 'react';
-import { motion } from 'framer-motion';
-import LandingHeader from '../components/landing/LandingHeader';
-import HeroSection from '../components/landing/HeroSection';
-import FeaturesSection from '../components/landing/FeaturesSection';
-import CTASection from '../components/landing/CTASection';
-import LandingFooter from '../components/landing/LandingFooter';
+import { Box, useTheme } from "@mui/material";
+import { useNavigate } from "react-router-dom";
+import { useState, useEffect } from "react";
+import { motion } from "framer-motion";
+import LandingHeader from "../components/landing/LandingHeader";
+import HeroSection from "../components/landing/HeroSection";
+import FeaturesSection from "../components/landing/FeaturesSection";
+import CTASection from "../components/landing/CTASection";
+import LandingFooter from "../components/landing/LandingFooter";
 
 const LandingPage = () => {
   const theme = useTheme();
   const navigate = useNavigate();
   const [isAuthenticated, setIsAuthenticated] = useState(false);
-  const [username, setUsername] = useState('');
-  const [meetingCode, setMeetingCode] = useState('');
+  const [username, setUsername] = useState("");
+  const [meetingCode, setMeetingCode] = useState("");
 
   useEffect(() => {
-    const token = localStorage.getItem('accessToken');
-    const user = localStorage.getItem('user');
+    const token = localStorage.getItem("accessToken");
+    const user = localStorage.getItem("user");
     if (token && user) {
       setIsAuthenticated(true);
       const parsedUser = JSON.parse(user);
@@ -26,11 +26,11 @@ const LandingPage = () => {
   }, []);
 
   const handleLogout = () => {
-    localStorage.removeItem('accessToken');
-    localStorage.removeItem('refreshToken');
-    localStorage.removeItem('user');
+    localStorage.removeItem("accessToken");
+    localStorage.removeItem("refreshToken");
+    localStorage.removeItem("user");
     setIsAuthenticated(false);
-    setUsername('');
+    setUsername("");
   };
 
   const handleMeetingCodeChange = (e) => {
@@ -44,7 +44,7 @@ const LandingPage = () => {
   };
 
   const handleCreateMeeting = () => {
-    navigate(isAuthenticated ? '/create' : '/login');
+    navigate(isAuthenticated ? "/create" : "/login");
   };
 
   const containerVariants = {
@@ -58,7 +58,7 @@ const LandingPage = () => {
   return (
     <Box
       sx={{
-        minHeight: '100vh',
+        minHeight: "100vh",
         bgcolor: theme.palette.background.default,
       }}
     >

@@ -68,4 +68,40 @@ export const meetingService = {
     // const response = await apiClient.get(`/meetings/${roomId}/summary`);
     // return response.data;
   },
+
+  // OpenVidu Session Management
+  createOpenViduSession: async (meetingCode) => {
+    const response = await apiClient.post(`/meetings/${meetingCode}/session`);
+    return response.data;
+    // Expected response:
+    // {
+    //   sessionId: 'ses_abc123',
+    //   meetingCode: 'ABC123',
+    //   createdAt: '2026-01-21T10:30:00Z'
+    // }
+  },
+
+  getOpenViduToken: async (meetingCode, nickname, sessionId) => {
+    const response = await apiClient.post(`/meetings/${meetingCode}/token`, {
+      nickname,
+      sessionId,
+    });
+    return response.data;
+    // Expected response:
+    // {
+    //   token: 'wss://openvidu-server:4443?...',
+    //   sessionId: 'ses_abc123',
+    //   connectionData: {
+    //     displayName: 'nickname',
+    //     userId: 'user_123',
+    //     role: 'participant',
+    //     isGuest: false
+    //   }
+    // }
+  },
+
+  leaveSession: async (meetingCode) => {
+    const response = await apiClient.delete(`/meetings/${meetingCode}/session`);
+    return response.data;
+  },
 };
