@@ -1,4 +1,4 @@
-package com.ssafy.rawfishs.application.dto;
+package com.ssafy.rawfishs.application.meeting.dto;
 
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.NotBlank;

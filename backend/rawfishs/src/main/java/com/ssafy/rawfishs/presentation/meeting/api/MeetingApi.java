@@ -1,6 +1,7 @@
 package com.ssafy.rawfishs.presentation.meeting.api;
 
-import com.ssafy.rawfishs.application.dto.MeetingCreateDto;
+import com.ssafy.rawfishs.application.meeting.dto.MeetingCreateDto;
+import com.ssafy.rawfishs.common.auth.security.userdetails.CustomUserDetails;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -9,6 +10,7 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.RequestBody;
 
 @Tag(name = "Meeting", description = "Meeting API")
@@ -20,5 +22,8 @@ public interface MeetingApi {
                     schema = @Schema(implementation = MeetingCreateDto.Response.class)
             )
     )
-    ResponseEntity<?> createMeeting(@RequestBody @Valid MeetingCreateDto.Request request);
+    ResponseEntity<?> createMeeting(
+            @AuthenticationPrincipal CustomUserDetails userDetails,
+            @RequestBody @Valid MeetingCreateDto.Request request
+    );
 }
