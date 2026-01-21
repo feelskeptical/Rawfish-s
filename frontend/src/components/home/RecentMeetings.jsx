@@ -1,8 +1,15 @@
-import { Box, Card, CardContent, Typography, Chip, useTheme } from '@mui/material';
-import { alpha } from '@mui/material/styles';
-import { motion } from 'framer-motion';
-import { Clock } from 'lucide-react';
-import { useNavigate } from 'react-router-dom';
+import {
+  Box,
+  Card,
+  CardContent,
+  Typography,
+  Chip,
+  useTheme,
+} from "@mui/material";
+import { alpha } from "@mui/material/styles";
+import { motion } from "framer-motion";
+import { Clock } from "lucide-react";
+import { useNavigate } from "react-router-dom";
 
 const RecentMeetings = ({ meetings }) => {
   const theme = useTheme();
@@ -25,15 +32,15 @@ const RecentMeetings = ({ meetings }) => {
           sx={{
             mb: 3,
             fontWeight: 600,
-            fontSize: { xs: '1.5rem', sm: '2rem' },
+            fontSize: { xs: "1.5rem", sm: "2rem" },
           }}
         >
           최근 회의
         </Typography>
         <Box
           sx={{
-            display: 'grid',
-            gridTemplateColumns: { xs: '1fr', lg: 'repeat(3, 1fr)' },
+            display: "grid",
+            gridTemplateColumns: { xs: "1fr", lg: "repeat(3, 1fr)" },
             gap: 2,
           }}
         >
@@ -48,13 +55,13 @@ const RecentMeetings = ({ meetings }) => {
                   bgcolor: theme.palette.background.card,
                   borderRadius: 2,
                   border: `1px solid ${theme.palette.border.primary}`,
-                  cursor: 'pointer',
-                  transition: 'all 0.3s ease',
-                  '&:hover': {
+                  cursor: "pointer",
+                  transition: "all 0.3s ease",
+                  "&:hover": {
                     borderColor: theme.palette.border.secondary,
                   },
                 }}
-                onClick={() => navigate(`/meeting/${meeting.id}/summary`)}
+                onClick={() => navigate(`/summary/${meeting.id}`)}
               >
                 <CardContent sx={{ p: 3 }}>
                   <Typography
@@ -62,15 +69,15 @@ const RecentMeetings = ({ meetings }) => {
                     sx={{
                       mb: 2,
                       fontWeight: 600,
-                      fontSize: { xs: '1rem', sm: '1.125rem' },
+                      fontSize: { xs: "1rem", sm: "1.125rem" },
                     }}
                   >
                     {meeting.title}
                   </Typography>
                   <Box
                     sx={{
-                      display: 'flex',
-                      flexWrap: 'wrap',
+                      display: "flex",
+                      flexWrap: "wrap",
                       gap: 1,
                       mb: 2,
                     }}
