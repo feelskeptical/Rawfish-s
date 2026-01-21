@@ -11,9 +11,11 @@ import {
   Chip,
   TextField,
 } from '@mui/material';
+import { useTheme, alpha } from '@mui/material/styles';
 import { X, Play, Clock, Plus, Minus, ChevronUp, ChevronDown } from 'lucide-react';
 
 const TimerDialog = ({ open, onClose, currentTimer, onStart, onUpdate }) => {
+  const theme = useTheme();
   const [minutes, setMinutes] = useState(0);
   const [seconds, setSeconds] = useState(0);
 
@@ -74,8 +76,8 @@ const TimerDialog = ({ open, onClose, currentTimer, onStart, onUpdate }) => {
       fullWidth
       PaperProps={{
         sx: {
-          bgcolor: '#0f1419',
-          border: '1px solid #1f2937',
+          bgcolor: theme.palette.background.elevated,
+          border: `1px solid ${theme.palette.border.primary}`,
           borderRadius: '24px',
           color: 'white',
           backgroundImage: 'none',
@@ -94,7 +96,7 @@ const TimerDialog = ({ open, onClose, currentTimer, onStart, onUpdate }) => {
         }}
       >
         <Stack direction="row" spacing={1.5} alignItems="center">
-          <Clock size={20} color="#14b8a6" />
+          <Clock size={20} color={theme.palette.primary.main} />
           <Typography variant="h6" sx={{ fontWeight: 700, fontSize: '18px' }}>
             타이머 설정
           </Typography>
@@ -102,7 +104,7 @@ const TimerDialog = ({ open, onClose, currentTimer, onStart, onUpdate }) => {
         <IconButton
           onClick={onClose}
           sx={{
-            color: '#6b7280',
+            color: theme.palette.text.hint,
             '&:hover': {
               color: 'white',
               bgcolor: 'rgba(255,255,255,0.1)'
@@ -125,13 +127,13 @@ const TimerDialog = ({ open, onClose, currentTimer, onStart, onUpdate }) => {
                 icon={<Plus size={12} />}
                 sx={{
                   bgcolor: 'rgba(30, 41, 59, 0.5)',
-                  color: '#94a3b8',
+                  color: theme.palette.text.disabled,
                   border: '1px solid rgba(51, 65, 85, 0.5)',
                   fontWeight: 600,
                   '&:hover': {
-                    bgcolor: 'rgba(20, 184, 166, 0.15)',
-                    color: '#14b8a6',
-                    borderColor: 'rgba(20, 184, 166, 0.3)',
+                    bgcolor: alpha(theme.palette.primary.main, 0.15),
+                    color: theme.palette.primary.main,
+                    borderColor: alpha(theme.palette.primary.main, 0.3),
                   },
                   '& .MuiChip-icon': { color: 'inherit' },
                 }}
@@ -146,10 +148,10 @@ const TimerDialog = ({ open, onClose, currentTimer, onStart, onUpdate }) => {
               <IconButton
                 onClick={incrementMinutes}
                 sx={{
-                  color: '#14b8a6',
-                  bgcolor: 'rgba(20, 184, 166, 0.1)',
+                  color: theme.palette.primary.main,
+                  bgcolor: alpha(theme.palette.primary.main, 0.1),
                   '&:hover': {
-                    bgcolor: 'rgba(20, 184, 166, 0.2)',
+                    bgcolor: alpha(theme.palette.primary.main, 0.2),
                   },
                 }}
               >
@@ -188,10 +190,10 @@ const TimerDialog = ({ open, onClose, currentTimer, onStart, onUpdate }) => {
                       borderWidth: '2px',
                     },
                     '&:hover fieldset': {
-                      borderColor: 'rgba(20, 184, 166, 0.3)',
+                      borderColor: alpha(theme.palette.primary.main, 0.3),
                     },
                     '&.Mui-focused fieldset': {
-                      borderColor: '#14b8a6',
+                      borderColor: theme.palette.primary.main,
                     },
                   },
                   '& .MuiInputBase-input': {
@@ -203,10 +205,10 @@ const TimerDialog = ({ open, onClose, currentTimer, onStart, onUpdate }) => {
               <IconButton
                 onClick={decrementMinutes}
                 sx={{
-                  color: '#14b8a6',
-                  bgcolor: 'rgba(20, 184, 166, 0.1)',
+                  color: theme.palette.primary.main,
+                  bgcolor: alpha(theme.palette.primary.main, 0.1),
                   '&:hover': {
-                    bgcolor: 'rgba(20, 184, 166, 0.2)',
+                    bgcolor: alpha(theme.palette.primary.main, 0.2),
                   },
                 }}
               >
@@ -231,10 +233,10 @@ const TimerDialog = ({ open, onClose, currentTimer, onStart, onUpdate }) => {
               <IconButton
                 onClick={incrementSeconds}
                 sx={{
-                  color: '#14b8a6',
-                  bgcolor: 'rgba(20, 184, 166, 0.1)',
+                  color: theme.palette.primary.main,
+                  bgcolor: alpha(theme.palette.primary.main, 0.1),
                   '&:hover': {
-                    bgcolor: 'rgba(20, 184, 166, 0.2)',
+                    bgcolor: alpha(theme.palette.primary.main, 0.2),
                   },
                 }}
               >
@@ -273,10 +275,10 @@ const TimerDialog = ({ open, onClose, currentTimer, onStart, onUpdate }) => {
                       borderWidth: '2px',
                     },
                     '&:hover fieldset': {
-                      borderColor: 'rgba(20, 184, 166, 0.3)',
+                      borderColor: alpha(theme.palette.primary.main, 0.3),
                     },
                     '&.Mui-focused fieldset': {
-                      borderColor: '#14b8a6',
+                      borderColor: theme.palette.primary.main,
                     },
                   },
                   '& .MuiInputBase-input': {
@@ -288,10 +290,10 @@ const TimerDialog = ({ open, onClose, currentTimer, onStart, onUpdate }) => {
               <IconButton
                 onClick={decrementSeconds}
                 sx={{
-                  color: '#14b8a6',
-                  bgcolor: 'rgba(20, 184, 166, 0.1)',
+                  color: theme.palette.primary.main,
+                  bgcolor: alpha(theme.palette.primary.main, 0.1),
                   '&:hover': {
-                    bgcolor: 'rgba(20, 184, 166, 0.2)',
+                    bgcolor: alpha(theme.palette.primary.main, 0.2),
                   },
                 }}
               >
@@ -311,19 +313,19 @@ const TimerDialog = ({ open, onClose, currentTimer, onStart, onUpdate }) => {
             sx={{
               height: 56,
               borderRadius: '16px',
-              bgcolor: '#14b8a6',
+              bgcolor: theme.palette.primary.main,
               fontSize: '16px',
               fontWeight: 700,
               textTransform: 'none',
-              boxShadow: '0 4px 12px rgba(20, 184, 166, 0.3)',
+              boxShadow: `0 4px 12px ${alpha(theme.palette.primary.main, 0.3)}`,
               '&:hover': {
                 bgcolor: '#0d9488',
-                boxShadow: '0 8px 24px rgba(20, 184, 166, 0.4)',
+                boxShadow: `0 8px 24px ${alpha(theme.palette.primary.main, 0.4)}`,
                 transform: 'translateY(-1px)',
               },
               '&:disabled': {
-                bgcolor: '#1f2937',
-                color: '#4b5563',
+                bgcolor: theme.palette.border.primary,
+                color: theme.palette.text.hint,
               },
             }}
           >

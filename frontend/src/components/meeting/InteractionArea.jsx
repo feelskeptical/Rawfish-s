@@ -1,5 +1,6 @@
 import React from 'react';
 import { Box, Stack, IconButton, Typography } from '@mui/material';
+import { useTheme, alpha } from '@mui/material/styles';
 import { Mic, MicOff, Video, VideoOff, MonitorUp, Hand, Settings, PhoneOff, Clock } from 'lucide-react';
 
 const InteractionArea = ({
@@ -12,7 +13,9 @@ const InteractionArea = ({
   onSpeakRequest,
   onLeave,
   onTimerClick,
+  onSettingsClick,
 }) => {
+  const theme = useTheme();
   const ActionButton = ({ icon, label, isActive, critical, onClick }) => (
     <Stack alignItems="center" spacing={0.5}>
       <IconButton
@@ -21,27 +24,27 @@ const InteractionArea = ({
           width: 56,
           height: 56,
           bgcolor: critical
-            ? 'rgba(239, 68, 68, 0.15)'
+            ? theme.palette.error.light
             : isActive
-            ? 'rgba(20, 184, 166, 0.15)'
-            : 'rgba(100, 116, 139, 0.1)',
+            ? alpha(theme.palette.primary.main, 0.15)
+            : alpha(theme.palette.text.disabled, 0.1),
           border: critical
-            ? '2px solid rgba(239, 68, 68, 0.3)'
+            ? `2px solid ${theme.palette.error.border}`
             : isActive
-            ? '2px solid rgba(20, 184, 166, 0.3)'
-            : '2px solid rgba(100, 116, 139, 0.2)',
+            ? `2px solid ${alpha(theme.palette.primary.main, 0.3)}`
+            : `2px solid ${alpha(theme.palette.text.disabled, 0.2)}`,
           color: critical
-            ? '#ef4444'
+            ? theme.palette.error.main
             : isActive
-            ? '#14b8a6'
-            : '#94a3b8',
+            ? theme.palette.primary.main
+            : theme.palette.text.disabled,
           transition: 'all 0.2s ease',
           '&:hover': {
             bgcolor: critical
-              ? 'rgba(239, 68, 68, 0.25)'
+              ? alpha(theme.palette.error.main, 0.25)
               : isActive
-              ? 'rgba(20, 184, 166, 0.25)'
-              : 'rgba(100, 116, 139, 0.2)',
+              ? alpha(theme.palette.primary.main, 0.25)
+              : alpha(theme.palette.text.disabled, 0.2),
             transform: 'translateY(-2px)',
           },
           '&:active': {
@@ -56,10 +59,10 @@ const InteractionArea = ({
           fontSize: '12px',
           fontWeight: 500,
           color: critical
-            ? '#ef4444'
+            ? theme.palette.error.main
             : isActive
-            ? '#14b8a6'
-            : '#9ca3af',
+            ? theme.palette.primary.main
+            : theme.palette.text.disabled,
         }}
       >
         {label}
@@ -71,8 +74,8 @@ const InteractionArea = ({
     <Box
       sx={{
         height: '100%',
-        bgcolor: '#060913',
-        borderTop: '1px solid #1f2937',
+        bgcolor: theme.palette.background.paper,
+        borderTop: `1px solid ${theme.palette.border.primary}`,
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'center',
@@ -114,7 +117,7 @@ const InteractionArea = ({
           sx={{
             width: '2px',
             height: '48px',
-            bgcolor: '#1f2937',
+            bgcolor: theme.palette.border.primary,
             mx: 1,
           }}
         />
@@ -130,14 +133,14 @@ const InteractionArea = ({
           icon={<Settings size={24} />}
           label="설정"
           isActive={false}
-          onClick={() => {}}
+          onClick={onSettingsClick}
         />
 
         <Box
           sx={{
             width: '2px',
             height: '48px',
-            bgcolor: '#1f2937',
+            bgcolor: theme.palette.border.primary,
             mx: 1,
           }}
         />
@@ -148,12 +151,12 @@ const InteractionArea = ({
             sx={{
               width: 56,
               height: 56,
-              bgcolor: 'rgba(239, 68, 68, 0.15)',
-              border: '2px solid rgba(239, 68, 68, 0.3)',
-              color: '#ef4444',
+              bgcolor: theme.palette.error.light,
+              border: `2px solid ${theme.palette.error.border}`,
+              color: theme.palette.error.main,
               transition: 'all 0.2s ease',
               '&:hover': {
-                bgcolor: 'rgba(239, 68, 68, 0.25)',
+                bgcolor: alpha(theme.palette.error.main, 0.25),
                 transform: 'translateY(-2px)',
               },
               '&:active': {
@@ -167,7 +170,7 @@ const InteractionArea = ({
             sx={{
               fontSize: '12px',
               fontWeight: 600,
-              color: '#ef4444',
+              color: theme.palette.error.main,
             }}
           >
             나가기
