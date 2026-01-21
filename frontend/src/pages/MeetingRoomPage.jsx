@@ -1,21 +1,22 @@
-import React, { useState } from 'react';
-import { Box } from '@mui/material';
-import ViewingArea from '../components/meeting/ViewingArea';
-import AgendaPanel from '../components/meeting/AgendaPanel';
-import VideoPanel from '../components/meeting/VideoPanel';
-import SidePanel from '../components/meeting/SidePanel';
-import InteractionArea from '../components/meeting/InteractionArea';
-import MeetingInfoDialog from '../components/meeting/MeetingInfoDialog';
-import TimerDialog from '../components/meeting/TimerDialog';
-import FloatingTimer from '../components/meeting/FloatingTimer';
+import React, { useState } from "react";
+import { Box } from "@mui/material";
+import ViewingArea from "../components/meeting/ViewingArea";
+import AgendaPanel from "../components/meeting/AgendaPanel";
+import VideoPanel from "../components/meeting/VideoPanel";
+import SidePanel from "../components/meeting/SidePanel";
+import InteractionArea from "../components/meeting/InteractionArea";
+import MeetingInfoDialog from "../components/meeting/MeetingInfoDialog";
+import TimerDialog from "../components/meeting/TimerDialog";
+import FloatingTimer from "../components/meeting/FloatingTimer";
+import { useLocation, useNavigate, useParams } from "react-router-dom";
 
 const MeetingRoomPage = () => {
-  const [activeRightTab, setActiveRightTab] = useState('transcript');
-  const [isMicOn, setIsMicOn] = useState(true);
-  const [isCameraOn, setIsCameraOn] = useState(true);
+  const [activeRightTab, setActiveRightTab] = useState("transcript");
+  const [isMicOn, setIsMicOn] = useState(audioEnabled ?? true);
+  const [isCameraOn, setIsCameraOn] = useState(videoEnabled ?? true);
   const [isScreenSharing, setIsScreenSharing] = useState(false);
   const [meetingInfoOpen, setMeetingInfoOpen] = useState(false);
-  
+
   // 패널 접기/펼치기 상태 관리
   const [isAgendaOpen, setIsAgendaOpen] = useState(true);
   const [isSidePanelOpen, setIsSidePanelOpen] = useState(true);
@@ -27,6 +28,12 @@ const MeetingRoomPage = () => {
   const [isTimerDialogOpen, setIsTimerDialogOpen] = useState(false);
   const [isTimerVisible, setIsTimerVisible] = useState(false); // 타이머 표시 여부
   const [isTimerMinimized, setIsTimerMinimized] = useState(false); // 타이머 최소화 여부
+
+  const location = useLocation();
+  const navigate = useNavigate();
+  const { roomId } = useParams();
+
+  const { nickname, videoEnabled, audioEnabled } = location.state || {};
 
   // 타이머 로직
   React.useEffect(() => {
@@ -60,58 +67,128 @@ const MeetingRoomPage = () => {
   const formatTime = (totalSeconds) => {
     const minutes = Math.floor(totalSeconds / 60);
     const seconds = totalSeconds % 60;
-    return `${minutes.toString().padStart(2, '0')}:${seconds.toString().padStart(2, '0')}`;
+    return `${minutes.toString().padStart(2, "0")}:${seconds.toString().padStart(2, "0")}`;
   };
 
   // Mock data
   const meetingData = {
-    title: 'MVP 기능 확정 회의',
-    currentAgenda: '메인 안건: MVP 기능 확정',
-    focusStatus: 'focus',
-    timer: '25:30',
-    totalTime: '1:15:30',
+    title: "MVP 기능 확정 회의",
+    currentAgenda: "메인 안건: MVP 기능 확정",
+    focusStatus: "focus",
+    timer: "25:30",
+    totalTime: "1:15:30",
     participantCount: 5,
     agendas: [
-      { id: 1, title: '개최 및 아이스브레이킹', duration: '5분', status: 'completed' },
-      { id: 2, title: '지난 주 이슈 리뷰', duration: '10분', status: 'completed' },
-      { id: 3, title: '메인 안건: MVP 기능 확정', duration: '30분', status: 'current' },
-      { id: 4, title: '업무 분장 및 일정 수립', duration: '10분', status: 'pending' },
-      { id: 5, title: '폐회', duration: '5분', status: 'pending' },
+      {
+        id: 1,
+        title: "개최 및 아이스브레이킹",
+        duration: "5분",
+        status: "completed",
+      },
+      {
+        id: 2,
+        title: "지난 주 이슈 리뷰",
+        duration: "10분",
+        status: "completed",
+      },
+      {
+        id: 3,
+        title: "메인 안건: MVP 기능 확정",
+        duration: "30분",
+        status: "current",
+      },
+      {
+        id: 4,
+        title: "업무 분장 및 일정 수립",
+        duration: "10분",
+        status: "pending",
+      },
+      { id: 5, title: "폐회", duration: "5분", status: "pending" },
     ],
     participants: [
-      { id: 1, name: '이상현', role: 'Frontend Lead', isSpeaking: true, isMicOn: true, isCameraOn: true },
-      { id: 2, name: '김채윤', role: 'Backend Lead', isSpeaking: false, isMicOn: true, isCameraOn: true },
-      { id: 3, name: '박준영', role: 'AI Lead', isSpeaking: false, isMicOn: false, isCameraOn: true },
-      { id: 4, name: '김성민', role: 'Frontend', isSpeaking: false, isMicOn: true, isCameraOn: false },
-      { id: 5, name: '선영욱', role: 'Backend', isSpeaking: false, isMicOn: true, isCameraOn: true },
+      {
+        id: 1,
+        name: "이상현",
+        role: "Frontend Lead",
+        isSpeaking: true,
+        isMicOn: true,
+        isCameraOn: true,
+      },
+      {
+        id: 2,
+        name: "김채윤",
+        role: "Backend Lead",
+        isSpeaking: false,
+        isMicOn: true,
+        isCameraOn: true,
+      },
+      {
+        id: 3,
+        name: "박준영",
+        role: "AI Lead",
+        isSpeaking: false,
+        isMicOn: false,
+        isCameraOn: true,
+      },
+      {
+        id: 4,
+        name: "김성민",
+        role: "Frontend",
+        isSpeaking: false,
+        isMicOn: true,
+        isCameraOn: false,
+      },
+      {
+        id: 5,
+        name: "선영욱",
+        role: "Backend",
+        isSpeaking: false,
+        isMicOn: true,
+        isCameraOn: true,
+      },
     ],
     speakQueue: [
-      { id: 1, name: '김채윤', waitTime: '2분 30초' },
-      { id: 2, name: '박준영', waitTime: '0분 10초' },
+      { id: 1, name: "김채윤", waitTime: "2분 30초" },
+      { id: 2, name: "박준영", waitTime: "0분 10초" },
     ],
     transcript: [
-      { speaker: '이상현', text: '이번 MVP 기능 명세에 대해서 다시 한 번 정리가 필요할 것 같습니다. PO 기능까지는 어떻게 생각하시나요?', timestamp: '25:28', isPartial: false },
-      { speaker: '김채윤', text: '백엔드 쪽에서는 WebRTC 서버 구축이 시간이 좀 걸릴 것으로 예상됩니다.', timestamp: '25:15', isPartial: false },
-      { speaker: '이상현', text: '네, 알겠습니다. 그럼 OpenVidu 사용을 고려해보는 것은 어떨까요?', timestamp: '24:50', isPartial: true },
-    ]
+      {
+        speaker: "이상현",
+        text: "이번 MVP 기능 명세에 대해서 다시 한 번 정리가 필요할 것 같습니다. PO 기능까지는 어떻게 생각하시나요?",
+        timestamp: "25:28",
+        isPartial: false,
+      },
+      {
+        speaker: "김채윤",
+        text: "백엔드 쪽에서는 WebRTC 서버 구축이 시간이 좀 걸릴 것으로 예상됩니다.",
+        timestamp: "25:15",
+        isPartial: false,
+      },
+      {
+        speaker: "이상현",
+        text: "네, 알겠습니다. 그럼 OpenVidu 사용을 고려해보는 것은 어떨까요?",
+        timestamp: "24:50",
+        isPartial: true,
+      },
+    ],
   };
 
   const getTimerStatus = () => {
-    if (timerSeconds === 0 && initialTimerSeconds > 0) return 'ended';
-    if (timerSeconds > 0 && timerSeconds <= 60) return 'warning';
-    return 'normal';
+    if (timerSeconds === 0 && initialTimerSeconds > 0) return "ended";
+    if (timerSeconds > 0 && timerSeconds <= 60) return "warning";
+    return "normal";
   };
 
   return (
     <Box
       sx={{
-        width: '100vw',
-        height: '100vh',
-        bgcolor: '#0a0f1a',
-        display: 'flex',
-        flexDirection: 'column',
-        overflow: 'hidden',
-        position: 'fixed',
+        width: "100vw",
+        height: "100vh",
+        bgcolor: "#0a0f1a",
+        display: "flex",
+        flexDirection: "column",
+        overflow: "hidden",
+        position: "fixed",
         top: 0,
         left: 0,
         right: 0,
@@ -119,7 +196,7 @@ const MeetingRoomPage = () => {
       }}
     >
       {/* Viewing Area - 상단 정보 영역 */}
-      <Box sx={{ height: '80px', flexShrink: 0 }}>
+      <Box sx={{ height: "80px", flexShrink: 0 }}>
         <ViewingArea
           currentAgenda={meetingData.currentAgenda}
           focusStatus={meetingData.focusStatus}
@@ -138,17 +215,17 @@ const MeetingRoomPage = () => {
       <Box
         sx={{
           flex: 1,
-          display: 'flex',
+          display: "flex",
           minHeight: 0,
-          overflow: 'hidden',
+          overflow: "hidden",
         }}
       >
         <AgendaPanel
           agendas={meetingData.agendas}
           isOpen={isAgendaOpen}
           onToggle={() => setIsAgendaOpen(!isAgendaOpen)}
-          onAgendaAdd={() => console.log('Add agenda')}
-          onAgendaEdit={(agenda) => console.log('Edit agenda', agenda)}
+          onAgendaAdd={() => console.log("Add agenda")}
+          onAgendaEdit={(agenda) => console.log("Edit agenda", agenda)}
         />
         <VideoPanel
           participants={meetingData.participants}
@@ -167,7 +244,7 @@ const MeetingRoomPage = () => {
       </Box>
 
       {/* Interaction Area - 하단 액션 버튼 */}
-      <Box sx={{ height: '88px', flexShrink: 0 }}>
+      <Box sx={{ height: "88px", flexShrink: 0 }}>
         <InteractionArea
           isMicOn={isMicOn}
           isCameraOn={isCameraOn}
@@ -175,8 +252,8 @@ const MeetingRoomPage = () => {
           onMicToggle={() => setIsMicOn(!isMicOn)}
           onCameraToggle={() => setIsCameraOn(!isCameraOn)}
           onScreenShareToggle={() => setIsScreenSharing(!isScreenSharing)}
-          onSpeakRequest={() => console.log('Speak request')}
-          onLeave={() => console.log('Leave meeting')}
+          onSpeakRequest={() => console.log("Speak request")}
+          onLeave={() => navigate(`/summary/${roomId}`)}
           onTimerClick={() => setIsTimerDialogOpen(true)}
         />
       </Box>
@@ -194,6 +271,7 @@ const MeetingRoomPage = () => {
         onClose={() => setIsTimerDialogOpen(false)}
         currentTimer={timerSeconds}
         onStart={() => {
+          if (timerSeconds <= 0) return;
           setIsTimerRunning(true);
           setIsTimerVisible(true);
           setIsTimerMinimized(false);
