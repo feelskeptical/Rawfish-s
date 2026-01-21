@@ -1,8 +1,10 @@
 import React from 'react';
 import { Box, Stack, Typography, Tabs, Tab, Avatar, IconButton, Tooltip } from '@mui/material';
+import { useTheme, alpha } from '@mui/material/styles';
 import { FileText, Users as UsersIcon, Hand, PanelRightClose, PanelRightOpen, Mic, MicOff, Video, VideoOff } from 'lucide-react';
 
 const SidePanel = ({ activeTab, onTabChange, transcript, speakQueue, participants, isOpen, onToggle }) => {
+  const theme = useTheme();
   
   // 닫힌 상태 (Collapsed)
   if (!isOpen) {
@@ -10,8 +12,8 @@ const SidePanel = ({ activeTab, onTabChange, transcript, speakQueue, participant
       <Box
         sx={{
           width: '64px',
-          bgcolor: '#0f1419',
-          borderLeft: '1px solid #1f2937',
+          bgcolor: theme.palette.background.elevated,
+          borderLeft: `1px solid ${theme.palette.border.primary}`,
           display: 'flex',
           flexDirection: 'column',
           alignItems: 'center',
@@ -30,23 +32,23 @@ const SidePanel = ({ activeTab, onTabChange, transcript, speakQueue, participant
             borderRadius: '12px',
             transition: 'all 0.2s',
             '&:hover': {
-              bgcolor: 'rgba(20, 184, 166, 0.1)',
-              '& .icon': { color: '#14b8a6' },
-              '& .text': { color: '#14b8a6' },
+              bgcolor: alpha(theme.palette.primary.main, 0.1),
+              '& .icon': { color: theme.palette.primary.main },
+              '& .text': { color: theme.palette.primary.main },
             },
           }}
         >
           <PanelRightOpen
             size={22}
             className="icon"
-            style={{ color: '#9ca3af', transition: 'color 0.2s' }}
+            style={{ color: theme.palette.text.disabled, transition: 'color 0.2s' }}
           />
           <Typography
             className="text"
             sx={{
               fontSize: '10px',
               fontWeight: 600,
-              color: '#6b7280',
+              color: theme.palette.text.hint,
               mt: 0.5,
               letterSpacing: '0.5px',
               transition: 'color 0.2s',
@@ -66,6 +68,7 @@ const SidePanel = ({ activeTab, onTabChange, transcript, speakQueue, participant
               onTabChange('transcript');
               onToggle();
             }}
+            theme={theme}
           />
           <TabIcon
             icon={<Hand size={22} />}
@@ -76,6 +79,7 @@ const SidePanel = ({ activeTab, onTabChange, transcript, speakQueue, participant
               onToggle();
             }}
             badge={speakQueue.length > 0 ? speakQueue.length : null}
+            theme={theme}
           />
           <TabIcon
             icon={<UsersIcon size={22} />}
@@ -86,6 +90,7 @@ const SidePanel = ({ activeTab, onTabChange, transcript, speakQueue, participant
               onToggle();
             }}
             badge={participants.length}
+            theme={theme}
           />
         </Stack>
       </Box>
@@ -98,8 +103,8 @@ const SidePanel = ({ activeTab, onTabChange, transcript, speakQueue, participant
       sx={{
         width: '340px',
         flexShrink: 0,
-        bgcolor: '#0f1419',
-        borderLeft: '1px solid #1f2937',
+        bgcolor: theme.palette.background.elevated,
+        borderLeft: `1px solid ${theme.palette.border.primary}`,
         display: 'flex',
         flexDirection: 'column',
         overflow: 'hidden',
@@ -114,11 +119,11 @@ const SidePanel = ({ activeTab, onTabChange, transcript, speakQueue, participant
             onChange={(e, newValue) => onTabChange(newValue)}
             sx={{
               flex: 1,
-              bgcolor: '#0a0f1a',
-              borderBottom: '1px solid #1f2937',
+              bgcolor: theme.palette.background.default,
+              borderBottom: `1px solid ${theme.palette.border.primary}`,
               minHeight: '56px',
               '& .MuiTabs-indicator': {
-                bgcolor: '#14b8a6',
+                bgcolor: theme.palette.primary.main,
                 height: '3px',
               },
             }}
@@ -128,21 +133,21 @@ const SidePanel = ({ activeTab, onTabChange, transcript, speakQueue, participant
               icon={<FileText size={18} />}
               iconPosition="start"
               label="스크립트"
-              sx={tabStyle}
+              sx={getTabStyle(theme)}
             />
             <Tab
               value="queue"
               icon={<Hand size={18} />}
               iconPosition="start"
               label="대기열"
-              sx={tabStyle}
+              sx={getTabStyle(theme)}
             />
             <Tab
               value="participants"
               icon={<UsersIcon size={18} />}
               iconPosition="start"
               label="참가자"
-              sx={tabStyle}
+              sx={getTabStyle(theme)}
             />
           </Tabs>
 
@@ -150,8 +155,8 @@ const SidePanel = ({ activeTab, onTabChange, transcript, speakQueue, participant
           <Box
             sx={{
               px: 1,
-              bgcolor: '#0a0f1a',
-              borderBottom: '1px solid #1f2937',
+              bgcolor: theme.palette.background.default,
+              borderBottom: `1px solid ${theme.palette.border.primary}`,
               height: '56px',
               display: 'flex',
               alignItems: 'center',
@@ -162,7 +167,7 @@ const SidePanel = ({ activeTab, onTabChange, transcript, speakQueue, participant
                   size="small"
                   onClick={onToggle}
                   sx={{
-                    color: '#6b7280',
+                    color: theme.palette.text.hint,
                     '&:hover': { color: 'white', bgcolor: 'rgba(255,255,255,0.05)' },
                   }}
                >
@@ -207,19 +212,20 @@ const SidePanel = ({ activeTab, onTabChange, transcript, speakQueue, participant
 
 // --- Sub Components ---
 
-const tabStyle = {
-  color: '#6b7280',
+// Move tabStyle inside component to access theme
+const getTabStyle = (theme) => ({
+  color: theme.palette.text.hint,
   fontSize: '13px',
   fontWeight: 500,
   textTransform: 'none',
   minHeight: '56px',
   gap: 0.75,
   '&.Mui-selected': {
-    color: '#14b8a6',
+    color: theme.palette.primary.main,
   },
-};
+});
 
-const TabIcon = ({ icon, label, isActive, onClick, badge }) => (
+const TabIcon = ({ icon, label, isActive, onClick, badge, theme }) => (
   <Tooltip title={label} placement="left">
     <Box
       onClick={onClick}
@@ -230,13 +236,13 @@ const TabIcon = ({ icon, label, isActive, onClick, badge }) => (
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'center',
-        color: isActive ? '#14b8a6' : '#6b7280',
-        bgcolor: isActive ? 'rgba(20, 184, 166, 0.1)' : 'transparent',
+        color: isActive ? theme.palette.primary.main : theme.palette.text.hint,
+        bgcolor: isActive ? alpha(theme.palette.primary.main, 0.1) : 'transparent',
         cursor: 'pointer',
         position: 'relative',
         '&:hover': {
           bgcolor: 'rgba(255,255,255,0.05)',
-          color: isActive ? '#14b8a6' : '#9ca3af',
+          color: isActive ? theme.palette.primary.main : theme.palette.text.disabled,
         },
       }}
     >
@@ -250,7 +256,7 @@ const TabIcon = ({ icon, label, isActive, onClick, badge }) => (
             minWidth: 16,
             height: 16,
             borderRadius: '8px',
-            bgcolor: '#ef4444',
+            bgcolor: theme.palette.error.main,
             color: 'white',
             fontSize: '10px',
             fontWeight: 700,
@@ -269,6 +275,7 @@ const TabIcon = ({ icon, label, isActive, onClick, badge }) => (
 
 // 스크립트 탭
 const TranscriptTab = ({ transcript }) => {
+  const theme = useTheme();
   return (
     <Box sx={{ p: 2 }}>
       <Stack direction="row" justifyContent="space-between" alignItems="center" mb={2}>
@@ -279,8 +286,8 @@ const TranscriptTab = ({ transcript }) => {
           sx={{
             px: 1.5,
             py: 0.5,
-            bgcolor: 'rgba(239, 68, 68, 0.1)',
-            border: '1px solid rgba(239, 68, 68, 0.3)',
+            bgcolor: alpha(theme.palette.error.main, 0.1),
+            border: `1px solid ${alpha(theme.palette.error.main, 0.3)}`,
             borderRadius: '12px',
             display: 'flex',
             alignItems: 'center',
@@ -292,7 +299,7 @@ const TranscriptTab = ({ transcript }) => {
               width: 6,
               height: 6,
               borderRadius: '50%',
-              bgcolor: '#ef4444',
+              bgcolor: theme.palette.error.main,
               animation: 'pulse 2s ease-in-out infinite',
               '@keyframes pulse': {
                 '0%, 100%': { opacity: 1 },
@@ -300,7 +307,7 @@ const TranscriptTab = ({ transcript }) => {
               },
             }}
           />
-          <Typography sx={{ fontSize: '11px', fontWeight: 700, color: '#ef4444' }}>
+          <Typography sx={{ fontSize: '11px', fontWeight: 700, color: theme.palette.error.main }}>
             LIVE
           </Typography>
         </Box>
@@ -313,17 +320,17 @@ const TranscriptTab = ({ transcript }) => {
             sx={{
               p: 1.5,
               bgcolor: item.isPartial
-                ? 'rgba(20, 184, 166, 0.05)'
+                ? alpha(theme.palette.primary.main, 0.05)
                 : 'rgba(30, 41, 59, 0.3)',
-              borderLeft: item.isPartial ? '3px solid #14b8a6' : 'none',
+              borderLeft: item.isPartial ? `3px solid ${theme.palette.primary.main}` : 'none',
               borderRadius: '8px',
             }}
           >
             <Stack direction="row" justifyContent="space-between" mb={0.75}>
-              <Typography sx={{ fontSize: '13px', fontWeight: 600, color: '#14b8a6' }}>
+              <Typography sx={{ fontSize: '13px', fontWeight: 600, color: theme.palette.primary.main }}>
                 {item.speaker}
               </Typography>
-              <Typography sx={{ fontSize: '11px', color: '#6b7280' }}>
+              <Typography sx={{ fontSize: '11px', color: theme.palette.text.hint }}>
                 {item.timestamp}
               </Typography>
             </Stack>
@@ -331,7 +338,7 @@ const TranscriptTab = ({ transcript }) => {
               sx={{
                 fontSize: '13px',
                 lineHeight: 1.6,
-                color: item.isPartial ? '#94a3b8' : '#e5e7eb',
+                color: item.isPartial ? theme.palette.text.disabled : '#e5e7eb',
                 fontStyle: item.isPartial ? 'italic' : 'normal',
               }}
             >
@@ -346,6 +353,7 @@ const TranscriptTab = ({ transcript }) => {
 
 // 발언 대기열 탭
 const QueueTab = ({ speakQueue }) => {
+  const theme = useTheme();
   return (
     <Box sx={{ p: 2 }}>
       <Typography sx={{ fontSize: '15px', fontWeight: 600, color: 'white', mb: 2 }}>
@@ -356,20 +364,20 @@ const QueueTab = ({ speakQueue }) => {
         sx={{
           p: 2,
           mb: 2.5,
-          bgcolor: 'rgba(20, 184, 166, 0.05)',
-          border: '1px solid rgba(20, 184, 166, 0.2)',
+          bgcolor: alpha(theme.palette.primary.main, 0.05),
+          border: `1px solid ${alpha(theme.palette.primary.main, 0.2)}`,
           borderRadius: '12px',
         }}
       >
-        <Typography sx={{ fontSize: '13px', color: '#9ca3af', lineHeight: 1.6 }}>
-          발언을 요청하려면 하단의 <strong style={{ color: '#14b8a6' }}>발언 요청</strong> 버튼을 클릭하세요.
+        <Typography sx={{ fontSize: '13px', color: theme.palette.text.disabled, lineHeight: 1.6 }}>
+          발언을 요청하려면 하단의 <strong style={{ color: theme.palette.primary.main }}>발언 요청</strong> 버튼을 클릭하세요.
         </Typography>
       </Box>
 
       {speakQueue.length === 0 ? (
         <Stack alignItems="center" spacing={2} py={6}>
-          <UsersIcon size={48} color="#4b5563" />
-          <Typography sx={{ fontSize: '14px', color: '#6b7280', textAlign: 'center' }}>
+          <UsersIcon size={48} color={theme.palette.text.hint} />
+          <Typography sx={{ fontSize: '14px', color: theme.palette.text.hint, textAlign: 'center' }}>
             대기 중인 발언이 없습니다
           </Typography>
         </Stack>
@@ -390,8 +398,8 @@ const QueueTab = ({ speakQueue }) => {
                   sx={{
                     width: 32,
                     height: 32,
-                    bgcolor: 'rgba(20, 184, 166, 0.2)',
-                    color: '#14b8a6',
+                    bgcolor: alpha(theme.palette.primary.main, 0.2),
+                    color: theme.palette.primary.main,
                     fontSize: '14px',
                     fontWeight: 700,
                   }}
@@ -402,7 +410,7 @@ const QueueTab = ({ speakQueue }) => {
                   <Typography sx={{ fontSize: '14px', fontWeight: 600, color: '#e5e7eb' }}>
                     {person.name}
                   </Typography>
-                  <Typography sx={{ fontSize: '12px', color: '#6b7280' }}>
+                  <Typography sx={{ fontSize: '12px', color: theme.palette.text.hint }}>
                     대기 시간: {person.waitTime}
                   </Typography>
                 </Stack>
@@ -417,6 +425,7 @@ const QueueTab = ({ speakQueue }) => {
 
 // 참가자 탭 (NEW)
 const ParticipantsTab = ({ participants }) => {
+  const theme = useTheme();
   return (
     <Box sx={{ p: 2 }}>
       <Stack direction="row" justifyContent="space-between" alignItems="center" mb={2}>
@@ -433,7 +442,7 @@ const ParticipantsTab = ({ participants }) => {
               p: 1.5,
               bgcolor: 'rgba(30, 41, 59, 0.3)',
               borderRadius: '10px',
-              border: participant.isSpeaking ? '1px solid rgba(20, 184, 166, 0.5)' : '1px solid transparent',
+              border: participant.isSpeaking ? `1px solid ${alpha(theme.palette.primary.main, 0.5)}` : '1px solid transparent',
             }}
           >
             <Stack direction="row" alignItems="center" spacing={1.5}>
@@ -441,10 +450,10 @@ const ParticipantsTab = ({ participants }) => {
                 sx={{
                   width: 36,
                   height: 36,
-                  bgcolor: participant.isCameraOn ? 'transparent' : '#1f2937',
+                  bgcolor: participant.isCameraOn ? 'transparent' : theme.palette.border.primary,
                   border: '1px solid #374151',
                   background: participant.isCameraOn
-                    ? 'linear-gradient(135deg, #14b8a6 0%, #0d9488 100%)'
+                    ? `linear-gradient(135deg, ${theme.palette.primary.main} 0%, #0d9488 100%)`
                     : undefined,
                   fontSize: '14px',
                   fontWeight: 600,
@@ -457,14 +466,14 @@ const ParticipantsTab = ({ participants }) => {
                   {participant.name}
                 </Typography>
               </Stack>
-              
+
               <Stack direction="row" spacing={0.5}>
                  <Box
                    sx={{
                      p: 0.5,
                      borderRadius: '4px',
-                     color: participant.isMicOn ? '#10b981' : '#ef4444',
-                     bgcolor: participant.isMicOn ? 'rgba(16, 185, 129, 0.1)' : 'rgba(239, 68, 68, 0.1)',
+                     color: participant.isMicOn ? theme.palette.success.main : theme.palette.error.main,
+                     bgcolor: participant.isMicOn ? alpha(theme.palette.success.main, 0.1) : alpha(theme.palette.error.main, 0.1),
                    }}
                  >
                    {participant.isMicOn ? <Mic size={14} /> : <MicOff size={14} />}
@@ -473,8 +482,8 @@ const ParticipantsTab = ({ participants }) => {
                    sx={{
                      p: 0.5,
                      borderRadius: '4px',
-                     color: participant.isCameraOn ? '#9ca3af' : '#ef4444',
-                     bgcolor: participant.isCameraOn ? 'rgba(156, 163, 175, 0.1)' : 'rgba(239, 68, 68, 0.1)',
+                     color: participant.isCameraOn ? theme.palette.text.disabled : theme.palette.error.main,
+                     bgcolor: participant.isCameraOn ? alpha(theme.palette.text.disabled, 0.1) : alpha(theme.palette.error.main, 0.1),
                    }}
                  >
                    {participant.isCameraOn ? <Video size={14} /> : <VideoOff size={14} />}

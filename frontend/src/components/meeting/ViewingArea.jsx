@@ -1,5 +1,6 @@
 import React from 'react';
 import { Box, Stack, Typography, Chip, IconButton } from '@mui/material';
+import { useTheme, alpha } from '@mui/material/styles';
 import { Clock, Users, Info } from 'lucide-react';
 
 const ViewingArea = ({
@@ -14,26 +15,28 @@ const ViewingArea = ({
   dockedTimerStatus = 'normal', // 'normal' | 'warning' | 'ended'
   onUndock,
 }) => {
+  const theme = useTheme();
+
   const getDockedStyle = () => {
     switch (dockedTimerStatus) {
       case 'warning':
         return {
-          bgcolor: 'rgba(245, 158, 11, 0.15)',
-          border: '1px solid rgba(245, 158, 11, 0.5)',
-          color: '#f59e0b',
+          bgcolor: theme.palette.warning.light,
+          border: `1px solid ${alpha(theme.palette.warning.main, 0.5)}`,
+          color: theme.palette.warning.main,
         };
       case 'ended':
         return {
-          bgcolor: 'rgba(239, 68, 68, 0.15)',
-          border: '1px solid rgba(239, 68, 68, 0.5)',
-          color: '#ef4444',
+          bgcolor: theme.palette.error.light,
+          border: `1px solid ${alpha(theme.palette.error.main, 0.5)}`,
+          color: theme.palette.error.main,
           animation: 'pulse-docked 2s infinite',
         };
       default:
         return {
-          bgcolor: 'rgba(20, 184, 166, 0.15)',
-          border: '1px solid rgba(20, 184, 166, 0.5)',
-          color: '#14b8a6',
+          bgcolor: alpha(theme.palette.primary.main, 0.15),
+          border: `1px solid ${alpha(theme.palette.primary.main, 0.5)}`,
+          color: theme.palette.primary.main,
         };
     }
   };
@@ -46,33 +49,33 @@ const ViewingArea = ({
         return {
           icon: '🟢',
           text: '집중',
-          color: '#10b981',
-          bgColor: 'rgba(16, 185, 129, 0.1)',
-          borderColor: 'rgba(16, 185, 129, 0.3)',
+          color: theme.palette.status.focus.color,
+          bgColor: theme.palette.status.focus.bg,
+          borderColor: theme.palette.status.focus.border,
         };
       case 'caution':
         return {
           icon: '🟡',
           text: '주의',
-          color: '#f59e0b',
-          bgColor: 'rgba(245, 158, 11, 0.1)',
-          borderColor: 'rgba(245, 158, 11, 0.3)',
+          color: theme.palette.status.caution.color,
+          bgColor: theme.palette.status.caution.bg,
+          borderColor: theme.palette.status.caution.border,
         };
       case 'off-track':
         return {
           icon: '🔴',
           text: '안건 이탈',
-          color: '#ef4444',
-          bgColor: 'rgba(239, 68, 68, 0.1)',
-          borderColor: 'rgba(239, 68, 68, 0.3)',
+          color: theme.palette.status.offTrack.color,
+          bgColor: theme.palette.status.offTrack.bg,
+          borderColor: theme.palette.status.offTrack.border,
         };
       default:
         return {
           icon: '⚪',
           text: '대기',
-          color: '#6b7280',
-          bgColor: 'rgba(107, 116, 128, 0.1)',
-          borderColor: 'rgba(107, 116, 128, 0.3)',
+          color: theme.palette.text.hint,
+          bgColor: alpha(theme.palette.text.hint, 0.1),
+          borderColor: alpha(theme.palette.text.hint, 0.3),
         };
     }
   };
@@ -83,8 +86,8 @@ const ViewingArea = ({
     <Box
       sx={{
         height: '100%',
-        bgcolor: '#060913',
-        borderBottom: '1px solid #1f2937',
+        bgcolor: theme.palette.background.paper,
+        borderBottom: `1px solid ${theme.palette.border.primary}`,
         display: 'flex',
         alignItems: 'center',
         px: 3,
@@ -97,12 +100,12 @@ const ViewingArea = ({
         sx={{
           width: 40,
           height: 40,
-          bgcolor: 'rgba(100, 116, 139, 0.1)',
-          border: '1px solid rgba(100, 116, 139, 0.2)',
-          color: '#94a3b8',
+          bgcolor: alpha(theme.palette.text.disabled, 0.1),
+          border: `1px solid ${alpha(theme.palette.text.disabled, 0.2)}`,
+          color: theme.palette.text.disabled,
           '&:hover': {
-            bgcolor: 'rgba(100, 116, 139, 0.2)',
-            color: '#14b8a6',
+            bgcolor: alpha(theme.palette.text.disabled, 0.2),
+            color: theme.palette.primary.main,
           },
         }}
       >
@@ -115,7 +118,7 @@ const ViewingArea = ({
           sx={{
             fontSize: '13px',
             fontWeight: 600,
-            color: '#6b7280',
+            color: theme.palette.text.hint,
             textTransform: 'uppercase',
             letterSpacing: '0.5px',
           }}
@@ -183,16 +186,16 @@ const ViewingArea = ({
       {/* 타이머 */}
       <Stack direction="row" spacing={2} alignItems="center">
         <Stack direction="row" spacing={1} alignItems="center">
-          <Clock size={18} color="#14b8a6" />
+          <Clock size={18} color={theme.palette.primary.main} />
           <Stack>
-            <Typography sx={{ fontSize: '11px', color: '#6b7280', lineHeight: 1 }}>
+            <Typography sx={{ fontSize: '11px', color: theme.palette.text.hint, lineHeight: 1 }}>
               안건
             </Typography>
             <Typography
               sx={{
                 fontSize: '18px',
                 fontWeight: 700,
-                color: '#14b8a6',
+                color: theme.palette.primary.main,
                 fontVariantNumeric: 'tabular-nums',
                 lineHeight: 1.2,
               }}
@@ -202,19 +205,19 @@ const ViewingArea = ({
           </Stack>
         </Stack>
 
-        <Box sx={{ width: '1px', height: '40px', bgcolor: '#1f2937' }} />
+        <Box sx={{ width: '1px', height: '40px', bgcolor: theme.palette.border.primary }} />
 
         <Stack direction="row" spacing={1} alignItems="center">
-          <Clock size={18} color="#6b7280" />
+          <Clock size={18} color={theme.palette.text.hint} />
           <Stack>
-            <Typography sx={{ fontSize: '11px', color: '#6b7280', lineHeight: 1 }}>
+            <Typography sx={{ fontSize: '11px', color: theme.palette.text.hint, lineHeight: 1 }}>
               전체
             </Typography>
             <Typography
               sx={{
                 fontSize: '16px',
                 fontWeight: 600,
-                color: '#9ca3af',
+                color: theme.palette.text.disabled,
                 fontVariantNumeric: 'tabular-nums',
                 lineHeight: 1.2,
               }}
@@ -227,12 +230,12 @@ const ViewingArea = ({
 
       {/* 참가자 수 */}
       <Chip
-        icon={<Users size={16} color="#9ca3af" />}
+        icon={<Users size={16} color={theme.palette.text.disabled} />}
         label={`${participantCount}명 참여 중`}
         size="small"
         sx={{
-          bgcolor: 'rgba(100, 116, 139, 0.1)',
-          color: '#9ca3af',
+          bgcolor: alpha(theme.palette.text.disabled, 0.1),
+          color: theme.palette.text.disabled,
           fontWeight: 500,
         }}
       />
