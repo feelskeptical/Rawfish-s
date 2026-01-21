@@ -26,3 +26,4 @@ dist-ssr
 ref/
 
 .env
+yarn.lock
