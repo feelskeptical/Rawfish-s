@@ -1,16 +1,16 @@
-import { useState } from 'react';
-import { useNavigate, Link as RouterLink } from 'react-router-dom';
-import { useSetRecoilState } from 'recoil';
-import { Stack, Link, Box } from '@mui/material';
-import { useTheme } from '@mui/material/styles';
-import AuthLayout from '../../components/auth/AuthLayout';
-import FormField from '../../components/auth/FormField';
-import FormError from '../../components/auth/FormError';
-import GuestNotice from '../../components/auth/GuestNotice';
-import LoadingButton from '../../components/common/LoadingButton';
-import { authService } from '../../services/authService';
-import { authState } from '../../store/authState';
-import { setTokens } from '../../utils/authUtils';
+import { useState } from "react";
+import { useNavigate, Link as RouterLink } from "react-router-dom";
+import { useSetRecoilState } from "recoil";
+import { Stack, Link, Box } from "@mui/material";
+import { useTheme } from "@mui/material/styles";
+import AuthLayout from "../../components/auth/AuthLayout";
+import FormField from "../../components/auth/FormField";
+import FormError from "../../components/auth/FormError";
+import GuestNotice from "../../components/auth/GuestNotice";
+import LoadingButton from "../../components/common/LoadingButton";
+import { authService } from "../../services/authService";
+import { authState } from "../../store/authState";
+import { setTokens } from "../../utils/authUtils";
 
 const LoginPage = () => {
   const theme = useTheme();
@@ -18,26 +18,26 @@ const LoginPage = () => {
   const setAuth = useSetRecoilState(authState);
 
   const [formData, setFormData] = useState({
-    username: '',
-    password: '',
+    username: "",
+    password: "",
   });
   const [errors, setErrors] = useState({});
   const [loading, setLoading] = useState(false);
-  const [serverError, setServerError] = useState('');
+  const [serverError, setServerError] = useState("");
 
   const validateForm = () => {
     const newErrors = {};
 
     if (!formData.username.trim()) {
-      newErrors.username = '아이디를 입력해주세요';
+      newErrors.username = "아이디를 입력해주세요";
     } else if (formData.username.length < 4) {
-      newErrors.username = '아이디는 최소 4자 이상이어야 합니다';
+      newErrors.username = "아이디는 최소 4자 이상이어야 합니다";
     }
 
     if (!formData.password) {
-      newErrors.password = '비밀번호를 입력해주세요';
+      newErrors.password = "비밀번호를 입력해주세요";
     } else if (formData.password.length < 4) {
-      newErrors.password = '비밀번호는 최소 4자 이상이어야 합니다';
+      newErrors.password = "비밀번호는 최소 4자 이상이어야 합니다";
     }
 
     setErrors(newErrors);
@@ -46,12 +46,12 @@ const LoginPage = () => {
 
   const handleChange = (e) => {
     const { name, value } = e.target;
-    setFormData(prev => ({ ...prev, [name]: value }));
+    setFormData((prev) => ({ ...prev, [name]: value }));
     // Clear error for this field
     if (errors[name]) {
-      setErrors(prev => ({ ...prev, [name]: '' }));
+      setErrors((prev) => ({ ...prev, [name]: "" }));
     }
-    if (serverError) setServerError('');
+    if (serverError) setServerError("");
   };
 
   const handleSubmit = async (e) => {
@@ -60,19 +60,23 @@ const LoginPage = () => {
     if (!validateForm()) return;
 
     setLoading(true);
-    setServerError('');
+    setServerError("");
 
     try {
       const response = await authService.login(formData);
       setTokens(response.accessToken, response.refreshToken);
+
+      // 버그 수정: HomePage에서 user 정보 필요
+      localStorage.setItem("user", JSON.stringify(response.user));
+
       setAuth({
         isAuthenticated: true,
         user: response.user,
         loading: false,
       });
-      navigate('/home');
+      navigate("/home");
     } catch (error) {
-      setServerError(error.message || '로그인에 실패했습니다');
+      setServerError(error.message || "로그인에 실패했습니다");
     } finally {
       setLoading(false);
     }
@@ -116,9 +120,9 @@ const LoginPage = () => {
               bgcolor: theme.palette.primary.main,
               color: theme.palette.primary.contrastText,
               py: 1.5,
-              fontSize: '1rem',
+              fontSize: "1rem",
               fontWeight: 600,
-              '&:hover': {
+              "&:hover": {
                 bgcolor: theme.palette.primary.dark,
               },
             }}
@@ -128,16 +132,16 @@ const LoginPage = () => {
 
           <GuestNotice />
 
-          <Box sx={{ textAlign: 'center', pt: 1 }}>
+          <Box sx={{ textAlign: "center", pt: 1 }}>
             <Link
               component={RouterLink}
               to="/signup"
               sx={{
                 color: theme.palette.primary.main,
-                textDecoration: 'none',
-                fontSize: '0.9rem',
-                '&:hover': {
-                  textDecoration: 'underline',
+                textDecoration: "none",
+                fontSize: "0.9rem",
+                "&:hover": {
+                  textDecoration: "underline",
                 },
               }}
             >
