@@ -2,6 +2,7 @@ package com.ssafy.rawfishs.application.agenda.service;
 
 import com.ssafy.rawfishs.application.agenda.dto.AgendasDto;
 import com.ssafy.rawfishs.application.agenda.dto.CreateAgendaDto;
+import com.ssafy.rawfishs.application.agenda.dto.UpdateAgendaDto;
 import com.ssafy.rawfishs.domain.agenda.repository.AgendaRepository;
 import com.ssafy.rawfishs.domain.meetingparticipant.repository.CurrentMeetingParticipantRepository;
 import com.ssafy.rawfishs.infrastructure.redis.service.RedisPubSubService;
@@ -41,7 +42,14 @@ public class AgendaService {
     }
 
     public void updateAgenda(MeetingDto.Request request, Long userId) {
+        Long meetingId = currentMeetingParticipantRepository.getCurrentMeetingIdByUserId(userId);
+        UpdateAgendaDto.Request payload = jsonConverter.convert(request.payload(), UpdateAgendaDto.Request.class);
+        // 현재 안건의 특정 필드에 대해 수정
+        agendaRepository.updateAgenda(meetingId, payload.agendaId(), "title",payload.title());
+        agendaRepository.updateAgenda(meetingId, payload.agendaId(), "estimatedMinutes", payload.estimatedMinutes());
 
+        MeetingDto.Response response = MeetingDto.Response.of(request.eventType(), null);
+        pubSubService.publish(MEETING_CHANNEL + meetingId, jsonConverter.serialize(response));
     }
 
     public void removeAgenda(MeetingDto.Request request, Long userId) {

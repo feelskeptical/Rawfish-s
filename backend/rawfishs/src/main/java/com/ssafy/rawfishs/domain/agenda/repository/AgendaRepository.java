@@ -76,4 +76,9 @@ public class AgendaRepository {
         String meetingAgendaKey = getMeetingAgendaKey(meetingId, agendaId);
         redisOperator.hPutAll(meetingAgendaKey, map);
     }
+
+    public void updateAgenda(Long meetingId, Long agendaId, String field, Object value) {
+        String meetingAgendaKey = getMeetingAgendaKey(meetingId, agendaId);
+        redisOperator.hSet(meetingAgendaKey, field, value);
+    }
 }
