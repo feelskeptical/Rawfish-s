@@ -54,6 +54,7 @@ public class MeetingService {
 
         Meeting meeting = Meeting.builder()
                 .title(request.title())
+                .description(request.description())
                 .isActive(true)
                 .roomUrl(roomUrl)
                 .joinCode(joinCode)
@@ -81,6 +82,7 @@ public class MeetingService {
                 roomUrl,
                 token,
                 request.title(),
+                request.description(),
                 request.nickname()
         );
     }
