@@ -6,6 +6,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Repository;
 
 import java.util.List;
+import java.util.Map;
 
 import static com.ssafy.rawfishs.presentation.websocket.constants.WebSocketConstants.*;
 
@@ -41,8 +42,8 @@ public class AgendaRepository {
         return String.format(MEETING_AGENDA_REDIS_KEY, meetingId, agendaId);
     }
 
-    public Double getMeetingAgendaScore(Long meetingId, Long agendaId) {
-        return redisOperator.zScore(MEETING_AGENDAS_REDIS_KEY, agendaId);
+    public Double getMeetingAgendaScore(Long meetingId) {
+        return redisOperator.zScore(MEETING_AGENDAS_REDIS_KEY, meetingId);
     }
 
     public List<AgendasDto.AgendaDto> getAgendas(Long meetingId) {
@@ -56,11 +57,23 @@ public class AgendaRepository {
                     String name = (String) redisOperator.hGet(meetingAgendaKey, "id");
                     String title = (String) redisOperator.hGet(meetingAgendaKey, "title");
                     boolean isChecked = (boolean) redisOperator.hGet(meetingAgendaKey, "isChecked");
-                    int sortOrder = getMeetingAgendaScore(meetingId, agendaId).intValue();
+                    int sortOrder = getMeetingAgendaScore(meetingId).intValue();
                     int estimatedMinutes = (int) redisOperator.hGet(meetingAgendaKey, "estimatedMinutes");
 
                     return AgendasDto.AgendaDto.of(agendaId,title,isChecked,sortOrder,estimatedMinutes);
                 })
                 .toList();
+    }
+
+    public Long saveAgendas(Long meetingId, Integer score) {
+        String meetingAgendasKey = getMeetingAgendasKey(meetingId);
+        Long agendaId= redisOperator.increment(meetingAgendasKey);
+        redisOperator.zAdd(meetingAgendasKey, String.valueOf(agendaId), Double.valueOf(score));
+        return agendaId;
+    }
+
+    public void saveAgenda(Long meetingId, Long agendaId, Map<String,Object> map) {
+        String meetingAgendaKey = getMeetingAgendaKey(meetingId, agendaId);
+        redisOperator.hPutAll(meetingAgendaKey, map);
     }
 }
