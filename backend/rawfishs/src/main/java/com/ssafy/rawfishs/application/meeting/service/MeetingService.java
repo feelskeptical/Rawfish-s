@@ -10,6 +10,7 @@ import com.ssafy.rawfishs.domain.meetingparticipant.repository.MeetingParticipan
 import com.ssafy.rawfishs.domain.meetingparticipant.type.Role;
 import com.ssafy.rawfishs.domain.user.entity.User;
 import com.ssafy.rawfishs.domain.user.repository.UserRepository;
+import com.ssafy.rawfishs.infrastructure.redis.service.RedisService;
 import io.livekit.server.AccessToken;
 import io.livekit.server.RoomJoin;
 import io.livekit.server.RoomName;
@@ -19,16 +20,21 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.security.SecureRandom;
+import java.time.Duration;
+import java.util.Map;
 
 @Service
 @RequiredArgsConstructor
 public class MeetingService {
     private static final String CODE_CHARS = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
     private static final int CODE_LENGTH = 8;
+    private static final String MEMBER_ROLE_LABEL = "회원";
+    private static final Duration MEETING_CACHE_TTL = Duration.ofDays(1);
 
     private final MeetingRepository meetingRepository;
     private final MeetingParticipantRepository meetingParticipantRepository;
     private final UserRepository userRepository;
+    private final RedisService redisService;
     private final SecureRandom random = new SecureRandom();
 
     @Value("${livekit.api.key}")
@@ -63,6 +69,7 @@ public class MeetingService {
                 .meeting(savedMeeting)
                 .build();
         meetingParticipantRepository.save(hostParticipant);
+        saveParticipantCache(savedMeeting.getId(), hostUser);
         String token = createToken(roomName, username);
 
         return new MeetingCreateDto.Response(
@@ -97,6 +104,20 @@ public class MeetingService {
             builder.append(CODE_CHARS.charAt(index));
         }
         return builder.toString();
+    }
+
+    private void saveParticipantCache(Long meetingId, User user) {
+        String participantsKey = "meeting:%d:participants".formatted(meetingId);
+        String userKey = "meeting:%d:user:%d".formatted(meetingId, user.getId());
+        String userMeetingKey = "user:%d:meeting".formatted(user.getId());
+
+        redisService.addToSet(participantsKey, String.valueOf(user.getId()));
+        redisService.putAllHash(userKey, Map.of(
+                "userId", String.valueOf(user.getId()),
+                "name", user.getName(),
+                "role", MEMBER_ROLE_LABEL
+        ));
+        redisService.set(userMeetingKey, String.valueOf(meetingId), MEETING_CACHE_TTL);
     }
 
     private String buildRoomUrl(String roomName) {
