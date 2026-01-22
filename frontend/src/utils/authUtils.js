@@ -1,7 +1,7 @@
 import { TOKEN_KEY } from "./constants";
 
 export const setTokens = (accessToken) => {
-  localStorage.setItem(TOKEN_KEY, accessToken);
+  if (accessToken) localStorage.setItem(TOKEN_KEY, accessToken);
 };
 
 export const getAccessToken = () => localStorage.getItem(TOKEN_KEY);
