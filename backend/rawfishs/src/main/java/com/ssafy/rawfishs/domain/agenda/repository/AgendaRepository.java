@@ -81,4 +81,16 @@ public class AgendaRepository {
         String meetingAgendaKey = getMeetingAgendaKey(meetingId, agendaId);
         redisOperator.hSet(meetingAgendaKey, field, value);
     }
+
+    public Long deleteAgendas(Long meetingId) {
+        String meetingAgendasKey = getMeetingAgendasKey(meetingId);
+        Long agendaId= redisOperator.increment(meetingAgendasKey);
+        redisOperator.zDelete(meetingAgendasKey, String.valueOf(agendaId));
+        return agendaId;
+    }
+
+    public void deleteAgenda(Long meetingId, Long agendaId) {
+        String meetingAgendaKey = getMeetingAgendaKey(meetingId, agendaId);
+        redisOperator.hDeleteAll(meetingAgendaKey);
+    }
 }

@@ -2,6 +2,7 @@ package com.ssafy.rawfishs.application.agenda.service;
 
 import com.ssafy.rawfishs.application.agenda.dto.AgendasDto;
 import com.ssafy.rawfishs.application.agenda.dto.CreateAgendaDto;
+import com.ssafy.rawfishs.application.agenda.dto.DeleteAgendaDto;
 import com.ssafy.rawfishs.application.agenda.dto.UpdateAgendaDto;
 import com.ssafy.rawfishs.domain.agenda.repository.AgendaRepository;
 import com.ssafy.rawfishs.domain.meetingparticipant.repository.CurrentMeetingParticipantRepository;
@@ -53,7 +54,15 @@ public class AgendaService {
     }
 
     public void removeAgenda(MeetingDto.Request request, Long userId) {
+        Long meetingId = currentMeetingParticipantRepository.getCurrentMeetingIdByUserId(userId);
+        DeleteAgendaDto.Request payload = jsonConverter.convert(request.payload(), DeleteAgendaDto.Request.class);
+        // 안건 목록에서 삭제
+        agendaRepository.deleteAgendas(meetingId);
+        // 안건 정보 삭제
+        agendaRepository.deleteAgenda(meetingId, payload.agendaId());
 
+        MeetingDto.Response response = MeetingDto.Response.of(request.eventType(), null);
+        pubSubService.publish(MEETING_CHANNEL + meetingId, jsonConverter.serialize(response));
     }
 
     public void checkAgenda(MeetingDto.Request request, Long userId) {

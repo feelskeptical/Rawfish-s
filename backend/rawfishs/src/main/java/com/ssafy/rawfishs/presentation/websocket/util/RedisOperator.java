@@ -71,5 +71,12 @@ public class RedisOperator {
         redisTemplate.opsForHash().putAll(key, values);
     }
 
+    public void zDelete(String key, Object value) {
+        redisTemplate.opsForZSet().remove(key, value);
+    }
+
+    public void hDeleteAll(String key) {
+        redisTemplate.delete(key);
+    }
 
 }
