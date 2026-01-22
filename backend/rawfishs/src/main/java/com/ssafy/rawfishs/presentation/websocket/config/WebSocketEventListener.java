@@ -27,7 +27,6 @@ public class WebSocketEventListener {
 
     private void handleEvent(Message<?> message, String action) {
         StompHeaderAccessor accessor = StompHeaderAccessor.wrap(message);
-
         String sessionId = accessor.getSessionId();
         Authentication authentication = (Authentication) accessor.getUser();
 

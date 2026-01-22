@@ -3,6 +3,7 @@ package com.ssafy.rawfishs.common.auth.jwt;
 import com.ssafy.rawfishs.common.response.error.ErrorType;
 import io.jsonwebtoken.ExpiredJwtException;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.security.authentication.AuthenticationCredentialsNotFoundException;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.Authentication;
@@ -13,6 +14,7 @@ import org.springframework.util.StringUtils;
 
 import static com.ssafy.rawfishs.common.auth.jwt.JwtConstants.ACCESS_TOKEN_HEADER_PREFIX;
 
+@Slf4j
 @RequiredArgsConstructor
 @Component
 public class JwtTokenAuthenticator {
