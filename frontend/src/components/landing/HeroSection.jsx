@@ -126,7 +126,7 @@ const HeroSection = ({
                   variant="outlined"
                   size="large"
                   startIcon={<LogIn size={20} />}
-                  onClick={() => {}}
+                  onClick={() => window.location.href = '/join'}
                   sx={{
                     py: 2,
                     fontSize: "1.125rem",

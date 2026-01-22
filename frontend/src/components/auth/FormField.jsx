@@ -18,6 +18,16 @@ const FormField = ({ sx, ...props }) => {
             bgcolor: theme.palette.background.elevated,
           },
         },
+        '& .MuiOutlinedInput-input': {
+          color: theme.palette.text.primary,
+        },
+        '& .MuiInputLabel-root': {
+          color: theme.palette.text.secondary,
+        },
+        '& .MuiOutlinedInput-input::placeholder': {
+          color: theme.palette.text.disabled,
+          opacity: 0.7,
+        },
         ...sx,
       }}
     />

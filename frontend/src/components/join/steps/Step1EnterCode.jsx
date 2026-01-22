@@ -1,0 +1,78 @@
+import { Box, TextField, Typography, useTheme, Alert } from '@mui/material';
+import { alpha } from '@mui/material/styles';
+import { LogIn } from 'lucide-react';
+
+const Step1EnterCode = ({ meetingCode, onChange, errors, isLoggedIn }) => {
+  const theme = useTheme();
+
+  return (
+    <Box sx={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+      <Box sx={{ textAlign: 'center' }}>
+        <Box
+          sx={{
+            width: 80,
+            height: 80,
+            borderRadius: 3,
+            bgcolor: alpha(theme.palette.primary.main, 0.1),
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            mx: 'auto',
+            mb: 3,
+          }}
+        >
+          <LogIn size={40} color={theme.palette.primary.main} />
+        </Box>
+        <Typography variant="h4" sx={{ mb: 1.5, fontWeight: 700, fontSize: { xs: '1.75rem', sm: '2.25rem' }, color: theme.palette.text.primary }}>
+          회의 코드 입력
+        </Typography>
+        <Typography variant="body1" sx={{ color: theme.palette.text.secondary, fontSize: '1.05rem' }}>
+          참가하실 회의 코드를 입력해주세요
+        </Typography>
+      </Box>
+
+      <TextField
+        fullWidth
+        label="회의 코드"
+        name="meetingCode"
+        value={meetingCode}
+        onChange={(e) => {
+          const value = e.target.value.toUpperCase();
+          if (value.length <= 6) {
+            onChange({ target: { name: 'meetingCode', value } });
+          }
+        }}
+        placeholder="예: ABC123"
+        required
+        error={!!errors.meetingCode}
+        helperText={errors.meetingCode || '6자리 회의 코드를 입력하세요'}
+        inputProps={{
+          maxLength: 6,
+          style: {
+            textTransform: 'uppercase',
+            fontSize: '1.25rem',
+            fontWeight: 600,
+            textAlign: 'center',
+            letterSpacing: '0.25em',
+          },
+        }}
+        sx={{
+          '& .MuiOutlinedInput-root': {
+            bgcolor: theme.palette.background.elevated,
+            '&:hover .MuiOutlinedInput-notchedOutline': {
+              borderColor: theme.palette.primary.light,
+            },
+          },
+        }}
+      />
+
+      {!isLoggedIn && (
+        <Alert severity="info" sx={{ mt: 1 }}>
+          게스트로 참가하시는 경우, 일부 기능이 제한될 수 있습니다.
+        </Alert>
+      )}
+    </Box>
+  );
+};
+
+export default Step1EnterCode;

@@ -98,8 +98,8 @@ const HeroVisual = () => {
                         px: 1,
                         py: 0.5,
                         borderRadius: 1,
-                        bgcolor: alpha("#000", 0.7),
-                        color: "#fff",
+                        bgcolor: alpha(theme.palette.background.default, 0.9),
+                        color: theme.palette.text.primary,
                         fontSize: "0.65rem",
                         fontWeight: 500,
                       }}

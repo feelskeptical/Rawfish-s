@@ -32,15 +32,15 @@ const FeaturesSection = () => {
       icon: Clock,
       title: '타이머 관리',
       description: '전체 회의 시간과 안건별 소요 시간을 실시간으로 추적합니다. 시간 초과 알림으로 회의가 계획대로 진행되도록 관리합니다.',
-      color: '#1D4ED8',
-      bgColor: '#DBEAFE',
+      color: theme.palette.success.main,
+      bgColor: alpha(theme.palette.success.main, 0.1),
     },
     {
       icon: FileText,
       title: '자동 회의록',
       description: '회의 종료 후 AI가 주요 논의 사항과 결정 사항을 자동으로 정리합니다. 회원은 모든 회의 기록을 저장하고 언제든지 다시 확인할 수 있습니다.',
       color: theme.palette.primary.main,
-      bgColor: '#E0E7FF',
+      bgColor: alpha(theme.palette.primary.main, 0.1),
     },
     {
       icon: UserPlus,
@@ -76,6 +76,7 @@ const FeaturesSection = () => {
               mb: 2,
               fontSize: { xs: '1.75rem', sm: '2rem', md: '2.5rem' },
               fontWeight: 700,
+              color: theme.palette.text.primary,
             }}
           >
             회의 생산성을 높이는 핵심 기능
