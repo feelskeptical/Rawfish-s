@@ -61,6 +61,10 @@ public class MeetingService {
                 .build();
 
         Meeting savedMeeting = meetingRepository.save(meeting);
+        redisService.putAllHash(String.valueOf(savedMeeting.getId()), Map.of(
+                "joinCode", joinCode,
+                "roomUrl", roomUrl
+        ));
         User hostUser = userRepository.findById(userId)
                 .orElseThrow(() -> new BusinessException(ErrorType.USER_NOT_FOUND));
         MeetingParticipant hostParticipant = MeetingParticipant.builder()
@@ -73,11 +77,11 @@ public class MeetingService {
         String token = createToken(roomName, username);
 
         return new MeetingCreateDto.Response(
-                savedMeeting.getId(),
                 joinCode,
-                roomName,
                 roomUrl,
-                token
+                token,
+                request.title(),
+                request.nickname()
         );
     }
 
