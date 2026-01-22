@@ -16,6 +16,7 @@ from whisperlivekit.silero_vad_iterator import FixedVADIterator, OnnxWrapper, lo
 from whisperlivekit.timed_objects import (ASRToken, ChangeSpeaker, FrontData,
                                           Segment, Silence, State, Transcript)
 from whisperlivekit.tokens_alignment import TokensAlignment
+from whisperlivekit.stt_stream_publisher import STTStreamPublisher
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s - %(levelname)s - %(message)s")
 logger = logging.getLogger(__name__)
@@ -66,7 +67,7 @@ async def get_all_from_queue(queue: asyncio.Queue) -> Union[object, Silence, np.
         return items
 
 class AudioProcessor:
-    def __init__(self, **kwargs: Any) -> None:
+    def __init__(self, stream_publisher=None, **kwargs: Any) -> None:
         if 'transcription_engine' in kwargs and isinstance(kwargs['transcription_engine'], TranscriptionEngine):
             models = kwargs['transcription_engine']
         else:
@@ -93,6 +94,7 @@ class AudioProcessor:
 
         self.asr: Any = models.asr
         self.vac: Optional[FixedVADIterator] = None
+        self.stream_publisher = stream_publisher # [수정]추가함
 
         if self.args.vac:
             if models.vac_session is not None:
@@ -461,6 +463,9 @@ class AudioProcessor:
                 )
 
                 if response != self.last_response_content:
+                    # [수정] 생성자에 publisher 주입
+                    if self.stream_publisher:
+                        await self.stream_publisher.publish(response)
                     yield response
                     self.last_response_content = response
 
