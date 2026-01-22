@@ -20,6 +20,8 @@ import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 
 import java.util.List;
 
+import java.util.List;
+
 import static com.ssafy.rawfishs.common.auth.security.constants.SecurityConstants.PUBLIC_ENDPOINTS;
 import static org.springframework.http.HttpHeaders.AUTHORIZATION;
 import static org.springframework.http.HttpHeaders.SET_COOKIE;
@@ -29,9 +31,20 @@ import static org.springframework.http.HttpMethod.*;
 @Configuration
 @EnableWebSecurity
 public class SecurityConfig {
+<<<<<<< HEAD
     @Value("${was.cors-allow-origins}")
     private List<String> corsOrigins;
 
+=======
+    private static final String[] PUBLIC_ENDPOINTS = {
+            "/api/v1/auth/**", "/v3/api-docs/**", "/swagger-ui/**", "/swagger-resources/**",
+            "/api/v1/users/check-duplicate","/ws-connect/**"
+    };
+
+    @Value("${was.cors-allow-origins}")
+    private List<String> corsOrigins;
+    
+>>>>>>> 53a74d0 ([BE] fix: 웹소켓 인증 처리 수정)
     private final JwtAuthenticationFilter jwtAuthenticationFilter;
     private final JwtExceptionFilter jwtExceptionFilter;
     private final JwtAuthenticationEntryPoint jwtAuthenticationEntryPoint;
