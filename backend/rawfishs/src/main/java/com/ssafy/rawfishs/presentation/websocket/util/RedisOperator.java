@@ -53,4 +53,8 @@ public class RedisOperator {
     public Object hGet(String key, String field) {
         return redisTemplate.opsForHash().get(key, field);
     }
+
+    public Double zScore(String key, Object value) {
+        return redisTemplate.opsForZSet().score(key, value);
+    }
 }

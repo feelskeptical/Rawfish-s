@@ -5,7 +5,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Repository;
 
 import static com.ssafy.rawfishs.presentation.websocket.constants.WebSocketConstants.MEETING_USER_REDIS_KEY;
-import static com.ssafy.rawfishs.presentation.websocket.constants.WebSocketConstants.USER_CURRENT_MEETING_REDIS_KEY;
+import static com.ssafy.rawfishs.presentation.websocket.constants.WebSocketConstants.USER_MEETING_REDIS_KEY;
 
 @RequiredArgsConstructor
 @Repository
@@ -13,7 +13,7 @@ public class CurrentMeetingParticipantRepository {
     private final RedisOperator redisOperator;
 
     private static String getUserCurrentMeetingKey(Long userId) {
-        return String.format(USER_CURRENT_MEETING_REDIS_KEY, userId);
+        return String.format(USER_MEETING_REDIS_KEY, userId);
     }
 
     public static String getMeetingUserKey(Long meetingId, Long userId) {

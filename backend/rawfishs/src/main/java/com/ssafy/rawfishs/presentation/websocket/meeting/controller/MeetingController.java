@@ -1,5 +1,6 @@
 package com.ssafy.rawfishs.presentation.websocket.meeting.controller;
 
+import com.ssafy.rawfishs.application.agenda.service.AgendaService;
 import com.ssafy.rawfishs.application.meeting.service.MeetingQueueService;
 import com.ssafy.rawfishs.common.auth.security.userdetails.CustomUserDetails;
 import com.ssafy.rawfishs.presentation.websocket.meeting.dto.MeetingDto;
@@ -17,6 +18,7 @@ import java.security.Principal;
 @Controller
 public class MeetingController {
     private final MeetingQueueService meetingQueueService;
+    private final AgendaService agendaService;
 
     @MessageMapping("/meetings")
     public void handleEvent(MeetingDto.Request request, Principal principal) {
@@ -31,6 +33,23 @@ public class MeetingController {
                 break;
             case QUEUE_SYNC:
                 meetingQueueService.syncQueue(request, userId);
+                break;
+
+            case AGENDA_SYNC:
+                agendaService.syncAgenda(request, userId);
+                break;
+            case AGENDA_ADD:
+                agendaService.addAgenda(request, userId);
+                break;
+            case AGENDA_UPDATE:
+                agendaService.updateAgenda(request, userId);
+                break;
+            case AGENDA_REMOVE:
+                agendaService.removeAgenda(request, userId);
+                break;
+            case AGENDA_CHECK:
+                agendaService.checkAgenda(request, userId);
+                break;
 
         }
     }
