@@ -23,7 +23,7 @@ logger.setLevel(logging.DEBUG)
 
 SENTINEL = object()
 MIN_DURATION_REAL_SILENCE = 5
-MAX_ALLOWED_LAG_SECONDS = 10.0  # 지연 허용 시간 (10초)
+MAX_ALLOWED_LAG_SECONDS = 5.0  # 지연 허용 시간 (10초)
 
 async def get_all_from_queue(queue: asyncio.Queue) -> Union[object, Silence, np.ndarray, List[Any]]:
     items: List[Any] = []
@@ -236,26 +236,74 @@ class AudioProcessor:
             await self.translation_queue.put(SENTINEL)
 
     # [반복 감지 로직]
+    # def _is_repetitive(self, tokens: List[Any]) -> bool:
+    #     if not tokens:
+    #         return False
+        
+    #     text = "".join([t.text for t in tokens if hasattr(t, 'text')]).strip()
+    #     if len(text) < 15:
+    #         return False
+            
+    #     # 1. zlib 압축률 체크 (임계값 0.6)
+    #     encoded_text = text.encode('utf-8')
+    #     compressed = zlib.compress(encoded_text)
+    #     compression_ratio = len(compressed) / len(encoded_text)
+        
+    #     if compression_ratio < 0.6:
+    #         logger.warning(f"[Repetition Detector] High compression detected (Ratio: {compression_ratio:.2f}). Hallucination?")
+    #         return True
+
+    #     # 2. 구절 반복 체크
+    #     n = len(text)
+    #     for length in range(10, n // 2 + 1):
+    #         suffix = text[-length:]
+    #         pre_suffix = text[-2*length:-length]
+    #         if suffix == pre_suffix:
+    #             logger.warning(f"[Repetition Detector] Phrase repetition detected: '{suffix}'")
+    #             return True
+                
+    #     return False
+
+    ###3 수정 추가
     def _is_repetitive(self, tokens: List[Any]) -> bool:
         if not tokens:
             return False
         
         text = "".join([t.text for t in tokens if hasattr(t, 'text')]).strip()
-        if len(text) < 15:
+        if len(text) < 5: # 너무 짧으면 검사 패스
             return False
+
+        # 1. [신규] 단순 단어/구절 반복 감지 (예: "나갔습니다 나갔습니다")
+        # 공백으로 나누어 단어 리스트 생성
+        words = text.split()
+        if len(words) >= 4:
+            # 마지막 4개 단어 중 3개가 같다면 반복으로 간주
+            # 예: "진짜 진짜 진짜 진짜"
+            if len(set(words[-4:])) == 1:
+                logger.warning(f"[Repetition Detector] Same word repeated 4+ times: '{words[-1]}'")
+                return True
             
-        # 1. zlib 압축률 체크 (임계값 0.6)
+            # 2음절 이상 반복 체크 (예: "나갔습니다 나갔습니다")
+            # 문장 전체에서 같은 단어가 과도하게(50% 이상) 많은지 체크
+            counts = Counter(words)
+            most_common_word, count = counts.most_common(1)[0]
+            if len(words) > 6 and (count / len(words)) > 0.5:
+                logger.warning(f"[Repetition Detector] High word frequency ({most_common_word}): {count}/{len(words)}")
+                return True
+
+        # 2. [기존] zlib 압축률 체크 (긴 문장 반복용)
         encoded_text = text.encode('utf-8')
         compressed = zlib.compress(encoded_text)
         compression_ratio = len(compressed) / len(encoded_text)
         
-        if compression_ratio < 0.6:
+        # 임계값 0.7로 상향 (조금만 반복되어도 잡히게)
+        if compression_ratio < 0.7 and len(text) > 15:
             logger.warning(f"[Repetition Detector] High compression detected (Ratio: {compression_ratio:.2f}). Hallucination?")
             return True
 
-        # 2. 구절 반복 체크
+        # 3. [기존] Suffix 반복 체크
         n = len(text)
-        for length in range(10, n // 2 + 1):
+        for length in range(5, n // 2 + 1): # 5글자 이상 패턴 검사
             suffix = text[-length:]
             pre_suffix = text[-2*length:-length]
             if suffix == pre_suffix:
@@ -263,13 +311,14 @@ class AudioProcessor:
                 return True
                 
         return False
-
+    
+    
     async def transcription_processor(self) -> None:
         cumulative_pcm_duration_stream_time = 0.0
 
         while True:
             try:
-                # 1. Watchdog: 지연 시간 10초 초과 시 강제 리셋
+                # 1. Watchdog: 지연 시간 5초 초과 시 강제 리셋
                 transcription_lag_s = max(0.0, time() - self.beg_loop - self.state.end_buffer) if self.beg_loop else 0
                 
                 if transcription_lag_s > MAX_ALLOWED_LAG_SECONDS:
