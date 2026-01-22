@@ -1,9 +1,6 @@
 package com.ssafy.rawfishs.application.agenda.service;
 
-import com.ssafy.rawfishs.application.agenda.dto.AgendasDto;
-import com.ssafy.rawfishs.application.agenda.dto.CreateAgendaDto;
-import com.ssafy.rawfishs.application.agenda.dto.DeleteAgendaDto;
-import com.ssafy.rawfishs.application.agenda.dto.UpdateAgendaDto;
+import com.ssafy.rawfishs.application.agenda.dto.*;
 import com.ssafy.rawfishs.domain.agenda.repository.AgendaRepository;
 import com.ssafy.rawfishs.domain.meetingparticipant.repository.CurrentMeetingParticipantRepository;
 import com.ssafy.rawfishs.infrastructure.redis.service.RedisPubSubService;
@@ -66,6 +63,12 @@ public class AgendaService {
     }
 
     public void checkAgenda(MeetingDto.Request request, Long userId) {
+        Long meetingId = currentMeetingParticipantRepository.getCurrentMeetingIdByUserId(userId);
+        CheckAgendaDto.Request payload = jsonConverter.convert(request.payload(), CheckAgendaDto.Request.class);
 
+        agendaRepository.updateAgenda(meetingId, payload.agendaId(), "isChecked",payload.isChecked());
+
+        MeetingDto.Response response = MeetingDto.Response.of(request.eventType(), null);
+        pubSubService.publish(MEETING_CHANNEL + meetingId, jsonConverter.serialize(response));
     }
 }
