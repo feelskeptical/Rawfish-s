@@ -74,7 +74,7 @@ const LoginPage = () => {
         user: response.user,
         loading: false,
       });
-      navigate("/home");
+      navigate("/");
     } catch (error) {
       setServerError(error.message || "로그인에 실패했습니다");
     } finally {

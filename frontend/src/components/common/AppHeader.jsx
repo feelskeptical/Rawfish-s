@@ -10,7 +10,7 @@ import {
   useTheme,
 } from '@mui/material';
 import { alpha } from '@mui/material/styles';
-import { User, LogOut } from 'lucide-react';
+import { User, LogOut, Home } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { useState } from 'react';
 
@@ -37,12 +37,13 @@ const AppHeader = ({
     onLogout();
   };
 
+  const handleHomeClick = () => {
+    handleMenuClose();
+    navigate('/mypage');
+  };
+
   const handleLogoClick = () => {
-    if (isAuthenticated) {
-      navigate('/home');
-    } else {
-      navigate('/');
-    }
+    navigate('/');
   };
 
   return (
@@ -70,7 +71,7 @@ const AppHeader = ({
           RawFish's
         </Typography>
 
-        {isAuthenticated && (
+        {isAuthenticated ? (
           <Box sx={{ display: 'flex', alignItems: 'center', gap: 2 }}>
             {username && (
               <Typography
@@ -105,14 +106,29 @@ const AppHeader = ({
                       bgcolor: theme.palette.background.card,
                       border: `1px solid ${theme.palette.border.primary}`,
                       mt: 1,
+                      minWidth: 180,
                     },
                   }}
+                  transformOrigin={{ horizontal: 'right', vertical: 'top' }}
+                  anchorOrigin={{ horizontal: 'right', vertical: 'bottom' }}
                 >
+                  <MenuItem
+                    onClick={handleHomeClick}
+                    sx={{
+                      gap: 1.5,
+                      color: theme.palette.text.primary,
+                      py: 1.5,
+                    }}
+                  >
+                    <User size={18} />
+                    마이페이지
+                  </MenuItem>
                   <MenuItem
                     onClick={handleLogoutClick}
                     sx={{
-                      gap: 1,
+                      gap: 1.5,
                       color: theme.palette.error.main,
+                      py: 1.5,
                     }}
                   >
                     <LogOut size={18} />
@@ -138,6 +154,35 @@ const AppHeader = ({
                 로그아웃
               </Button>
             )}
+          </Box>
+        ) : (
+          <Box sx={{ display: 'flex', gap: 2 }}>
+            <Button
+              variant="outlined"
+              onClick={() => navigate('/login')}
+              sx={{
+                borderColor: theme.palette.primary.main,
+                color: theme.palette.primary.main,
+                '&:hover': {
+                  borderColor: theme.palette.primary.light,
+                  bgcolor: alpha(theme.palette.primary.main, 0.1),
+                },
+              }}
+            >
+              로그인
+            </Button>
+            <Button
+              variant="contained"
+              onClick={() => navigate('/signup')}
+              sx={{
+                bgcolor: theme.palette.primary.main,
+                '&:hover': {
+                  bgcolor: theme.palette.primary.dark,
+                  },
+              }}
+            >
+              회원가입
+            </Button>
           </Box>
         )}
       </Toolbar>

@@ -1,5 +1,5 @@
-import { useState, useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useState, useEffect, useCallback } from "react";
+import { useNavigate } from "react-router-dom";
 import {
   Box,
   Container,
@@ -7,33 +7,33 @@ import {
   CardContent,
   useTheme,
   Alert,
-} from '@mui/material';
-import { Check } from 'lucide-react';
-import { motion, AnimatePresence } from 'framer-motion';
-import StepIndicatorHorizontal from '../components/common/StepIndicatorHorizontal';
-import Step1BasicInfo from '../components/create/steps/Step1BasicInfo';
-import Step2Agendas from '../components/create/steps/Step2Agendas';
-import Step3MediaSetup from '../components/create/steps/Step3MediaSetup';
-import StepActionButtons from '../components/common/StepActionButtons';
-import AppHeader from '../components/common/AppHeader';
-import { meetingService } from '../services/meetingService';
-import { useAuth } from '../hooks/useAuth';
+} from "@mui/material";
+import { Check } from "lucide-react";
+import { motion, AnimatePresence } from "framer-motion";
+import StepIndicatorHorizontal from "../components/common/StepIndicatorHorizontal";
+import Step1BasicInfo from "../components/create/steps/Step1BasicInfo";
+import Step2Agendas from "../components/create/steps/Step2Agendas";
+import Step3MediaSetup from "../components/create/steps/Step3MediaSetup";
+import StepActionButtons from "../components/common/StepActionButtons";
+import AppHeader from "../components/common/AppHeader";
+import { meetingService } from "../services/meetingService";
+import { useAuth } from "../hooks/useAuth";
 
 const STEPS = [
   {
-    id: 'basic-info',
-    title: '기본 정보',
-    description: '회의 제목과 설명',
+    id: "basic-info",
+    title: "기본 정보",
+    description: "회의 제목과 설명",
   },
   {
-    id: 'agendas',
-    title: '안건 설정',
-    description: '논의할 안건 추가',
+    id: "agendas",
+    title: "안건 설정",
+    description: "논의할 안건 추가",
   },
   {
-    id: 'media-setup',
-    title: '미디어 설정',
-    description: '카메라와 마이크 확인',
+    id: "media-setup",
+    title: "미디어 설정",
+    description: "카메라와 마이크 확인",
   },
 ];
 
@@ -44,17 +44,17 @@ const CreateMeetingFlowPage = () => {
 
   const [currentStep, setCurrentStep] = useState(1);
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState('');
+  const [error, setError] = useState("");
 
   // Form data
   const [formData, setFormData] = useState({
-    title: '',
-    description: '',
-    nickname: '',
+    title: "",
+    description: "",
+    nickname: "",
   });
 
   const [agendas, setAgendas] = useState([
-    { id: Date.now(), title: '', estimatedTime: '' },
+    { id: Date.now(), title: "", estimatedTime: "" },
   ]);
 
   const [errors, setErrors] = useState({});
@@ -66,62 +66,71 @@ const CreateMeetingFlowPage = () => {
   });
 
   // Get nickname from localStorage if logged in
-  useState(() => {
-    const user = localStorage.getItem('user');
+  useEffect(() => {
+    const user = localStorage.getItem("user");
     if (user) {
-      const parsedUser = JSON.parse(user);
-      setFormData(prev => ({
-        ...prev,
-        nickname: parsedUser.username || parsedUser.name || '',
-      }));
+      try {
+        const parsedUser = JSON.parse(user);
+        setFormData((prev) => ({
+          ...prev,
+          nickname: parsedUser.username || parsedUser.name || "",
+        }));
+      } catch (e) {
+        console.error("Failed to parse user from local storage", e);
+      }
     }
-  });
+  }, []);
 
   const handleChange = (e) => {
     const { name, value } = e.target;
-    setFormData(prev => ({ ...prev, [name]: value }));
+    setFormData((prev) => ({ ...prev, [name]: value }));
     if (errors[name]) {
-      setErrors(prev => ({ ...prev, [name]: '' }));
+      setErrors((prev) => ({ ...prev, [name]: "" }));
     }
-    if (error) setError('');
+    if (error) setError("");
   };
 
   const handleAddAgenda = () => {
-    setAgendas(prev => [...prev, { id: Date.now(), title: '', estimatedTime: '' }]);
+    setAgendas((prev) => [
+      ...prev,
+      { id: Date.now(), title: "", estimatedTime: "" },
+    ]);
   };
 
   const handleUpdateAgenda = (index, field, value) => {
-    setAgendas(prev =>
-      prev.map((agenda, i) => (i === index ? { ...agenda, [field]: value } : agenda))
+    setAgendas((prev) =>
+      prev.map((agenda, i) =>
+        i === index ? { ...agenda, [field]: value } : agenda,
+      ),
     );
     if (errors.agendas) {
-      setErrors(prev => ({ ...prev, agendas: '' }));
+      setErrors((prev) => ({ ...prev, agendas: "" }));
     }
   };
 
   const handleDeleteAgenda = (index) => {
-    setAgendas(prev => prev.filter((_, i) => i !== index));
+    setAgendas((prev) => prev.filter((_, i) => i !== index));
   };
 
-  const handleMediaChange = (videoEnabled, audioEnabled) => {
+  const handleMediaChange = useCallback((videoEnabled, audioEnabled) => {
     setMediaSettings({ videoEnabled, audioEnabled });
-  };
+  }, []);
 
   const validateStep = (step) => {
     const newErrors = {};
 
     if (step === 1) {
       if (!formData.title.trim()) {
-        newErrors.title = '회의 제목을 입력해주세요.';
+        newErrors.title = "회의 제목을 입력해주세요.";
       }
     } else if (step === 2) {
-      const emptyAgendas = agendas.filter(a => !a.title.trim());
+      const emptyAgendas = agendas.filter((a) => !a.title.trim());
       if (emptyAgendas.length > 0) {
-        newErrors.agendas = '모든 안건의 제목을 입력해주세요.';
+        newErrors.agendas = "모든 안건의 제목을 입력해주세요.";
       }
     } else if (step === 3) {
       if (!formData.nickname.trim()) {
-        newErrors.nickname = '닉네임을 입력해주세요.';
+        newErrors.nickname = "닉네임을 입력해주세요.";
       }
     }
 
@@ -135,15 +144,15 @@ const CreateMeetingFlowPage = () => {
     }
 
     if (currentStep < STEPS.length) {
-      setCurrentStep(prev => prev + 1);
+      setCurrentStep((prev) => prev + 1);
     }
   };
 
   const handleBack = () => {
     if (currentStep > 1) {
-      setCurrentStep(prev => prev - 1);
+      setCurrentStep((prev) => prev - 1);
     } else {
-      navigate('/home');
+      navigate("/");
     }
   };
 
@@ -153,14 +162,14 @@ const CreateMeetingFlowPage = () => {
     }
 
     setLoading(true);
-    setError('');
+    setError("");
 
     try {
       // Create meeting
       const meetingData = await meetingService.createMeeting({
         title: formData.title,
         description: formData.description,
-        agendas: agendas.filter(a => a.title.trim()),
+        agendas: agendas.filter((a) => a.title.trim()),
         nickname: formData.nickname,
       });
 
@@ -175,8 +184,8 @@ const CreateMeetingFlowPage = () => {
         },
       });
     } catch (err) {
-      console.error('Create meeting error:', err);
-      setError(err.message || '회의 생성에 실패했습니다. 다시 시도해주세요.');
+      console.error("Create meeting error:", err);
+      setError(err.message || "회의 생성에 실패했습니다. 다시 시도해주세요.");
     } finally {
       setLoading(false);
     }
@@ -252,10 +261,10 @@ const CreateMeetingFlowPage = () => {
   return (
     <Box
       sx={{
-        minHeight: '100vh',
+        minHeight: "100vh",
         bgcolor: theme.palette.background.default,
-        display: 'flex',
-        flexDirection: 'column',
+        display: "flex",
+        flexDirection: "column",
       }}
     >
       {/* Header */}
@@ -273,9 +282,9 @@ const CreateMeetingFlowPage = () => {
       <Box
         sx={{
           flex: 1,
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center',
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "center",
           py: { xs: 4, sm: 6, md: 8 },
           px: { xs: 2, sm: 3 },
         }}
@@ -292,13 +301,12 @@ const CreateMeetingFlowPage = () => {
               bgcolor: theme.palette.background.paper,
               borderRadius: 4,
               border: `1px solid ${theme.palette.border.primary}`,
-              boxShadow: '0 1px 3px rgba(0, 0, 0, 0.05), 0 10px 25px rgba(0, 0, 0, 0.05)',
+              boxShadow:
+                "0 1px 3px rgba(0, 0, 0, 0.05), 0 10px 25px rgba(0, 0, 0, 0.05)",
             }}
           >
             <CardContent sx={{ p: { xs: 3, sm: 4, md: 6 } }}>
-              <AnimatePresence mode="wait">
-                {renderStep()}
-              </AnimatePresence>
+              <AnimatePresence mode="wait">{renderStep()}</AnimatePresence>
 
               {/* Action Buttons */}
               <StepActionButtons

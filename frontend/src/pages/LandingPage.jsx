@@ -43,7 +43,7 @@ const LandingPage = () => {
         isAuthenticated={isAuthenticated}
         username={username}
         onLogout={handleLogout}
-        variant="button"
+        variant="menu"
       />
 
       <HeroSection

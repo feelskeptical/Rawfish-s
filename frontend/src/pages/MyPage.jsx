@@ -7,7 +7,7 @@ import RecentMeetings from '../components/home/RecentMeetings';
 import { useAuth } from '../hooks/useAuth';
 import { useEffect } from 'react';
 
-const HomePage = () => {
+const MyPage = () => {
   const theme = useTheme();
   const { username, logout, requireAuth } = useAuth();
 
@@ -76,4 +76,4 @@ const HomePage = () => {
   );
 };
 
-export default HomePage;
+export default MyPage;
