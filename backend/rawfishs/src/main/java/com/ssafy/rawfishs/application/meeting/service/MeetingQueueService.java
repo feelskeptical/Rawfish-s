@@ -25,7 +25,7 @@ public class MeetingQueueService {
     private final RedisPubSubService pubSubService;
     private final JsonConverter jsonConverter;
 
-    public void enqueue(MeetingDto.Request request, Long userId) {
+    public void addQueue(MeetingDto.Request request, Long userId) {
         // 현재 사용자가 참여중인 미팅 id 조회
         Long meetingId = currentMeetingParticipantRepository.getCurrentMeetingIdByUserId(userId);
         // 이미 큐에 있는 참가자인지 확인
@@ -42,7 +42,7 @@ public class MeetingQueueService {
         pubSubService.publish(MEETING_CHANNEL + meetingId, jsonConverter.serialize(response));
     }
 
-    public void dequeue(MeetingDto.Request request, Long userId) {
+    public void removeQueue(MeetingDto.Request request, Long userId) {
         // 레디스에서 현재 사용자가 참여중인 미팅id 확인
         Long meetingId = currentMeetingParticipantRepository.getCurrentMeetingIdByUserId(userId);
         // 큐에 없는 참가자인지 확인
@@ -59,7 +59,7 @@ public class MeetingQueueService {
         pubSubService.publish(MEETING_CHANNEL + meetingId, jsonConverter.serialize(response));
     }
 
-    public void getQueue(MeetingDto.Request request, Long userId) {
+    public void syncQueue(MeetingDto.Request request, Long userId) {
         // 레디스에서 현재 사용자가 참여중인 미팅id 확인
         Long meetingId = currentMeetingParticipantRepository.getCurrentMeetingIdByUserId(userId);
         // 현재 큐 상태 조회하여 응답 생성

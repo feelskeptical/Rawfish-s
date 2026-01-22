@@ -23,14 +23,15 @@ public class MeetingController {
         Long userId = extractUserId(principal);
 
         switch (request.eventType()) {
-            case ENQUEUE:
-                meetingQueueService.enqueue(request, userId);
+            case QUEUE_ADD:
+                meetingQueueService.addQueue(request, userId);
                 break;
-            case DEQUEUE:
-                meetingQueueService.dequeue(request, userId);
+            case QUEUE_REMOVE:
+                meetingQueueService.removeQueue(request, userId);
                 break;
-            case GET_QUEUE:
-                meetingQueueService.getQueue(request, userId);
+            case QUEUE_SYNC:
+                meetingQueueService.syncQueue(request, userId);
+
         }
     }
 
