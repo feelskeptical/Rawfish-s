@@ -64,7 +64,7 @@ const LoginPage = () => {
 
     try {
       const response = await authService.login(formData);
-      setTokens(response.accessToken, response.refreshToken);
+      setTokens(response.accessToken);
 
       // 버그 수정: HomePage에서 user 정보 필요
       localStorage.setItem("user", JSON.stringify(response.user));
@@ -74,7 +74,7 @@ const LoginPage = () => {
         user: response.user,
         loading: false,
       });
-      navigate("/home");
+      navigate("/");
     } catch (error) {
       setServerError(error.message || "로그인에 실패했습니다");
     } finally {

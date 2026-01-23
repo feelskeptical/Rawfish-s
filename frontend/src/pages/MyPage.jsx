@@ -1,33 +1,19 @@
 import { Box, Container, useTheme } from '@mui/material';
-import { useNavigate } from 'react-router-dom';
-import { useState, useEffect } from 'react';
 import { motion } from 'framer-motion';
-import HomeHeader from '../components/home/HomeHeader';
+import AppHeader from '../components/common/AppHeader';
 import WelcomeSection from '../components/home/WelcomeSection';
 import ActionCards from '../components/home/ActionCards';
 import RecentMeetings from '../components/home/RecentMeetings';
+import { useAuth } from '../hooks/useAuth';
+import { useEffect } from 'react';
 
-const HomePage = () => {
+const MyPage = () => {
   const theme = useTheme();
-  const navigate = useNavigate();
-  const [username, setUsername] = useState('');
+  const { username, logout, requireAuth } = useAuth();
 
   useEffect(() => {
-    const user = localStorage.getItem('user');
-    if (user) {
-      const parsedUser = JSON.parse(user);
-      setUsername(parsedUser.username || parsedUser.name || '사용자');
-    } else {
-      navigate('/login');
-    }
-  }, [navigate]);
-
-  const handleLogout = () => {
-    localStorage.removeItem('accessToken');
-    localStorage.removeItem('refreshToken');
-    localStorage.removeItem('user');
-    navigate('/login');
-  };
+    requireAuth('/login');
+  }, [requireAuth]);
 
   const recentMeetings = [
     {
@@ -68,7 +54,12 @@ const HomePage = () => {
         bgcolor: theme.palette.background.default,
       }}
     >
-      <HomeHeader username={username} onLogout={handleLogout} />
+      <AppHeader
+        isAuthenticated={true}
+        username={username}
+        onLogout={logout}
+        variant="menu"
+      />
 
       <Container maxWidth="lg" sx={{ py: { xs: 4, sm: 6, md: 8 } }}>
         <motion.div
@@ -85,4 +76,4 @@ const HomePage = () => {
   );
 };
 
-export default HomePage;
+export default MyPage;

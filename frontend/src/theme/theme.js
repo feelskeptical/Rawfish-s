@@ -23,7 +23,35 @@ export const theme = createTheme({
     },
     MuiTextField: {
       styleOverrides: {
-        root: { '& .MuiOutlinedInput-root': { borderRadius: 12 } },
+        root: { 
+          '& .MuiOutlinedInput-root': { 
+            borderRadius: 12,
+            '& input': {
+              color: palette.text.primary,
+            },
+            '& textarea': {
+              color: palette.text.primary,
+            },
+          } 
+        },
+      },
+    },
+    MuiInputBase: {
+      styleOverrides: {
+        input: {
+          color: palette.text.primary,
+          '&::placeholder': {
+            color: palette.text.disabled,
+            opacity: 1,
+          },
+        },
+      },
+    },
+    MuiSelect: {
+      styleOverrides: {
+        select: {
+          color: palette.text.primary,
+        },
       },
     },
     MuiIconButton: {

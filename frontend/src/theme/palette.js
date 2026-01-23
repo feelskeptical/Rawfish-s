@@ -1,11 +1,11 @@
 // Primary 색상 변경 지점 - 이 값만 수정하면 전체 앱에 반영
-const PRIMARY_BASE = "#39c5bb"; // Teal
+const PRIMARY_BASE = "#39C5BB"; // Modern Blue
 
 export const palette = {
   primary: {
     main: PRIMARY_BASE,
-    light: "#2dd4bf", // Teal-400
-    dark: "#0d9488", // Teal-700
+    light: "#818CF8",
+    dark: "#4F46E5",
     contrastText: "#ffffff",
   },
   success: {
@@ -24,20 +24,20 @@ export const palette = {
     border: "rgba(245, 158, 11, 0.3)",
   },
   background: {
-    default: "#0a0f1a",
-    paper: "#060913",
-    elevated: "#0f1419",
-    card: "#1a1f2e",
+    default: "#0B0F19",
+    paper: "#131820",
+    elevated: "#1A1F2E",
+    card: "#1A1F2E",
   },
   border: {
-    primary: "#1f2937",
-    secondary: "rgba(51, 65, 85, 0.3)",
+    primary: "rgba(255, 255, 255, 0.08)",
+    secondary: "rgba(255, 255, 255, 0.05)",
   },
   text: {
-    primary: "#ffffff",
-    secondary: "#e5e7eb",
-    disabled: "#9ca3af",
-    hint: "#6b7280",
+    primary: "#F9FAFB",
+    secondary: "#D1D5DB",
+    disabled: "#6B7280",
+    hint: "#9CA3AF",
   },
   status: {
     focus: {

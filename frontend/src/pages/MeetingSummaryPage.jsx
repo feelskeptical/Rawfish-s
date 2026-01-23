@@ -1,6 +1,6 @@
-import { motion } from 'framer-motion';
-import { useState, useEffect } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { motion } from "framer-motion";
+import { useState, useEffect } from "react";
+import { useNavigate, useParams } from "react-router-dom";
 import {
   Box,
   Container,
@@ -15,8 +15,8 @@ import {
   Chip,
   Divider,
   useTheme,
-} from '@mui/material';
-import { alpha } from '@mui/material/styles';
+} from "@mui/material";
+import { alpha } from "@mui/material/styles";
 import {
   FileText,
   Download,
@@ -24,15 +24,15 @@ import {
   Clock,
   Users,
   CheckCircle2,
-} from 'lucide-react';
-import { meetingService } from '../services/meetingService';
+} from "lucide-react";
+import { meetingService } from "../services/meetingService";
 
 const MeetingSummaryPage = () => {
   const theme = useTheme();
   const navigate = useNavigate();
   const { roomId } = useParams();
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
+  const [error, setError] = useState("");
   const [summary, setSummary] = useState(null);
   const [currentTab, setCurrentTab] = useState(0);
 
@@ -43,7 +43,7 @@ const MeetingSummaryPage = () => {
         const data = await meetingService.getMeetingSummary(roomId);
         setSummary(data);
       } catch (err) {
-        setError(err.message || '회의 요약을 불러오는데 실패했습니다.');
+        setError(err.message || "회의 요약을 불러오는데 실패했습니다.");
       } finally {
         setLoading(false);
       }
@@ -58,7 +58,7 @@ const MeetingSummaryPage = () => {
 
   const handleDownload = () => {
     // Mock download functionality
-    alert('다운로드 기능은 추후 구현될 예정입니다.');
+    alert("다운로드 기능은 추후 구현될 예정입니다.");
   };
 
   const containerVariants = {
@@ -86,14 +86,14 @@ const MeetingSummaryPage = () => {
     return (
       <Box
         sx={{
-          minHeight: '100vh',
+          minHeight: "100vh",
           bgcolor: theme.palette.background.default,
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center',
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "center",
         }}
       >
-        <Box sx={{ textAlign: 'center' }}>
+        <Box sx={{ textAlign: "center" }}>
           <CircularProgress
             size={60}
             sx={{ color: theme.palette.primary.main, mb: 2 }}
@@ -110,11 +110,11 @@ const MeetingSummaryPage = () => {
     return (
       <Box
         sx={{
-          minHeight: '100vh',
+          minHeight: "100vh",
           bgcolor: theme.palette.background.default,
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center',
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "center",
           p: 3,
         }}
       >
@@ -128,14 +128,14 @@ const MeetingSummaryPage = () => {
           >
             {error}
           </Alert>
-          <Box sx={{ textAlign: 'center', mt: 3 }}>
+          <Box sx={{ textAlign: "center", mt: 3 }}>
             <Button
               variant="contained"
               startIcon={<Home size={20} />}
-              onClick={() => navigate('/home')}
+              onClick={() => navigate("/home")}
               sx={{
                 bgcolor: theme.palette.primary.main,
-                '&:hover': {
+                "&:hover": {
                   bgcolor: theme.palette.primary.dark,
                 },
               }}
@@ -151,10 +151,10 @@ const MeetingSummaryPage = () => {
   return (
     <Box
       sx={{
-        minHeight: '100vh',
+        minHeight: "100vh",
         bgcolor: theme.palette.background.default,
         py: { xs: 4, sm: 6, md: 8 },
-        overflow: 'auto',
+        overflow: "auto",
       }}
     >
       <Container maxWidth="lg">
@@ -168,11 +168,11 @@ const MeetingSummaryPage = () => {
             <Box sx={{ mb: 4 }}>
               <Box
                 sx={{
-                  display: 'flex',
-                  alignItems: 'center',
+                  display: "flex",
+                  alignItems: "center",
                   gap: 2,
                   mb: 3,
-                  flexWrap: 'wrap',
+                  flexWrap: "wrap",
                 }}
               >
                 <Box
@@ -181,9 +181,9 @@ const MeetingSummaryPage = () => {
                     height: 60,
                     borderRadius: 2,
                     bgcolor: alpha(theme.palette.primary.main, 0.1),
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "center",
                   }}
                 >
                   <FileText size={30} color={theme.palette.primary.main} />
@@ -194,12 +194,12 @@ const MeetingSummaryPage = () => {
                     sx={{
                       mb: 1,
                       fontWeight: 700,
-                      fontSize: { xs: '1.75rem', sm: '2.5rem' },
+                      fontSize: { xs: "1.75rem", sm: "2.5rem" },
                     }}
                   >
                     {summary?.title}
                   </Typography>
-                  <Box sx={{ display: 'flex', gap: 2, flexWrap: 'wrap' }}>
+                  <Box sx={{ display: "flex", gap: 2, flexWrap: "wrap" }}>
                     <Chip
                       icon={<Clock size={14} />}
                       label={summary?.duration}
@@ -220,7 +220,7 @@ const MeetingSummaryPage = () => {
                     />
                   </Box>
                 </Box>
-                <Box sx={{ display: 'flex', gap: 2 }}>
+                <Box sx={{ display: "flex", gap: 2 }}>
                   <Button
                     variant="outlined"
                     startIcon={<Download size={20} />}
@@ -228,7 +228,7 @@ const MeetingSummaryPage = () => {
                     sx={{
                       borderColor: theme.palette.border.primary,
                       color: theme.palette.text.secondary,
-                      '&:hover': {
+                      "&:hover": {
                         borderColor: theme.palette.primary.main,
                         color: theme.palette.primary.main,
                       },
@@ -239,10 +239,10 @@ const MeetingSummaryPage = () => {
                   <Button
                     variant="contained"
                     startIcon={<Home size={20} />}
-                    onClick={() => navigate('/home')}
+                    onClick={() => navigate("/")}
                     sx={{
                       bgcolor: theme.palette.primary.main,
-                      '&:hover': {
+                      "&:hover": {
                         bgcolor: theme.palette.primary.dark,
                       },
                     }}
@@ -275,17 +275,17 @@ const MeetingSummaryPage = () => {
                   variant="scrollable"
                   scrollButtons="auto"
                   sx={{
-                    '& .MuiTab-root': {
+                    "& .MuiTab-root": {
                       color: theme.palette.text.secondary,
                       fontWeight: 600,
-                      fontSize: { xs: '0.875rem', sm: '1rem' },
-                      textTransform: 'none',
+                      fontSize: { xs: "0.875rem", sm: "1rem" },
+                      textTransform: "none",
                       minWidth: { xs: 100, sm: 120 },
-                      '&.Mui-selected': {
+                      "&.Mui-selected": {
                         color: theme.palette.primary.main,
                       },
                     },
-                    '& .MuiTabs-indicator': {
+                    "& .MuiTabs-indicator": {
                       bgcolor: theme.palette.primary.main,
                     },
                   }}
@@ -310,7 +310,7 @@ const MeetingSummaryPage = () => {
                         sx={{
                           mb: 3,
                           fontWeight: 600,
-                          fontSize: { xs: '1.25rem', sm: '1.5rem' },
+                          fontSize: { xs: "1.25rem", sm: "1.5rem" },
                         }}
                       >
                         회의 요약
@@ -340,43 +340,51 @@ const MeetingSummaryPage = () => {
                         sx={{
                           mb: 2,
                           fontWeight: 600,
-                          fontSize: { xs: '1.125rem', sm: '1.25rem' },
+                          fontSize: { xs: "1.125rem", sm: "1.25rem" },
                         }}
                       >
                         주요 결정사항
                       </Typography>
-                      <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-                        {['AI 요약 기능 및 안건 관리 시스템 우선 개발', '발언 대기열 기능은 다음 스프린트로 연기', '실시간 요약과 회의 종료 후 요약 기능 모두 구현'].map(
-                          (item, index) => (
-                            <Box
-                              key={index}
-                              sx={{
-                                display: 'flex',
-                                alignItems: 'flex-start',
-                                gap: 2,
-                                p: 2,
-                                borderRadius: 2,
-                                bgcolor: alpha(theme.palette.success.main, 0.05),
-                                border: `1px solid ${alpha(
-                                  theme.palette.success.main,
-                                  0.2
-                                )}`,
-                              }}
+                      <Box
+                        sx={{
+                          display: "flex",
+                          flexDirection: "column",
+                          gap: 2,
+                        }}
+                      >
+                        {[
+                          "AI 요약 기능 및 안건 관리 시스템 우선 개발",
+                          "발언 대기열 기능은 다음 스프린트로 연기",
+                          "실시간 요약과 회의 종료 후 요약 기능 모두 구현",
+                        ].map((item, index) => (
+                          <Box
+                            key={index}
+                            sx={{
+                              display: "flex",
+                              alignItems: "flex-start",
+                              gap: 2,
+                              p: 2,
+                              borderRadius: 2,
+                              bgcolor: alpha(theme.palette.success.main, 0.05),
+                              border: `1px solid ${alpha(
+                                theme.palette.success.main,
+                                0.2,
+                              )}`,
+                            }}
+                          >
+                            <CheckCircle2
+                              size={20}
+                              color={theme.palette.success.main}
+                              style={{ flexShrink: 0, marginTop: 2 }}
+                            />
+                            <Typography
+                              variant="body1"
+                              sx={{ color: theme.palette.text.primary }}
                             >
-                              <CheckCircle2
-                                size={20}
-                                color={theme.palette.success.main}
-                                style={{ flexShrink: 0, marginTop: 2 }}
-                              />
-                              <Typography
-                                variant="body1"
-                                sx={{ color: theme.palette.text.primary }}
-                              >
-                                {item}
-                              </Typography>
-                            </Box>
-                          )
-                        )}
+                              {item}
+                            </Typography>
+                          </Box>
+                        ))}
                       </Box>
                     </Box>
                   </motion.div>
@@ -395,12 +403,18 @@ const MeetingSummaryPage = () => {
                         sx={{
                           mb: 3,
                           fontWeight: 600,
-                          fontSize: { xs: '1.25rem', sm: '1.5rem' },
+                          fontSize: { xs: "1.25rem", sm: "1.5rem" },
                         }}
                       >
                         안건별 정리
                       </Typography>
-                      <Box sx={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
+                      <Box
+                        sx={{
+                          display: "flex",
+                          flexDirection: "column",
+                          gap: 3,
+                        }}
+                      >
                         {summary?.agendas?.map((agenda, index) => (
                           <Card
                             key={agenda.id}
@@ -413,8 +427,8 @@ const MeetingSummaryPage = () => {
                             <CardContent sx={{ p: 3 }}>
                               <Box
                                 sx={{
-                                  display: 'flex',
-                                  alignItems: 'center',
+                                  display: "flex",
+                                  alignItems: "center",
                                   gap: 2,
                                   mb: 2,
                                 }}
@@ -423,7 +437,10 @@ const MeetingSummaryPage = () => {
                                   label={`안건 ${index + 1}`}
                                   size="small"
                                   sx={{
-                                    bgcolor: alpha(theme.palette.primary.main, 0.1),
+                                    bgcolor: alpha(
+                                      theme.palette.primary.main,
+                                      0.1,
+                                    ),
                                     color: theme.palette.primary.main,
                                     fontWeight: 600,
                                   }}
@@ -433,7 +450,10 @@ const MeetingSummaryPage = () => {
                                   label={agenda.duration}
                                   size="small"
                                   sx={{
-                                    bgcolor: alpha(theme.palette.text.secondary, 0.1),
+                                    bgcolor: alpha(
+                                      theme.palette.text.secondary,
+                                      0.1,
+                                    ),
                                     color: theme.palette.text.secondary,
                                   }}
                                 />
@@ -443,7 +463,7 @@ const MeetingSummaryPage = () => {
                                 sx={{
                                   mb: 2,
                                   fontWeight: 600,
-                                  fontSize: { xs: '1rem', sm: '1.125rem' },
+                                  fontSize: { xs: "1rem", sm: "1.125rem" },
                                 }}
                               >
                                 {agenda.title}
@@ -478,12 +498,18 @@ const MeetingSummaryPage = () => {
                         sx={{
                           mb: 3,
                           fontWeight: 600,
-                          fontSize: { xs: '1.25rem', sm: '1.5rem' },
+                          fontSize: { xs: "1.25rem", sm: "1.5rem" },
                         }}
                       >
                         발언 기록
                       </Typography>
-                      <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+                      <Box
+                        sx={{
+                          display: "flex",
+                          flexDirection: "column",
+                          gap: 2,
+                        }}
+                      >
                         {summary?.transcript?.map((item, index) => (
                           <Box
                             key={index}
@@ -496,11 +522,11 @@ const MeetingSummaryPage = () => {
                           >
                             <Box
                               sx={{
-                                display: 'flex',
-                                alignItems: 'center',
+                                display: "flex",
+                                alignItems: "center",
                                 gap: 2,
                                 mb: 1,
-                                flexWrap: 'wrap',
+                                flexWrap: "wrap",
                               }}
                             >
                               <Typography
@@ -516,7 +542,10 @@ const MeetingSummaryPage = () => {
                                 variant="caption"
                                 sx={{
                                   color: theme.palette.text.disabled,
-                                  bgcolor: alpha(theme.palette.text.disabled, 0.1),
+                                  bgcolor: alpha(
+                                    theme.palette.text.disabled,
+                                    0.1,
+                                  ),
                                   px: 1.5,
                                   py: 0.5,
                                   borderRadius: 1,

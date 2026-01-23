@@ -2,36 +2,79 @@ import apiClient from '../utils/apiClient';
 
 export const meetingService = {
   createMeeting: async (meetingData) => {
-    // Mock 구현
-    return new Promise((resolve) => {
-      setTimeout(() => {
-        resolve({
-          roomId: 'room_' + Date.now(),
-          ...meetingData,
-        });
-      }, 500);
-    });
-    // const response = await apiClient.post('/meetings', meetingData);
-    // return response.data;
+    // Check if MOCK_MODE is enabled
+    const isMockMode = import.meta.env.VITE_MOCK_MODE === 'true';
+
+    if (isMockMode) {
+      // Mock 구현
+      return new Promise((resolve) => {
+        setTimeout(() => {
+          resolve({
+            roomId: 'room_' + Date.now(),
+            ...meetingData,
+          });
+        }, 500);
+      });
+    }
+
+    // Real API call
+    const response = await apiClient.post('/meetings', meetingData);
+    return response.data;
+    // Expected request: { title, nickname }
+    // Expected response:
+    // {
+    //   code: 200,
+    //   data: {
+    //     joinCode: 'ABC123',
+    //     roomUrl: 'http://localhost:7880/meeting/ABC123',
+    //     token: 'eyJ0eXAi...',
+    //     title: '미팅 이름',
+    //     nickname: '홍스드 이름'
+    //   },
+    //   message: '요청이 성공하였습니다.'
+    // }
   },
 
-  joinMeeting: async (roomId) => {
-    // Mock 구현
-    return new Promise((resolve, reject) => {
-      setTimeout(() => {
-        if (roomId && roomId.length > 0) {
-          resolve({
-            roomId,
-            title: 'MVP 기능 확정 회의',
-            participantCount: 5,
-          });
-        } else {
-          reject(new Error('회의 ID가 유효하지 않습니다.'));
-        }
-      }, 500);
+  joinMeeting: async (code, nickname) => {
+    // Check if MOCK_MODE is enabled
+    const isMockMode = import.meta.env.VITE_MOCK_MODE === 'true';
+
+    if (isMockMode) {
+      // Mock 구현
+      return new Promise((resolve, reject) => {
+        setTimeout(() => {
+          if (code && code.length > 0) {
+            resolve({
+              roomId: code,
+              title: 'MVP 기능 확정 회의',
+              participantCount: 5,
+            });
+          } else {
+            reject(new Error('회의 ID가 유효하지 않습니다.'));
+          }
+        }, 500);
+      });
+    }
+
+    // Real API call
+    const response = await apiClient.get(`/v1/meetings/join`, {
+      params: { code },
+      headers: nickname ? { 'X-User-Nickname': nickname } : {},
     });
-    // const response = await apiClient.get(`/meetings/${roomId}/join`);
-    // return response.data;
+    return response.data;
+    // Expected request: GET /api/v1/meetings/join?code={code}
+    // Expected response:
+    // {
+    //   code: 200,
+    //   data: {
+    //     joinCode: 'ABC123',
+    //     token: 'eyJ0eXAi...',
+    //     title: '미팅 이름',
+    //     nickname: '참가자 이름',
+    //     ...
+    //   },
+    //   message: '요청이 성공하였습니다.'
+    // }
   },
 
   getMeetingSummary: async (roomId) => {

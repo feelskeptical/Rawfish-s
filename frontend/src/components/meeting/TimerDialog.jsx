@@ -220,7 +220,7 @@ const TimerDialog = ({ open, onClose, currentTimer, onStart, onUpdate }) => {
             <Typography
               sx={{
                 fontSize: '48px',
-                color: '#374151',
+                color: theme.palette.text.disabled,
                 fontWeight: 300,
                 pb: 4,
               }}

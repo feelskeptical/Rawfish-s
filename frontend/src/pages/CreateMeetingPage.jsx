@@ -1,6 +1,6 @@
-import { motion } from 'framer-motion';
-import { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { motion } from "framer-motion";
+import { useState } from "react";
+import { useNavigate } from "react-router-dom";
 import {
   Box,
   Container,
@@ -10,22 +10,22 @@ import {
   Alert,
   useTheme,
   Divider,
-} from '@mui/material';
-import LoadingButton from '../components/common/LoadingButton';
-import CreateMeetingHeader from '../components/create/CreateMeetingHeader';
-import MeetingBasicInfoForm from '../components/create/MeetingBasicInfoForm';
-import AgendaList from '../components/create/AgendaList';
-import { meetingService } from '../services/meetingService';
+} from "@mui/material";
+import LoadingButton from "../components/common/LoadingButton";
+import CreateMeetingHeader from "../components/create/CreateMeetingHeader";
+import MeetingBasicInfoForm from "../components/create/MeetingBasicInfoForm";
+import AgendaList from "../components/create/AgendaList";
+import { meetingService } from "../services/meetingService";
 
 const CreateMeetingPage = () => {
   const theme = useTheme();
   const navigate = useNavigate();
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState('');
+  const [error, setError] = useState("");
   const [meetingData, setMeetingData] = useState({
-    title: '',
-    description: '',
-    agendas: [{ title: '', estimatedTime: '' }],
+    title: "",
+    description: "",
+    agendas: [{ title: "", estimatedTime: "" }],
   });
 
   const handleTitleChange = (e) => {
@@ -45,7 +45,7 @@ const CreateMeetingPage = () => {
   const handleAddAgenda = () => {
     setMeetingData({
       ...meetingData,
-      agendas: [...meetingData.agendas, { title: '', estimatedTime: '' }],
+      agendas: [...meetingData.agendas, { title: "", estimatedTime: "" }],
     });
   };
 
@@ -58,33 +58,35 @@ const CreateMeetingPage = () => {
 
   const handleCreateMeeting = async () => {
     if (!meetingData.title.trim()) {
-      setError('회의 제목을 입력해주세요.');
+      setError("회의 제목을 입력해주세요.");
       return;
     }
 
     const hasEmptyAgenda = meetingData.agendas.some(
-      (agenda) => !agenda.title.trim()
+      (agenda) => !agenda.title.trim(),
     );
     if (hasEmptyAgenda) {
-      setError('모든 안건의 제목을 입력해주세요.');
+      setError("모든 안건의 제목을 입력해주세요.");
       return;
     }
 
     setLoading(true);
-    setError('');
+    setError("");
 
     try {
       const response = await meetingService.createMeeting(meetingData);
       // Navigate to media setup first, then to meeting room
-      navigate('/media-setup', {
+      navigate("/media-setup", {
         state: {
           meetingCode: response.roomId,
-          nickname: localStorage.getItem('user') ? JSON.parse(localStorage.getItem('user')).username : '호스트',
+          nickname: localStorage.getItem("user")
+            ? JSON.parse(localStorage.getItem("user")).username
+            : "호스트",
           isHost: true,
         },
       });
     } catch (err) {
-      setError(err.message || '회의 생성에 실패했습니다.');
+      setError(err.message || "회의 생성에 실패했습니다.");
     } finally {
       setLoading(false);
     }
@@ -110,7 +112,7 @@ const CreateMeetingPage = () => {
   return (
     <Box
       sx={{
-        minHeight: '100vh',
+        minHeight: "100vh",
         bgcolor: theme.palette.background.default,
         py: { xs: 4, sm: 6, md: 8 },
       }}
@@ -142,7 +144,7 @@ const CreateMeetingPage = () => {
                       mb: 3,
                       bgcolor: theme.palette.error.light,
                       border: `1px solid ${theme.palette.error.border}`,
-                      '& .MuiAlert-icon': {
+                      "& .MuiAlert-icon": {
                         color: theme.palette.error.main,
                       },
                     }}
@@ -158,7 +160,9 @@ const CreateMeetingPage = () => {
                   onDescriptionChange={handleDescriptionChange}
                 />
 
-                <Divider sx={{ my: 3, borderColor: theme.palette.border.primary }} />
+                <Divider
+                  sx={{ my: 3, borderColor: theme.palette.border.primary }}
+                />
 
                 <AgendaList
                   agendas={meetingData.agendas}
@@ -167,7 +171,9 @@ const CreateMeetingPage = () => {
                   onRemoveAgenda={handleRemoveAgenda}
                 />
 
-                <Divider sx={{ my: 3, borderColor: theme.palette.border.primary }} />
+                <Divider
+                  sx={{ my: 3, borderColor: theme.palette.border.primary }}
+                />
 
                 <LoadingButton
                   fullWidth
@@ -178,7 +184,7 @@ const CreateMeetingPage = () => {
                   sx={{
                     py: 1.5,
                     bgcolor: theme.palette.primary.main,
-                    '&:hover': {
+                    "&:hover": {
                       bgcolor: theme.palette.primary.dark,
                     },
                   }}
@@ -190,17 +196,17 @@ const CreateMeetingPage = () => {
           </motion.div>
 
           <motion.div variants={itemVariants}>
-            <Box sx={{ textAlign: 'center' }}>
+            <Box sx={{ textAlign: "center" }}>
               <Typography
                 variant="body2"
                 sx={{
                   color: theme.palette.text.secondary,
-                  cursor: 'pointer',
-                  '&:hover': {
+                  cursor: "pointer",
+                  "&:hover": {
                     color: theme.palette.primary.main,
                   },
                 }}
-                onClick={() => navigate('/home')}
+                onClick={() => navigate("/")}
               >
                 홈으로 돌아가기
               </Typography>

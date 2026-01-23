@@ -1,36 +1,21 @@
 import { Box, useTheme } from "@mui/material";
 import { useNavigate } from "react-router-dom";
-import { useState, useEffect } from "react";
-import { motion } from "framer-motion";
-import LandingHeader from "../components/landing/LandingHeader";
+import { useState } from "react";
+import AppHeader from "../components/common/AppHeader";
 import HeroSection from "../components/landing/HeroSection";
 import FeaturesSection from "../components/landing/FeaturesSection";
 import CTASection from "../components/landing/CTASection";
 import LandingFooter from "../components/landing/LandingFooter";
+import { useAuth } from "../hooks/useAuth";
 
 const LandingPage = () => {
   const theme = useTheme();
   const navigate = useNavigate();
-  const [isAuthenticated, setIsAuthenticated] = useState(false);
-  const [username, setUsername] = useState("");
+  const { isAuthenticated, username, logout } = useAuth();
   const [meetingCode, setMeetingCode] = useState("");
 
-  useEffect(() => {
-    const token = localStorage.getItem("accessToken");
-    const user = localStorage.getItem("user");
-    if (token && user) {
-      setIsAuthenticated(true);
-      const parsedUser = JSON.parse(user);
-      setUsername(parsedUser.username || parsedUser.name);
-    }
-  }, []);
-
   const handleLogout = () => {
-    localStorage.removeItem("accessToken");
-    localStorage.removeItem("refreshToken");
-    localStorage.removeItem("user");
-    setIsAuthenticated(false);
-    setUsername("");
+    logout('/');
   };
 
   const handleMeetingCodeChange = (e) => {
@@ -47,14 +32,6 @@ const LandingPage = () => {
     navigate(isAuthenticated ? "/create" : "/login");
   };
 
-  const containerVariants = {
-    hidden: { opacity: 0 },
-    visible: {
-      opacity: 1,
-      transition: { staggerChildren: 0.1 },
-    },
-  };
-
   return (
     <Box
       sx={{
@@ -62,10 +39,11 @@ const LandingPage = () => {
         bgcolor: theme.palette.background.default,
       }}
     >
-      <LandingHeader
+      <AppHeader
         isAuthenticated={isAuthenticated}
         username={username}
         onLogout={handleLogout}
+        variant="menu"
       />
 
       <HeroSection

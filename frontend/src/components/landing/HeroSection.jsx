@@ -10,6 +10,7 @@ import {
 import { alpha } from "@mui/material/styles";
 import { motion } from "framer-motion";
 import { Plus, LogIn, Check } from "lucide-react";
+import { useNavigate } from 'react-router-dom';
 import HeroVisual from "./HeroVisual";
 
 const HeroSection = ({
@@ -20,6 +21,7 @@ const HeroSection = ({
   onJoinMeeting,
 }) => {
   const theme = useTheme();
+  const navigate = useNavigate();
 
   const containerVariants = {
     hidden: { opacity: 0 },
@@ -126,7 +128,7 @@ const HeroSection = ({
                   variant="outlined"
                   size="large"
                   startIcon={<LogIn size={20} />}
-                  onClick={() => {}}
+                  onClick={() => navigate('/join')}
                   sx={{
                     py: 2,
                     fontSize: "1.125rem",
