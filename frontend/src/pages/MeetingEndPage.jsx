@@ -23,6 +23,7 @@ import {
   History,
 } from "lucide-react";
 import { meetingService } from "../services/meetingService";
+import { useAuth } from "../hooks/useAuth";
 
 const MeetingEndPage = () => {
   const theme = useTheme();
@@ -31,6 +32,7 @@ const MeetingEndPage = () => {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [meetingInfo, setMeetingInfo] = useState(null);
+  const { isAuthenticated } = useAuth();
 
   useEffect(() => {
     const fetchMeetingInfo = async () => {
@@ -299,7 +301,11 @@ const MeetingEndPage = () => {
                       variant="outlined"
                       startIcon={<History size={18} />}
                       onClick={() => {
-                        alert("히스토리 페이지는 준비 중입니다.");
+                        if (isAuthenticated) {
+                          navigate("/mypage");
+                        } else {
+                          navigate("/login");
+                        }
                       }}
                       fullWidth
                       sx={{

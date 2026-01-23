@@ -72,7 +72,7 @@ const MeetingRoomPage = () => {
     await leaveSession(meetingCode);
 
     // DOM의 모든 video/audio 엘리먼트 정리
-    document.querySelectorAll('video, audio').forEach((element) => {
+    document.querySelectorAll("video, audio").forEach((element) => {
       try {
         if (element.srcObject) {
           element.srcObject = null;
@@ -80,14 +80,14 @@ const MeetingRoomPage = () => {
         element.pause();
         element.load();
       } catch (error) {
-        console.error('Error cleaning up media element:', error);
+        console.error("Error cleaning up media element:", error);
       }
     });
 
     // 브라우저가 정리할 시간을 주기 위해 약간의 delay
-    await new Promise(resolve => setTimeout(resolve, 100));
+    await new Promise((resolve) => setTimeout(resolve, 100));
 
-    navigate(`/summary`);
+    navigate(`/meeting/${meetingCode}/end`);
   }, [navigate, meetingCode, leaveSession]);
 
   // 타이머 로직
