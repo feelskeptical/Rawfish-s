@@ -25,9 +25,6 @@ public class LiveKitController {
     @Value("${livekit.api.secret}")
     private String liveKitApiSecret;
 
-// 참여 코드 추가 로직 필요
-// 필요 데이터 메타데이터 추가
-
     @PostMapping(value = "/token")
     public ResponseEntity<Map<String, String>> createToken(@RequestBody Map<String, String> params) {
         String roomName = params.get("roomName");
