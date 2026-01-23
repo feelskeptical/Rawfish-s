@@ -1,0 +1,22 @@
+package com.ssafy.rawfishs.presentation.agenda.api;
+
+import com.ssafy.rawfishs.application.agenda.dto.CreateAgendasDto;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import io.swagger.v3.oas.annotations.tags.Tag;
+import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.Authentication;
+import org.springframework.web.bind.annotation.RequestBody;
+
+import java.util.List;
+
+@Tag(name = "Agenda", description = "Agenda APIs")
+public interface AgendaApi {
+    @Operation(summary = "아젠다 등록", description = "현재 미팅의 아젠다를 redis에 저장합니다.")
+    @ApiResponse(responseCode = "200", description = "아젠다 등록 완료")
+    ResponseEntity<?> registerAgendas(
+            @RequestBody List<CreateAgendasDto.Request> request,
+            @Parameter(hidden = true) Authentication authentication
+    );
+}
