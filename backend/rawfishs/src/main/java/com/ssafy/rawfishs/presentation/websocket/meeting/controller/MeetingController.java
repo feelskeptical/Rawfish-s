@@ -20,7 +20,7 @@ public class MeetingController {
     private final MeetingQueueService meetingQueueService;
     private final AgendaService agendaService;
 
-    @MessageMapping("/meetings")
+    @MessageMapping("/meeting")
     public void handleEvent(MeetingDto.Request request, Principal principal) {
         Long userId = extractUserId(principal);
 

@@ -12,9 +12,9 @@ public class CreateAgendaDto {
         public Map<String, Object> toMap() {
             Map<String, Object> map = new HashMap<>();
             map.put("title", title);
-            map.put("sortOrder", sortOrder);
-            map.put("estimatedMinutes", estimatedMinutes);
-            map.put("isChecked", false);
+            map.put("sortOrder", String.valueOf(sortOrder)); // Integer -> String
+            map.put("estimatedMinutes", String.valueOf(estimatedMinutes)); // int -> String
+            map.put("isChecked", String.valueOf(false)); // Boolean -> String
             return map;
         }
     }

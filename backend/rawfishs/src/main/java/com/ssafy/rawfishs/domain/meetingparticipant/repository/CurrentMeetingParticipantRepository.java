@@ -2,11 +2,13 @@ package com.ssafy.rawfishs.domain.meetingparticipant.repository;
 
 import com.ssafy.rawfishs.presentation.websocket.util.RedisOperator;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Repository;
 
 import static com.ssafy.rawfishs.presentation.websocket.constants.WebSocketConstants.MEETING_USER_REDIS_KEY;
 import static com.ssafy.rawfishs.presentation.websocket.constants.WebSocketConstants.USER_MEETING_REDIS_KEY;
 
+@Slf4j
 @RequiredArgsConstructor
 @Repository
 public class CurrentMeetingParticipantRepository {

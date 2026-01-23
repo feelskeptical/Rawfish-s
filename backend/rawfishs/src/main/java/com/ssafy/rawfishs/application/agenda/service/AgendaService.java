@@ -23,7 +23,7 @@ public class AgendaService {
 
     public void syncAgenda(MeetingDto.Request request, Long userId) {
         Long meetingId = currentMeetingParticipantRepository.getCurrentMeetingIdByUserId(userId);
-        List<AgendasDto.AgendaDto> agendasDto = agendaRepository.getAgendas(meetingId);
+        List<AgendasDto.AgendaDto> agendasDto = agendaRepository.getAgendas(meetingId,userId);
         AgendasDto.Response response =  AgendasDto.Response.of(agendasDto);
         pubSubService.publish(MEETING_CHANNEL + meetingId, jsonConverter.serialize(response));
     }
@@ -54,7 +54,7 @@ public class AgendaService {
         Long meetingId = currentMeetingParticipantRepository.getCurrentMeetingIdByUserId(userId);
         DeleteAgendaDto.Request payload = jsonConverter.convert(request.payload(), DeleteAgendaDto.Request.class);
         // 안건 목록에서 삭제
-        agendaRepository.deleteAgendas(meetingId);
+        agendaRepository.deleteAgendas(meetingId, payload.agendaId());
         // 안건 정보 삭제
         agendaRepository.deleteAgenda(meetingId, payload.agendaId());
 

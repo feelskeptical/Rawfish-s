@@ -60,7 +60,7 @@ public class RedisOperator {
     }
 
     public Double zScore(String key, Object value) {
-        return redisTemplate.opsForZSet().score(key, value);
+        return redisTemplate.opsForZSet().score(key, String.valueOf(value));
     }
 
     public Long increment(String key) {

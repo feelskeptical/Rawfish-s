@@ -3,6 +3,7 @@ package com.ssafy.rawfishs.domain.agenda.repository;
 import com.ssafy.rawfishs.application.agenda.dto.AgendasDto;
 import com.ssafy.rawfishs.presentation.websocket.util.RedisOperator;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Repository;
 
 import java.util.List;
@@ -10,6 +11,7 @@ import java.util.Map;
 
 import static com.ssafy.rawfishs.presentation.websocket.constants.WebSocketConstants.*;
 
+@Slf4j
 @RequiredArgsConstructor
 @Repository
 public class AgendaRepository {
@@ -42,11 +44,15 @@ public class AgendaRepository {
         return String.format(MEETING_AGENDA_REDIS_KEY, meetingId, agendaId);
     }
 
-    public Double getMeetingAgendaScore(Long meetingId) {
-        return redisOperator.zScore(MEETING_AGENDAS_REDIS_KEY, meetingId);
+    public static String getMeetingAgendaSequenceKey(Long meetingId) {
+        return String.format(MEETING_AGENDAS_SEQUENCE_REDIS_KEY, meetingId);
     }
 
-    public List<AgendasDto.AgendaDto> getAgendas(Long meetingId) {
+    public String getMeetingAgendaScore(Long meetingId, Long userId) {
+        return String.valueOf(redisOperator.zScore(getMeetingAgendasKey(meetingId), userId));
+    }
+
+    public List<AgendasDto.AgendaDto> getAgendas(Long meetingId, Long userId) {
         String meetingAgendasKey = getMeetingAgendasKey(meetingId);
 
         return redisOperator.zRangeWithScores(meetingAgendasKey)
@@ -56,9 +62,10 @@ public class AgendaRepository {
                     String meetingAgendaKey = getMeetingAgendaKey(meetingId, agendaId);
                     String name = (String) redisOperator.hGet(meetingAgendaKey, "id");
                     String title = (String) redisOperator.hGet(meetingAgendaKey, "title");
-                    boolean isChecked = (boolean) redisOperator.hGet(meetingAgendaKey, "isChecked");
-                    int sortOrder = getMeetingAgendaScore(meetingId).intValue();
-                    int estimatedMinutes = (int) redisOperator.hGet(meetingAgendaKey, "estimatedMinutes");
+                    boolean isChecked = Boolean.parseBoolean(String.valueOf(redisOperator.hGet(meetingAgendaKey, "isChecked")));
+                    int sortOrder = (int)Double.parseDouble(getMeetingAgendaScore(meetingId,userId));
+                    log.info("[info] key={}, estimated={}",meetingAgendaKey, redisOperator.hGet(meetingAgendaKey, "estimatedMinutes"));
+                    int estimatedMinutes = Integer.parseInt((String) redisOperator.hGet(meetingAgendaKey, "estimatedMinutes"));
 
                     return AgendasDto.AgendaDto.of(agendaId,title,isChecked,sortOrder,estimatedMinutes);
                 })
@@ -66,8 +73,8 @@ public class AgendaRepository {
     }
 
     public Long saveAgendas(Long meetingId, Integer score) {
+        Long agendaId = redisOperator.increment(getMeetingAgendaSequenceKey(meetingId)); // 아젠다 id 생성
         String meetingAgendasKey = getMeetingAgendasKey(meetingId);
-        Long agendaId= redisOperator.increment(meetingAgendasKey);
         redisOperator.zAdd(meetingAgendasKey, String.valueOf(agendaId), Double.valueOf(score));
         return agendaId;
     }
@@ -75,18 +82,17 @@ public class AgendaRepository {
     public void saveAgenda(Long meetingId, Long agendaId, Map<String,Object> map) {
         String meetingAgendaKey = getMeetingAgendaKey(meetingId, agendaId);
         redisOperator.hPutAll(meetingAgendaKey, map);
+
     }
 
     public void updateAgenda(Long meetingId, Long agendaId, String field, Object value) {
         String meetingAgendaKey = getMeetingAgendaKey(meetingId, agendaId);
-        redisOperator.hSet(meetingAgendaKey, field, value);
+        redisOperator.hSet(meetingAgendaKey, field, String.valueOf(value));
     }
 
-    public Long deleteAgendas(Long meetingId) {
+    public void deleteAgendas(Long meetingId, Long agendaId) {
         String meetingAgendasKey = getMeetingAgendasKey(meetingId);
-        Long agendaId= redisOperator.increment(meetingAgendasKey);
         redisOperator.zDelete(meetingAgendasKey, String.valueOf(agendaId));
-        return agendaId;
     }
 
     public void deleteAgenda(Long meetingId, Long agendaId) {
