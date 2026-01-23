@@ -18,4 +18,12 @@ public class JsonConverter {
     public <T> T deserialize(String json, Class<T> type) {
         return jsonMapper.readValue(json, type);
     }
+
+    // Object (Map, etc.) -> Target Type (JsonConverter를 통한 변환)
+    public <T> T convert(Object value, Class<T> type) {
+        if (value instanceof String str) {
+            return deserialize(str, type);
+        }
+        return jsonMapper.convertValue(value, type);
+    }
 }

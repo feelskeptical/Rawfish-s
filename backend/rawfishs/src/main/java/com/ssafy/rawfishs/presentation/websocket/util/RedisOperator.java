@@ -6,6 +6,7 @@ import org.springframework.data.redis.core.ZSetOperations;
 import org.springframework.stereotype.Service;
 
 import java.time.Duration;
+import java.util.Map;
 import java.util.Set;
 
 @Service
@@ -53,4 +54,29 @@ public class RedisOperator {
     public Object hGet(String key, String field) {
         return redisTemplate.opsForHash().get(key, field);
     }
+
+    public void hSet(String key, String field, Object value) {
+        redisTemplate.opsForHash().put(key, field, value);
+    }
+
+    public Double zScore(String key, Object value) {
+        return redisTemplate.opsForZSet().score(key, String.valueOf(value));
+    }
+
+    public Long increment(String key) {
+        return redisTemplate.opsForValue().increment(key);
+    }
+
+    public void hPutAll(String key, Map<String, Object> values) {
+        redisTemplate.opsForHash().putAll(key, values);
+    }
+
+    public void zDelete(String key, Object value) {
+        redisTemplate.opsForZSet().remove(key, value);
+    }
+
+    public void hDeleteAll(String key) {
+        redisTemplate.delete(key);
+    }
+
 }

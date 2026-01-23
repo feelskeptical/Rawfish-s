@@ -3,6 +3,7 @@ package com.ssafy.rawfishs.presentation.websocket.exception;
 import com.ssafy.rawfishs.common.auth.security.userdetails.CustomUserDetails;
 import com.ssafy.rawfishs.common.response.error.BaseErrorType;
 import com.ssafy.rawfishs.common.response.error.ErrorResponse;
+import com.ssafy.rawfishs.common.response.error.ErrorType;
 import com.ssafy.rawfishs.domain.meetingparticipant.repository.CurrentMeetingParticipantRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -24,9 +25,17 @@ public class WebSocketExceptionHandler {
     private final CurrentMeetingParticipantRepository currentMeetingParticipantRepository;
 
     @MessageExceptionHandler(WebSocketException.class)
-    protected void handleBusinessException(final WebSocketException e, Principal principal, SimpMessageHeaderAccessor accessor) {
+    protected void handleWebSocketException(final WebSocketException e, Principal principal, SimpMessageHeaderAccessor accessor) {
         BaseErrorType error = e.getErrorType();
         log.error("[error] {}", error.getMessage());
+        Long meetingId = findUserMeetingId(principal);
+        messageTemplate.convertAndSend("/topic" + MEETING_CHANNEL + meetingId, ErrorResponse.from(error));
+    }
+
+    @MessageExceptionHandler(Exception.class)
+    protected void handleException(final Exception e, Principal principal, SimpMessageHeaderAccessor accessor) {
+        BaseErrorType error = ErrorType.INTERNAL_SERVER_ERROR;
+        log.error("[error] {}", e);
         Long meetingId = findUserMeetingId(principal);
         messageTemplate.convertAndSend("/topic" + MEETING_CHANNEL + meetingId, ErrorResponse.from(error));
     }
