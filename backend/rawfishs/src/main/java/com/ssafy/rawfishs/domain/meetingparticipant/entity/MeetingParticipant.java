@@ -1,5 +1,6 @@
 package com.ssafy.rawfishs.domain.meetingparticipant.entity;
 
+import com.ssafy.rawfishs.domain.common.BaseTimeEntity;
 import com.ssafy.rawfishs.domain.meeting.entity.Meeting;
 import com.ssafy.rawfishs.domain.meetingparticipant.type.Role;
 import com.ssafy.rawfishs.domain.user.entity.User;
@@ -13,7 +14,7 @@ import lombok.NoArgsConstructor;
 @Getter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 @Entity
-public class MeetingParticipant {
+public class MeetingParticipant extends BaseTimeEntity {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
