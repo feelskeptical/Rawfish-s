@@ -48,11 +48,11 @@ public class AgendaRepository {
         return String.format(MEETING_AGENDAS_SEQUENCE_REDIS_KEY, meetingId);
     }
 
-    public String getMeetingAgendaScore(Long meetingId, Long userId) {
-        return String.valueOf(redisOperator.zScore(getMeetingAgendasKey(meetingId), userId));
+    public String getMeetingAgendaScore(Long meetingId, Long agendaId) {
+        return String.valueOf(redisOperator.zScore(getMeetingAgendasKey(meetingId), agendaId));
     }
 
-    public List<AgendasDto.AgendaDto> getAgendas(Long meetingId, Long userId) {
+    public List<AgendasDto.AgendaDto> getAgendas(Long meetingId) {
         String meetingAgendasKey = getMeetingAgendasKey(meetingId);
 
         return redisOperator.zRangeWithScores(meetingAgendasKey)
@@ -63,8 +63,7 @@ public class AgendaRepository {
                     String name = (String) redisOperator.hGet(meetingAgendaKey, "id");
                     String title = (String) redisOperator.hGet(meetingAgendaKey, "title");
                     boolean isChecked = Boolean.parseBoolean(String.valueOf(redisOperator.hGet(meetingAgendaKey, "isChecked")));
-                    int sortOrder = (int)Double.parseDouble(getMeetingAgendaScore(meetingId,userId));
-                    log.info("[info] key={}, estimated={}",meetingAgendaKey, redisOperator.hGet(meetingAgendaKey, "estimatedMinutes"));
+                    int sortOrder = (int)Double.parseDouble(getMeetingAgendaScore(meetingId,agendaId));
                     int estimatedMinutes = Integer.parseInt((String) redisOperator.hGet(meetingAgendaKey, "estimatedMinutes"));
 
                     return AgendasDto.AgendaDto.of(agendaId,title,isChecked,sortOrder,estimatedMinutes);

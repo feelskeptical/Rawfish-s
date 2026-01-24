@@ -15,7 +15,6 @@ import org.springframework.stereotype.Service;
 public class RedisPubSubService implements MessageListener {
     private final RedisTemplate redisTemplate;
     private final SimpMessageSendingOperations messageTemplate;
-    private final JsonConverter jsonConverter;
 
     public void publish(String channel, Object payload){ // 서버 -> redis
         redisTemplate.convertAndSend(channel, payload);
