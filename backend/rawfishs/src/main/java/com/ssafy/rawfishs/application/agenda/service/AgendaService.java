@@ -9,7 +9,6 @@ import com.ssafy.rawfishs.presentation.websocket.util.JsonConverter;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
-import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -80,16 +79,13 @@ public class AgendaService {
 
         for (CreateAgendasDto.Request request : requests) {
             Long agendaId = agendaRepository.saveAgendas(meetingId, request.sortOrder());
-            LocalDateTime now = LocalDateTime.now();
-            agendaRepository.saveAgenda(meetingId, agendaId, request.toMap(now, agendaId));
+            agendaRepository.saveAgenda(meetingId, agendaId, request.toMap(agendaId));
             agendas.add(CreateAgendasDto.AgendaDto.of(
                     agendaId,
                     request.title(),
                     false,
                     request.sortOrder(),
-                    request.estimatedMinutes(),
-                    now,
-                    now
+                    request.estimatedMinutes()
             ));
         }
 
