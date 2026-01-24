@@ -7,7 +7,7 @@ import com.ssafy.rawfishs.common.response.success.SuccessResponse;
 import com.ssafy.rawfishs.presentation.agenda.api.AgendaApi;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
-import org.springframework.security.core.Authentication;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -24,15 +24,10 @@ public class AgendaController implements AgendaApi {
     @PostMapping
     public ResponseEntity<?> registerAgendas(
             @RequestBody List<CreateAgendasDto.Request> request,
-            Authentication authentication
+            @AuthenticationPrincipal CustomUserDetails userDetails
     ) {
-        Long userId = extractUserId(authentication);
+        Long userId = userDetails.getUserId();
         CreateAgendasDto.Response response = agendaService.registerAgendas(request, userId);
         return ResponseEntity.ok(SuccessResponse.from(response));
-    }
-
-    private Long extractUserId(Authentication authentication) {
-        CustomUserDetails userDetails = (CustomUserDetails) authentication.getPrincipal();
-        return userDetails.getUserId();
     }
 }
