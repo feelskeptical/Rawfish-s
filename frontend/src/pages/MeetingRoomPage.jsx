@@ -63,6 +63,8 @@ const MeetingRoomPage = () => {
   const [isTimerVisible, setIsTimerVisible] = useState(false);
   const [isTimerMinimized, setIsTimerMinimized] = useState(false);
 
+  const localParticipantId = participants.find((p) => p.isLocal)?.id || null;
+
   /**
    * ✅ 나가기 핸들러
    * - 트랙/세션 정리 후 summary로 이동
@@ -72,7 +74,7 @@ const MeetingRoomPage = () => {
     await leaveSession(meetingCode);
 
     // DOM의 모든 video/audio 엘리먼트 정리
-    document.querySelectorAll('video, audio').forEach((element) => {
+    document.querySelectorAll("video, audio").forEach((element) => {
       try {
         if (element.srcObject) {
           element.srcObject = null;
@@ -80,12 +82,12 @@ const MeetingRoomPage = () => {
         element.pause();
         element.load();
       } catch (error) {
-        console.error('Error cleaning up media element:', error);
+        console.error("Error cleaning up media element:", error);
       }
     });
 
     // 브라우저가 정리할 시간을 주기 위해 약간의 delay
-    await new Promise(resolve => setTimeout(resolve, 100));
+    await new Promise((resolve) => setTimeout(resolve, 100));
 
     navigate(`/summary`);
   }, [navigate, meetingCode, leaveSession]);
@@ -384,7 +386,6 @@ const MeetingRoomPage = () => {
           onUndock={() => setIsTimerMinimized(false)}
         />
       </Box>
-
       {/* Content Area - 중앙 3단 레이아웃 */}
       <Box
         sx={{
@@ -405,7 +406,7 @@ const MeetingRoomPage = () => {
         <VideoPanel
           participants={participants}
           isScreenSharing={isScreenSharing}
-          screenSharerId={isScreenSharing ? 1 : null}
+          screenSharerId={isScreenSharing ? localParticipantId : null}
         />
 
         <SidePanel
@@ -415,10 +416,9 @@ const MeetingRoomPage = () => {
           onToggle={() => setIsSidePanelOpen(!isSidePanelOpen)}
           transcript={meetingData.transcript}
           speakQueue={meetingData.speakQueue}
-          participants={meetingData.participants}
+          participants={participants}
         />
       </Box>
-
       {/* Interaction Area - 하단 액션 버튼 */}
       <Box sx={{ height: "88px", flexShrink: 0 }}>
         <InteractionArea
@@ -434,32 +434,26 @@ const MeetingRoomPage = () => {
           onSettingsClick={() => setDeviceSettingsOpen(true)}
         />
       </Box>
-
       {/* 회의 정보 다이얼로그 */}
       <MeetingInfoDialog
         open={meetingInfoOpen}
         onClose={() => setMeetingInfoOpen(false)}
         meetingData={meetingData}
       />
-
       {/* 타이머 설정 다이얼로그 */}
       <TimerDialog
         open={isTimerDialogOpen}
         onClose={() => setIsTimerDialogOpen(false)}
         currentTimer={timerSeconds}
-        onStart={() => {
-          if (timerSeconds <= 0) return;
+        onStart={(totalSeconds) => {
+          setTimerSeconds(totalSeconds);
+          setInitialTimerSeconds(totalSeconds);
           setIsTimerRunning(true);
           setIsTimerVisible(true);
           setIsTimerMinimized(false);
           setIsTimerDialogOpen(false);
         }}
-        onUpdate={(newTime) => {
-          setTimerSeconds(newTime);
-          setInitialTimerSeconds(newTime);
-        }}
       />
-
       {/* 플로팅 타이머 */}
       <FloatingTimer
         visible={isTimerVisible}
@@ -470,7 +464,6 @@ const MeetingRoomPage = () => {
         onMinimize={() => setIsTimerMinimized(true)}
         onClose={handleTimerReset}
       />
-
       {/* 디바이스 설정 다이얼로그 */}
       <DeviceSettingsDialog
         open={deviceSettingsOpen}
