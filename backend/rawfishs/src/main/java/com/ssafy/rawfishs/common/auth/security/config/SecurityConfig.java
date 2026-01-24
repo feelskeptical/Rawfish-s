@@ -33,6 +33,7 @@ public class SecurityConfig {
             "/api/v1/auth/**", "/v3/api-docs/**", "/swagger-ui/**", "/swagger-resources/**",
             "/api/v1/users/check-duplicate","/ws-connect/**"
     };
+
     @Value("${was.cors-allow-origins}")
     private List<String> corsOrigins;
 

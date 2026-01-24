@@ -1,0 +1,63 @@
+package com.ssafy.rawfishs.presentation.websocket.meeting.controller;
+
+import com.ssafy.rawfishs.application.agenda.service.AgendaService;
+import com.ssafy.rawfishs.application.meeting.service.MeetingQueueService;
+import com.ssafy.rawfishs.common.auth.security.userdetails.CustomUserDetails;
+import com.ssafy.rawfishs.presentation.websocket.meeting.dto.MeetingDto;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.messaging.handler.annotation.MessageMapping;
+import org.springframework.security.core.Authentication;
+import org.springframework.stereotype.Controller;
+
+import java.security.Principal;
+
+
+@Slf4j
+@RequiredArgsConstructor
+@Controller
+public class MeetingController {
+    private final MeetingQueueService meetingQueueService;
+    private final AgendaService agendaService;
+
+    @MessageMapping("/meeting")
+    public void handleEvent(MeetingDto.Request request, Principal principal) {
+        Long userId = extractUserId(principal);
+
+        switch (request.eventType()) {
+            case QUEUE_ADD:
+                meetingQueueService.addQueue(request, userId);
+                break;
+            case QUEUE_REMOVE:
+                meetingQueueService.removeQueue(request, userId);
+                break;
+            case QUEUE_SYNC:
+                meetingQueueService.syncQueue(request, userId);
+                break;
+
+            case AGENDA_SYNC:
+                agendaService.syncAgenda(request, userId);
+                break;
+            case AGENDA_ADD:
+                agendaService.addAgenda(request, userId);
+                break;
+            case AGENDA_UPDATE:
+                agendaService.updateAgenda(request, userId);
+                break;
+            case AGENDA_REMOVE:
+                agendaService.removeAgenda(request, userId);
+                break;
+            case AGENDA_CHECK:
+                agendaService.checkAgenda(request, userId);
+                break;
+
+        }
+    }
+
+    private Long extractUserId(Principal principal) {
+        Authentication authentication = (Authentication)principal;
+        CustomUserDetails userDetails = (CustomUserDetails) authentication.getPrincipal();
+        return userDetails.getUserId();
+    }
+}
+
