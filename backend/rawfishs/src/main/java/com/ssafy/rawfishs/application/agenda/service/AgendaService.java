@@ -9,6 +9,7 @@ import com.ssafy.rawfishs.presentation.websocket.util.JsonConverter;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
+import java.util.ArrayList;
 import java.util.List;
 
 import static com.ssafy.rawfishs.presentation.websocket.constants.WebSocketConstants.MEETING_CHANNEL;
@@ -70,5 +71,24 @@ public class AgendaService {
 
         MeetingDto.Response response = MeetingDto.Response.of(request.eventType(), null);
         pubSubService.publish(MEETING_CHANNEL + meetingId, jsonConverter.serialize(response));
+    }
+
+    public CreateAgendasDto.Response registerAgendas(List<CreateAgendasDto.Request> requests, Long userId) {
+        Long meetingId = currentMeetingParticipantRepository.getCurrentMeetingIdByUserId(userId);
+        List<CreateAgendasDto.AgendaDto> agendas = new ArrayList<>();
+
+        for (CreateAgendasDto.Request request : requests) {
+            Long agendaId = agendaRepository.saveAgendas(meetingId, request.sortOrder());
+            agendaRepository.saveAgenda(meetingId, agendaId, request.toMap(agendaId));
+            agendas.add(CreateAgendasDto.AgendaDto.of(
+                    agendaId,
+                    request.title(),
+                    false,
+                    request.sortOrder(),
+                    request.estimatedMinutes()
+            ));
+        }
+
+        return CreateAgendasDto.Response.of(agendas);
     }
 }

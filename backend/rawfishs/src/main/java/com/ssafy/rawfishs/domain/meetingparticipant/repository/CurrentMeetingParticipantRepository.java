@@ -1,5 +1,7 @@
 package com.ssafy.rawfishs.domain.meetingparticipant.repository;
 
+import com.ssafy.rawfishs.common.exception.BusinessException;
+import com.ssafy.rawfishs.common.response.error.ErrorType;
 import com.ssafy.rawfishs.presentation.websocket.util.RedisOperator;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
