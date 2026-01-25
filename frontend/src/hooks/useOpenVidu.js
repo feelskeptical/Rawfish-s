@@ -349,7 +349,174 @@ export const useOpenVidu = () => {
   );
 
   /**
-   * Join OpenVidu session
+   * Helper: Connect to OpenVidu session with token
+   */
+  const connectToOpenViduSession = useCallback(
+    async (token, videoEnabled, audioEnabled) => {
+      // Initialize OpenVidu
+      openViduService.initializeOpenVidu();
+
+      // Connect to session with event handlers
+      const ovSession = await openViduService.connectToSession(token, {
+        streamCreated: handleStreamCreated,
+        streamDestroyed: handleStreamDestroyed,
+        sessionDisconnected: handleSessionDisconnected,
+        exception: handleException,
+      });
+
+      // Add stream property changed listener
+      ovSession.on('streamPropertyChanged', handleStreamPropertyChanged);
+
+      setSession(ovSession);
+
+      // Initialize local publisher
+      let publisher;
+      try {
+        publisher = await openViduService.initPublisher(undefined, {
+          audioSource: undefined,
+          videoSource: undefined,
+          publishAudio: audioEnabled,
+          publishVideo: videoEnabled,
+          resolution: '640x480',
+          frameRate: 30,
+          insertMode: 'APPEND',
+          mirror: true,
+        });
+      } catch (error) {
+        // Handle camera/microphone permission errors
+        if (error.name === 'DEVICE_ACCESS_DENIED') {
+          throw new Error(
+            'Camera or microphone access denied. Please grant permissions and try again.'
+          );
+        } else if (error.name === 'DEVICE_ALREADY_IN_USE') {
+          throw new Error(
+            'Camera or microphone is already in use. Please close other applications and try again.'
+          );
+        } else if (error.name === 'NO_INPUT_SOURCE_SET') {
+          throw new Error(
+            'No camera or microphone found. Please check your device settings.'
+          );
+        }
+        throw new Error('Failed to initialize camera/microphone. Please try again.');
+      }
+
+      // Publish stream
+      await openViduService.publish(publisher);
+
+      setLocalStream(publisher);
+
+      // Add local participant
+      const localParticipant = parseParticipant(publisher, true);
+      setParticipants([localParticipant]);
+
+      // Start audio monitoring for local participant
+      if (audioEnabled) {
+        startAudioMonitoring(publisher, localParticipant.id);
+      }
+
+      // Update media device state
+      setMediaDevice({
+        audioEnabled,
+        videoEnabled,
+        audioDeviceId: null,
+        videoDeviceId: null,
+      });
+
+      return ovSession;
+    },
+    [
+      setSession,
+      setLocalStream,
+      setParticipants,
+      setMediaDevice,
+      parseParticipant,
+      handleStreamCreated,
+      handleStreamDestroyed,
+      handleSessionDisconnected,
+      handleException,
+      handleStreamPropertyChanged,
+      startAudioMonitoring,
+    ]
+  );
+
+  /**
+   * Create a new meeting and join OpenVidu session
+   */
+  const createMeetingAndJoin = useCallback(
+    async (title, nickname, videoEnabled = true, audioEnabled = true) => {
+      // Check if MOCK_MODE is enabled
+      const isMockMode = import.meta.env.VITE_MOCK_MODE === 'true';
+
+      if (isMockMode) {
+        console.log('[MOCK MODE] Enabled - Using local media only');
+        return joinSessionMock(nickname, videoEnabled, audioEnabled);
+      }
+
+      try {
+        setSessionState({
+          isConnected: false,
+          isConnecting: true,
+          sessionId: null,
+          error: null,
+        });
+
+        // Create meeting and get token
+        let meetingData;
+        try {
+          meetingData = await meetingService.createMeeting({ title, nickname });
+        } catch (error) {
+          if (error.response?.status === 401) {
+            throw new Error('Unauthorized. Please log in again.');
+          }
+          throw new Error('Failed to create meeting. Please try again.');
+        }
+
+        const { data } = meetingData;
+        const { token, joinCode } = data;
+
+        // Connect to OpenVidu session
+        await connectToOpenViduSession(token, videoEnabled, audioEnabled);
+
+        // Update session state
+        setSessionState({
+          isConnected: true,
+          isConnecting: false,
+          sessionId: joinCode,
+          error: null,
+        });
+
+        console.log('Successfully created and joined meeting:', joinCode);
+
+        return { joinCode, ...data };
+      } catch (error) {
+        console.error('Error creating meeting:', error);
+
+        let errorMessage = error.message || 'Failed to create meeting';
+
+        // Handle network errors
+        if (!navigator.onLine) {
+          errorMessage = 'No internet connection. Please check your network and try again.';
+        }
+
+        setSessionState({
+          isConnected: false,
+          isConnecting: false,
+          sessionId: null,
+          error: errorMessage,
+        });
+
+        throw error;
+      }
+    },
+    [
+      setSessionState,
+      connectToOpenViduSession,
+      joinSessionMock,
+    ]
+  );
+
+  /**
+   * Join existing OpenVidu session with meeting code
    */
   const joinSession = useCallback(
     async (meetingCode, nickname, videoEnabled = true, audioEnabled = true) => {
@@ -369,116 +536,34 @@ export const useOpenVidu = () => {
           error: null,
         });
 
-        // Create OpenVidu session
-        let sessionData;
+        // Join meeting and get token
+        let meetingData;
         try {
-          sessionData = await meetingService.createOpenViduSession(meetingCode);
+          meetingData = await meetingService.joinMeeting(meetingCode, nickname);
         } catch (error) {
           if (error.response?.status === 404) {
             throw new Error('Meeting not found. Please check the meeting code.');
           } else if (error.response?.status === 401) {
             throw new Error('Unauthorized. Please log in again.');
           }
-          throw new Error('Failed to create session. Please try again.');
+          throw new Error('Failed to join meeting. Please try again.');
         }
 
-        const { sessionId } = sessionData;
+        const { data } = meetingData;
+        const { token, joinCode } = data;
 
-        // Get OpenVidu token
-        let tokenData;
-        try {
-          tokenData = await meetingService.getOpenViduToken(
-            meetingCode,
-            nickname,
-            sessionId
-          );
-        } catch (error) {
-          if (error.response?.status === 401) {
-            throw new Error('Token expired. Please rejoin the meeting.');
-          }
-          throw new Error('Failed to get connection token. Please try again.');
-        }
-
-        const { token } = tokenData;
-
-        // Initialize OpenVidu
-        openViduService.initializeOpenVidu();
-
-        // Connect to session with event handlers
-        const ovSession = await openViduService.connectToSession(token, {
-          streamCreated: handleStreamCreated,
-          streamDestroyed: handleStreamDestroyed,
-          sessionDisconnected: handleSessionDisconnected,
-          exception: handleException,
-        });
-
-        // Add stream property changed listener
-        ovSession.on('streamPropertyChanged', handleStreamPropertyChanged);
-
-        setSession(ovSession);
-
-        // Initialize local publisher
-        let publisher;
-        try {
-          publisher = await openViduService.initPublisher(undefined, {
-            audioSource: undefined,
-            videoSource: undefined,
-            publishAudio: audioEnabled,
-            publishVideo: videoEnabled,
-            resolution: '640x480',
-            frameRate: 30,
-            insertMode: 'APPEND',
-            mirror: true,
-          });
-        } catch (error) {
-          // Handle camera/microphone permission errors
-          if (error.name === 'DEVICE_ACCESS_DENIED') {
-            throw new Error(
-              'Camera or microphone access denied. Please grant permissions and try again.'
-            );
-          } else if (error.name === 'DEVICE_ALREADY_IN_USE') {
-            throw new Error(
-              'Camera or microphone is already in use. Please close other applications and try again.'
-            );
-          } else if (error.name === 'NO_INPUT_SOURCE_SET') {
-            throw new Error(
-              'No camera or microphone found. Please check your device settings.'
-            );
-          }
-          throw new Error('Failed to initialize camera/microphone. Please try again.');
-        }
-
-        // Publish stream
-        await openViduService.publish(publisher);
-
-        setLocalStream(publisher);
-
-        // Add local participant
-        const localParticipant = parseParticipant(publisher, true);
-        setParticipants([localParticipant]);
-
-        // Start audio monitoring for local participant
-        if (audioEnabled) {
-          startAudioMonitoring(publisher, localParticipant.id);
-        }
-
-        // Update media device state
-        setMediaDevice({
-          audioEnabled,
-          videoEnabled,
-          audioDeviceId: null,
-          videoDeviceId: null,
-        });
+        // Connect to OpenVidu session
+        await connectToOpenViduSession(token, videoEnabled, audioEnabled);
 
         // Update session state
         setSessionState({
           isConnected: true,
           isConnecting: false,
-          sessionId,
+          sessionId: joinCode || meetingCode,
           error: null,
         });
 
-        console.log('Successfully joined session');
+        console.log('Successfully joined meeting:', joinCode || meetingCode);
       } catch (error) {
         console.error('Error joining session:', error);
 
@@ -500,17 +585,9 @@ export const useOpenVidu = () => {
       }
     },
     [
-      setSession,
-      setLocalStream,
-      setParticipants,
       setSessionState,
-      setMediaDevice,
-      parseParticipant,
-      handleStreamCreated,
-      handleStreamDestroyed,
-      handleSessionDisconnected,
-      handleException,
-      handleStreamPropertyChanged,
+      connectToOpenViduSession,
+      joinSessionMock,
     ]
   );
 
@@ -854,6 +931,7 @@ export const useOpenVidu = () => {
     participants,
     sessionState,
     mediaDevice,
+    createMeetingAndJoin,
     joinSession,
     leaveSession,
     toggleMicrophone,

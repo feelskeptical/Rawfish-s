@@ -1,0 +1,330 @@
+import { useState, useEffect, useCallback } from "react";
+import { useNavigate } from "react-router-dom";
+import {
+  Box,
+  Container,
+  Card,
+  CardContent,
+  useTheme,
+  Alert,
+} from "@mui/material";
+import { Check } from "lucide-react";
+import { motion, AnimatePresence } from "framer-motion";
+import StepIndicatorHorizontal from "../components/common/StepIndicatorHorizontal";
+import Step1BasicInfo from "../components/create/steps/Step1BasicInfo";
+import Step2Agendas from "../components/create/steps/Step2Agendas";
+import Step3MediaSetup from "../components/create/steps/Step3MediaSetup";
+import StepActionButtons from "../components/common/StepActionButtons";
+import AppHeader from "../components/common/AppHeader";
+import { meetingService } from "../services/meetingService";
+import { useAuth } from "../hooks/useAuth";
+
+const STEPS = [
+  {
+    id: "basic-info",
+    title: "기본 정보",
+    description: "회의 제목과 설명",
+  },
+  {
+    id: "agendas",
+    title: "안건 설정",
+    description: "논의할 안건 추가",
+  },
+  {
+    id: "media-setup",
+    title: "미디어 설정",
+    description: "카메라와 마이크 확인",
+  },
+];
+
+const CreateMeetingFlowPage = () => {
+  const theme = useTheme();
+  const navigate = useNavigate();
+  const { username, logout } = useAuth();
+
+  const [currentStep, setCurrentStep] = useState(1);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
+
+  // Form data
+  const [formData, setFormData] = useState({
+    title: "",
+    description: "",
+    nickname: "",
+  });
+
+  const [agendas, setAgendas] = useState([
+    { id: Date.now(), title: "", estimatedTime: "" },
+  ]);
+
+  const [errors, setErrors] = useState({});
+
+  // Media settings
+  const [mediaSettings, setMediaSettings] = useState({
+    videoEnabled: true,
+    audioEnabled: true,
+  });
+
+  // Get nickname from localStorage if logged in
+  useEffect(() => {
+    const user = localStorage.getItem("user");
+    if (user) {
+      try {
+        const parsedUser = JSON.parse(user);
+        setFormData((prev) => ({
+          ...prev,
+          nickname: parsedUser.username || parsedUser.name || "",
+        }));
+      } catch (e) {
+        console.error("Failed to parse user from local storage", e);
+      }
+    }
+  }, []);
+
+  const handleChange = (e) => {
+    const { name, value } = e.target;
+    setFormData((prev) => ({ ...prev, [name]: value }));
+    if (errors[name]) {
+      setErrors((prev) => ({ ...prev, [name]: "" }));
+    }
+    if (error) setError("");
+  };
+
+  const handleAddAgenda = () => {
+    setAgendas((prev) => [
+      ...prev,
+      { id: Date.now(), title: "", estimatedTime: "" },
+    ]);
+  };
+
+  const handleUpdateAgenda = (index, field, value) => {
+    setAgendas((prev) =>
+      prev.map((agenda, i) =>
+        i === index ? { ...agenda, [field]: value } : agenda,
+      ),
+    );
+    if (errors.agendas) {
+      setErrors((prev) => ({ ...prev, agendas: "" }));
+    }
+  };
+
+  const handleDeleteAgenda = (index) => {
+    setAgendas((prev) => prev.filter((_, i) => i !== index));
+  };
+
+  const handleMediaChange = useCallback((videoEnabled, audioEnabled) => {
+    setMediaSettings({ videoEnabled, audioEnabled });
+  }, []);
+
+  const validateStep = (step) => {
+    const newErrors = {};
+
+    if (step === 1) {
+      if (!formData.title.trim()) {
+        newErrors.title = "회의 제목을 입력해주세요.";
+      }
+    } else if (step === 2) {
+      const emptyAgendas = agendas.filter((a) => !a.title.trim());
+      if (emptyAgendas.length > 0) {
+        newErrors.agendas = "모든 안건의 제목을 입력해주세요.";
+      }
+    } else if (step === 3) {
+      if (!formData.nickname.trim()) {
+        newErrors.nickname = "닉네임을 입력해주세요.";
+      }
+    }
+
+    setErrors(newErrors);
+    return Object.keys(newErrors).length === 0;
+  };
+
+  const handleNext = () => {
+    if (!validateStep(currentStep)) {
+      return;
+    }
+
+    if (currentStep < STEPS.length) {
+      setCurrentStep((prev) => prev + 1);
+    }
+  };
+
+  const handleBack = () => {
+    if (currentStep > 1) {
+      setCurrentStep((prev) => prev - 1);
+    } else {
+      navigate("/");
+    }
+  };
+
+  const handleSubmit = async () => {
+    if (!validateStep(currentStep)) {
+      return;
+    }
+
+    setLoading(true);
+    setError("");
+
+    try {
+      // Create meeting
+      const meetingData = await meetingService.createMeeting({
+        title: formData.title,
+        description: formData.description,
+        agendas: agendas.filter((a) => a.title.trim()),
+        nickname: formData.nickname,
+      });
+
+      // Navigate to meeting room
+      const meetingCode = meetingData.data?.joinCode || meetingData.roomId;
+      navigate(`/meeting/${meetingCode}`, {
+        state: {
+          nickname: formData.nickname,
+          videoEnabled: mediaSettings.videoEnabled,
+          audioEnabled: mediaSettings.audioEnabled,
+          isHost: true,
+        },
+      });
+    } catch (err) {
+      console.error("Create meeting error:", err);
+      setError(err.message || "회의 생성에 실패했습니다. 다시 시도해주세요.");
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const renderStep = () => {
+    const stepVariants = {
+      enter: { opacity: 0, x: 20 },
+      center: { opacity: 1, x: 0 },
+      exit: { opacity: 0, x: -20 },
+    };
+
+    switch (currentStep) {
+      case 1:
+        return (
+          <motion.div
+            key="step1"
+            variants={stepVariants}
+            initial="enter"
+            animate="center"
+            exit="exit"
+            transition={{ duration: 0.3 }}
+          >
+            <Step1BasicInfo
+              formData={formData}
+              onChange={handleChange}
+              errors={errors}
+            />
+          </motion.div>
+        );
+      case 2:
+        return (
+          <motion.div
+            key="step2"
+            variants={stepVariants}
+            initial="enter"
+            animate="center"
+            exit="exit"
+            transition={{ duration: 0.3 }}
+          >
+            <Step2Agendas
+              agendas={agendas}
+              onAddAgenda={handleAddAgenda}
+              onUpdateAgenda={handleUpdateAgenda}
+              onDeleteAgenda={handleDeleteAgenda}
+              errors={errors}
+            />
+          </motion.div>
+        );
+      case 3:
+        return (
+          <motion.div
+            key="step3"
+            variants={stepVariants}
+            initial="enter"
+            animate="center"
+            exit="exit"
+            transition={{ duration: 0.3 }}
+          >
+            <Step3MediaSetup
+              nickname={formData.nickname}
+              onNicknameChange={handleChange}
+              errors={errors}
+              onMediaChange={handleMediaChange}
+            />
+          </motion.div>
+        );
+      default:
+        return null;
+    }
+  };
+
+  return (
+    <Box
+      sx={{
+        minHeight: "100vh",
+        bgcolor: theme.palette.background.default,
+        display: "flex",
+        flexDirection: "column",
+      }}
+    >
+      {/* Header */}
+      <AppHeader
+        isAuthenticated={true}
+        username={username}
+        onLogout={logout}
+        variant="menu"
+      />
+
+      {/* Step Indicator */}
+      <StepIndicatorHorizontal steps={STEPS} currentStep={currentStep} />
+
+      {/* Main Content */}
+      <Box
+        sx={{
+          flex: 1,
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "center",
+          py: { xs: 4, sm: 6, md: 8 },
+          px: { xs: 2, sm: 3 },
+        }}
+      >
+        <Container maxWidth="md">
+          {error && (
+            <Alert severity="error" sx={{ mb: 3 }}>
+              {error}
+            </Alert>
+          )}
+
+          <Card
+            sx={{
+              bgcolor: theme.palette.background.paper,
+              borderRadius: 4,
+              border: `1px solid ${theme.palette.border.primary}`,
+              boxShadow:
+                "0 1px 3px rgba(0, 0, 0, 0.05), 0 10px 25px rgba(0, 0, 0, 0.05)",
+            }}
+          >
+            <CardContent sx={{ p: { xs: 3, sm: 4, md: 6 } }}>
+              <AnimatePresence mode="wait">{renderStep()}</AnimatePresence>
+
+              {/* Action Buttons */}
+              <StepActionButtons
+                currentStep={currentStep}
+                totalSteps={STEPS.length}
+                onBack={handleBack}
+                onNext={handleNext}
+                onSubmit={handleSubmit}
+                loading={loading}
+                submitIcon={Check}
+                submitLabel="회의 생성"
+              />
+            </CardContent>
+          </Card>
+        </Container>
+      </Box>
+    </Box>
+  );
+};
+
+export default CreateMeetingFlowPage;
