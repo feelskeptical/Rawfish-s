@@ -4,7 +4,7 @@ pipeline {
     environment {
         DOCKER_IMAGE = "frontend-app"
         DOCKER_TAG = "${BUILD_NUMBER}"
-        GITLAB_CREDENTIAL_ID = 'gitlab-token'
+        GITLAB_CREDENTIAL_ID = 'gitlab-credentials'
     }
 
     stages {
