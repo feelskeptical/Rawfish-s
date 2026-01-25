@@ -57,7 +57,7 @@ export const meetingService = {
     }
 
     // Real API call
-    const response = await apiClient.get(`/v1/meetings/join`, {
+    const response = await apiClient.get(`/meetings/join`, {
       params: { code },
       headers: nickname ? { 'X-User-Nickname': nickname } : {},
     });

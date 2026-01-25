@@ -21,11 +21,14 @@ const MeetingRoomPage = () => {
   const navigate = useNavigate();
   const { roomId: meetingCode } = useParams();
 
-  // Get nickname and media settings from router state
-  const { nickname, videoEnabled, audioEnabled } = location.state || {
+  // Get nickname, media settings, and token from router state
+  const { nickname, videoEnabled, audioEnabled, token, roomUrl, isHost } = location.state || {
     nickname: "Guest",
     videoEnabled: true,
     audioEnabled: true,
+    token: null,
+    roomUrl: null,
+    isHost: false,
   };
 
   // OpenVidu hook
@@ -109,7 +112,8 @@ const MeetingRoomPage = () => {
   useEffect(() => {
     const initSession = async () => {
       try {
-        await joinSession(meetingCode, nickname, videoEnabled, audioEnabled);
+        // Pass token if available (from meeting creation)
+        await joinSession(meetingCode, nickname, videoEnabled, audioEnabled, token);
       } catch (error) {
         console.error("Failed to join session:", error);
         // Navigate back to join page on error

@@ -21,7 +21,7 @@ public class WebSocketConfig implements WebSocketMessageBrokerConfigurer {
 
     @Override
     public void registerStompEndpoints(StompEndpointRegistry registry) {
-        registry.addEndpoint("/api/v1/ws-connect")
+        registry.addEndpoint("/ws-connect")
                 .setAllowedOrigins(corsAllowOrigins)
                 .withSockJS();
 
