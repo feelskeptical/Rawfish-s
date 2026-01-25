@@ -1,6 +1,7 @@
 package com.ssafy.rawfishs.domain.meeting.repository;
 
 import com.ssafy.rawfishs.application.meeting.dto.MeetingQueueDto;
+import com.ssafy.rawfishs.domain.meetingparticipant.repository.CurrentMeetingParticipantRepository;
 import com.ssafy.rawfishs.presentation.websocket.util.RedisOperator;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Repository;
@@ -11,13 +12,13 @@ import java.time.ZoneId;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
 
-import static com.ssafy.rawfishs.domain.meetingparticipant.repository.CurrentMeetingParticipantRepository.getMeetingUserKey;
 import static com.ssafy.rawfishs.presentation.websocket.constants.WebSocketConstants.*;
 
 @RequiredArgsConstructor
 @Repository
 public class MeetingQueueRepository {
     private final RedisOperator redisOperator;
+    private final CurrentMeetingParticipantRepository currentMeetingParticipantRepository;
     /*
     * 발언 대기열
     *  sortedSet
@@ -62,8 +63,7 @@ public class MeetingQueueRepository {
                 .map(tuple -> {
                     Long queueUserId = Long.parseLong(tuple.getValue().toString());
 
-                    String meetingUserKey = getMeetingUserKey(meetingId, queueUserId);
-                    String name = (String) redisOperator.hGet(meetingUserKey, "name");
+                    String name = currentMeetingParticipantRepository.getMeetingParticipantInfo(meetingId, queueUserId, "name");
 
                     LocalTime enqueuedAt = Instant.ofEpochMilli(tuple.getScore().longValue())
                             .atZone(ZoneId.systemDefault())
