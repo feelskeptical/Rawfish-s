@@ -1,6 +1,6 @@
 // src/hooks/useMeetingSocket.js (핵심 부분만)
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { MeetingWsService } from "../services/meetingWsService";
+import MeetingWsService, { MEETING_EVENT } from "../services/MeetingWsService";
 
 export function useMeetingSocket({ wsBaseUrl, meetingId }) {
   const [isConnected, setIsConnected] = useState(false);
