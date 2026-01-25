@@ -1,130 +1,81 @@
-// src/services/meetingWsService.js
-import { MeetingWsClient } from "./meetingWsClient";
+// src/services/MeetingWsService.js
+
+import MeetingWsClient from "./meetingWsClient";
 
 export const MEETING_EVENT = {
-  ENQUEUE: "ENQUEUE",
-  GET_QUEUE: "GET_QUEUE",
-  DEQUEUE: "DEQUEUE",
+  // queue
+  QUEUE_ADD: "QUEUE_ADD",
+  QUEUE_SYNC: "QUEUE_SYNC",
+  QUEUE_REMOVE: "QUEUE_REMOVE",
 
+  // agenda
   AGENDA_SYNC: "AGENDA_SYNC",
   AGENDA_ADD: "AGENDA_ADD",
   AGENDA_UPDATE: "AGENDA_UPDATE",
   AGENDA_REMOVE: "AGENDA_REMOVE",
   AGENDA_CHECK: "AGENDA_CHECK",
+
+  // meeting
+  LEAVE: "LEAVE", // 회의 나가기(명세엔 eventType이 없지만, 프론트 표준 이벤트로 두는 걸 추천)
 };
 
-const safeJsonParse = (str) => {
-  try {
-    return JSON.parse(str);
-  } catch {
-    return null;
-  }
-};
-
-/**
- * MeetingWsService
- * - MeetingWsClient 위에서 "회의 이벤트" 전송/구독 규격만 제공
- */
-export class MeetingWsService {
-  /**
-   * @param {object} opts
-   * @param {string} opts.wsBaseUrl
-   * @param {string} opts.joinCode
-   * @param {string|number} opts.meetingId
-   * @param {string} [opts.connectPath]
-   * @param {string} [opts.topicBase] 기본 "/topic/meetings?joinCode="
-   * @param {string} [opts.appBase] 기본 "/app/meeting/"
-   */
-  constructor({
-    wsBaseUrl,
-    joinCode,
-    meetingId,
-    connectPath = "/ws-connect",
-    topicBase = "/topic/meetings?joinCode=",
-    appBase = "/app/meeting/", // 필요하면 "/app/meetings/"로 바꿔치기
-    debug = false,
-  }) {
-    this.joinCode = joinCode;
-    this.meetingId = meetingId;
-
-    this.topicDestination = `${topicBase}${encodeURIComponent(joinCode || "")}`;
-    this.appDestination = `${appBase}${meetingId}`;
-
+class MeetingWsService {
+  constructor({ wsBaseUrl, meetingId, onMessage, onConnected, onError }) {
     this.client = new MeetingWsClient({
       wsBaseUrl,
-      connectPath,
-      debug,
+      meetingId,
+      onMessage,
+      onConnected,
+      onError,
     });
   }
 
-  get isConnected() {
-    return this.client.isConnected;
-  }
-
-  connect(handlers = {}) {
-    this.client.connect(handlers);
+  connect() {
+    this.client.connect();
   }
 
   disconnect() {
     this.client.disconnect();
   }
 
-  /**
-   * 회의 채널 구독
-   * @param {(data: any) => void} onEvent 파싱된 메시지 전달
-   */
-  subscribeMeetingChannel(onEvent) {
-    const key = `meeting-${this.joinCode}`;
-    this.client.subscribe(key, this.topicDestination, (body) => {
-      const data = safeJsonParse(body);
-      if (!data) return;
-      onEvent?.(data);
-    });
-  }
-
-  sendEvent(eventType, payload = null) {
-    this.client.publish(this.appDestination, { eventType, payload });
-  }
-
-  // ===== Queue =====
+  // queue
   enqueue() {
-    this.sendEvent(MEETING_EVENT.ENQUEUE, null);
+    this.client.sendEvent(MEETING_EVENT.QUEUE_ADD, null);
   }
 
-  getQueue() {
-    this.sendEvent(MEETING_EVENT.GET_QUEUE, null);
+  syncQueue() {
+    this.client.sendEvent(MEETING_EVENT.QUEUE_SYNC, null);
   }
 
   dequeue() {
-    this.sendEvent(MEETING_EVENT.DEQUEUE, null);
+    this.client.sendEvent(MEETING_EVENT.QUEUE_REMOVE, null);
   }
 
-  // ===== Agenda =====
-  agendaSync() {
-    this.sendEvent(MEETING_EVENT.AGENDA_SYNC, null);
+  // agenda
+  syncAgenda() {
+    this.client.sendEvent(MEETING_EVENT.AGENDA_SYNC, null);
   }
 
-  agendaAdd({ title, sortOrder, estimatedMinutes }) {
-    this.sendEvent(MEETING_EVENT.AGENDA_ADD, {
-      title,
-      sortOrder,
-      estimatedMinutes,
-    });
+  addAgenda(payload) {
+    this.client.sendEvent(MEETING_EVENT.AGENDA_ADD, payload);
   }
 
-  agendaUpdate({ agendaId, title, estimatedMinutes }) {
-    this.sendEvent(MEETING_EVENT.AGENDA_UPDATE, {
-      agendaId,
-      title,
-      estimatedMinutes,
-    });
+  updateAgenda(payload) {
+    this.client.sendEvent(MEETING_EVENT.AGENDA_UPDATE, payload);
   }
 
-  agendaRemove({ agendaId }) {
-    this.sendEvent(MEETING_EVENT.AGENDA_REMOVE, { agendaId });
+  removeAgenda(payload) {
+    this.client.sendEvent(MEETING_EVENT.AGENDA_REMOVE, payload);
   }
 
-  agendaCheck({ agendaId, isChecked }) {
-    this.sendEvent(MEETING_EVENT.AGENDA_CHECK, { agendaId, isChecked });
+  checkAgenda(payload) {
+    this.client.sendEvent(MEETING_EVENT.AGENDA_CHECK, payload);
+  }
+
+  // leave
+  leaveMeeting() {
+    this.client.sendEvent(MEETING_EVENT.LEAVE, null);
   }
 }
+
+export default MeetingWsService;
