@@ -1,6 +1,6 @@
 // src/services/MeetingWsService.js
 
-import MeetingWsClient from "./meetingWsClient";
+import { MeetingWsClient } from "./meetingWsClient";
 
 export const MEETING_EVENT = {
   // queue
@@ -77,5 +77,4 @@ class MeetingWsService {
     this.client.sendEvent(MEETING_EVENT.LEAVE, null);
   }
 }
-
 export default MeetingWsService;

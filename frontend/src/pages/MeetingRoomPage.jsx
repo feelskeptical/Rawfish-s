@@ -94,8 +94,8 @@ const MeetingRoomPage = () => {
   // ✅ WS 연결 초기 동기화
   useEffect(() => {
     if (!isMeetingWsConnected) return;
-    getQueue();
-    agendaSync();
+    getQueue?.();
+    agendaSync?.();
   }, [isMeetingWsConnected, getQueue, agendaSync]);
 
   /**
@@ -137,6 +137,15 @@ const MeetingRoomPage = () => {
     }
     return () => clearInterval(interval);
   }, [isTimerRunning, timerSeconds]);
+
+  const handleTimerStart = useCallback((seconds) => {
+    setTimerSeconds(seconds);
+    setInitialTimerSeconds(seconds);
+    setIsTimerRunning(true);
+    setIsTimerVisible(true);
+    setIsTimerMinimized(false); // 시작 시 펼침 상태로
+    setIsTimerDialogOpen(false);
+  }, []);
 
   // OpenVidu session management
   useEffect(() => {
@@ -192,25 +201,25 @@ const MeetingRoomPage = () => {
     loadDevices();
   }, [deviceSettingsOpen, getDevices]);
 
-  const handleTimerReset = () => {
+  const handleTimerReset = useCallback(() => {
     setIsTimerRunning(false);
     setTimerSeconds(0);
     setIsTimerVisible(false);
-  };
+  }, []);
 
-  const formatTime = (totalSeconds) => {
+  const formatTime = useCallback((totalSeconds) => {
     const minutes = Math.floor(totalSeconds / 60);
     const seconds = totalSeconds % 60;
     return `${minutes.toString().padStart(2, "0")}:${seconds
       .toString()
       .padStart(2, "0")}`;
-  };
+  }, []);
 
-  const getTimerStatus = () => {
+  const getTimerStatus = useCallback(() => {
     if (timerSeconds === 0 && initialTimerSeconds > 0) return "ended";
     if (timerSeconds > 0 && timerSeconds <= 60) return "warning";
     return "normal";
-  };
+  }, [timerSeconds, initialTimerSeconds]);
 
   // ✅ 현재 안건 / 타이틀은 WS 기반으로 파생
   const currentAgendaTitle = useMemo(() => {
@@ -241,57 +250,81 @@ const MeetingRoomPage = () => {
     }));
   }, [agendas]);
 
+  /**
+   * ✅ 안전장치(중요)
+   * - MeetingRoomPage에서 "STOMP not connected"가 난 이유:
+   *   연결되기 전에 enqueue/agendaAdd 같은 SEND를 때렸기 때문
+   * - 그래서 "UI 이벤트 핸들러"에서 연결 여부 가드 걸어줌
+   */
+  const guardMeetingWs = useCallback(() => {
+    if (!isMeetingWsConnected) {
+      console.warn("[MeetingRoomPage] Meeting WS not connected yet");
+      return false;
+    }
+    return true;
+  }, [isMeetingWsConnected]);
+
   // ✅ AgendaPanel 이벤트 핸들러 (실제 WS 전송)
   const handleAgendaAdd = useCallback(() => {
+    if (!guardMeetingWs()) return;
+
     // 지금은 입력 UI가 없어서 "기본값"으로 추가
     // AgendaPanel 내부에 입력 모달이 있다면, 그 payload를 여기로 넘기도록 바꾸면 됨.
-    agendaAdd({
+    agendaAdd?.({
       title: "새 안건",
       sortOrder: (agendas?.length || 0) + 1,
       estimatedMinutes: 5,
     });
 
     // 추가 후 동기화(서버가 add 응답 payload만 준다고 했으니)
-    agendaSync();
-  }, [agendaAdd, agendaSync, agendas]);
+    agendaSync?.();
+  }, [guardMeetingWs, agendaAdd, agendaSync, agendas]);
 
   const handleAgendaEdit = useCallback(
     (agenda) => {
+      if (!guardMeetingWs()) return;
+
       // AgendaPanel에서 agenda 객체를 넘긴다고 가정
       // title/estimatedMinutes 수정용. sortOrder는 서버 스펙에 없어서 제외
-      agendaUpdate({
+      agendaUpdate?.({
         agendaId: agenda.id,
         title: agenda.title,
         estimatedMinutes: agenda.estimatedMinutes ?? 5,
       });
 
-      agendaSync();
+      agendaSync?.();
     },
-    [agendaUpdate, agendaSync],
+    [guardMeetingWs, agendaUpdate, agendaSync],
   );
 
   const handleAgendaToggleCheck = useCallback(
     (agendaId, isChecked) => {
-      agendaCheck({ agendaId, isChecked });
-      agendaSync();
+      if (!guardMeetingWs()) return;
+
+      agendaCheck?.({ agendaId, isChecked });
+      agendaSync?.();
     },
-    [agendaCheck, agendaSync],
+    [guardMeetingWs, agendaCheck, agendaSync],
   );
 
   const handleAgendaRemove = useCallback(
     (agendaId) => {
-      agendaRemove({ agendaId });
-      agendaSync();
+      if (!guardMeetingWs()) return;
+
+      agendaRemove?.({ agendaId });
+      agendaSync?.();
     },
-    [agendaRemove, agendaSync],
+    [guardMeetingWs, agendaRemove, agendaSync],
   );
 
   // ✅ 발언 요청(손들기) -> enqueue
   const handleSpeakRequest = useCallback(() => {
-    enqueue();
+    if (!guardMeetingWs()) return;
+
+    enqueue?.();
     // enqueue 응답으로 users 목록이 올 가능성이 있지만, 안정적으로 한번 더 sync
-    getQueue();
-  }, [enqueue, getQueue]);
+    getQueue?.();
+  }, [guardMeetingWs, enqueue, getQueue]);
 
   // Handle media toggle
   const handleMicToggle = () => {
@@ -492,12 +525,8 @@ const MeetingRoomPage = () => {
         onClose={() => setIsTimerDialogOpen(false)}
         currentTimer={timerSeconds}
         onStart={(totalSeconds) => {
-          setTimerSeconds(totalSeconds);
-          setInitialTimerSeconds(totalSeconds);
-          setIsTimerRunning(true);
-          setIsTimerVisible(true);
-          setIsTimerMinimized(false);
-          setIsTimerDialogOpen(false);
+          // ✅ 기존 인라인 로직 대신 handleTimerStart로 통일(유지보수↑)
+          handleTimerStart(totalSeconds);
         }}
       />
 

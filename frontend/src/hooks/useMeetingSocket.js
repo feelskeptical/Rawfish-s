@@ -1,71 +1,67 @@
-// src/hooks/useMeetingSocket.js (핵심 부분만)
+// useMeetingSocket.js (핵심만 예시)
 import { useCallback, useEffect, useMemo, useState } from "react";
-import MeetingWsService, { MEETING_EVENT } from "../services/MeetingWsService";
+import { MeetingWsClient } from "../services/meetingWsClient";
+import MeetingWsService from "../services/meetingWsService";
 
-export function useMeetingSocket({ wsBaseUrl, meetingId }) {
+export const useMeetingSocket = ({ wsBaseUrl, meetingId }) => {
   const [isConnected, setIsConnected] = useState(false);
   const [error, setError] = useState(null);
-
   const [queueUsers, setQueueUsers] = useState([]);
   const [agendas, setAgendas] = useState([]);
 
-  const service = useMemo(() => {
-    return new MeetingWsService({
-      wsBaseUrl,
-      meetingId,
-      onConnected: () => setIsConnected(true),
-      onError: (e) => setError(e),
-      onMessage: (msg) => {
-        // 1) payload 기반 라우팅(안전)
-        if (msg?.payload?.users) {
-          setQueueUsers(msg.payload.users);
-          return;
-        }
-        if (msg?.payload?.agendas) {
-          setAgendas(msg.payload.agendas);
-          return;
-        }
+  const client = useMemo(
+    () =>
+      new MeetingWsClient({
+        wsBaseUrl,
+        onError: (e) => setError(e),
+      }),
+    [wsBaseUrl],
+  );
 
-        // 2) 혹시 eventType 기반 처리도 필요하면 여기서 추가
+  const service = useMemo(
+    () =>
+      new MeetingWsService({
+        client,
+        meetingId,
+        onQueue: setQueueUsers,
+        onAgendas: setAgendas,
+      }),
+    [client, meetingId],
+  );
+
+  useEffect(() => {
+    client.connect({
+      onConnected: () => {
+        setIsConnected(true);
+        service.subscribe(); // topic 구독
       },
+      onDisconnected: () => setIsConnected(false),
     });
-  }, [wsBaseUrl, meetingId]);
 
-  useEffect(() => {
-    service.connect();
-    return () => service.disconnect();
-  }, [service]);
+    return () => client.disconnect();
+  }, [client, service]);
 
-  // 초기 동기화
-  useEffect(() => {
-    if (!isConnected) return;
-    service.syncQueue();
-    service.syncAgenda();
-  }, [isConnected, service]);
-
+  // ✅ 아래 함수들은 항상 존재해야 함
   const enqueue = useCallback(() => service.enqueue(), [service]);
-  const dequeue = useCallback(() => service.dequeue(), [service]);
-  const syncQueue = useCallback(() => service.syncQueue(), [service]);
+  const getQueue = useCallback(() => service.getQueue(), [service]);
 
-  const syncAgenda = useCallback(() => service.syncAgenda(), [service]);
-  const addAgenda = useCallback(
-    (payload) => service.addAgenda(payload),
+  const agendaSync = useCallback(() => service.agendaSync(), [service]);
+  const agendaAdd = useCallback(
+    (payload) => service.agendaAdd(payload),
     [service],
   );
-  const updateAgenda = useCallback(
-    (payload) => service.updateAgenda(payload),
+  const agendaUpdate = useCallback(
+    (payload) => service.agendaUpdate(payload),
     [service],
   );
-  const removeAgenda = useCallback(
-    (payload) => service.removeAgenda(payload),
+  const agendaRemove = useCallback(
+    (payload) => service.agendaRemove(payload),
     [service],
   );
-  const checkAgenda = useCallback(
-    (payload) => service.checkAgenda(payload),
+  const agendaCheck = useCallback(
+    (payload) => service.agendaCheck(payload),
     [service],
   );
-
-  const leaveMeeting = useCallback(() => service.leaveMeeting(), [service]);
 
   return {
     isConnected,
@@ -73,13 +69,11 @@ export function useMeetingSocket({ wsBaseUrl, meetingId }) {
     queueUsers,
     agendas,
     enqueue,
-    dequeue,
-    syncQueue,
-    syncAgenda,
-    addAgenda,
-    updateAgenda,
-    removeAgenda,
-    checkAgenda,
-    leaveMeeting,
+    getQueue,
+    agendaSync,
+    agendaAdd,
+    agendaUpdate,
+    agendaRemove,
+    agendaCheck,
   };
-}
+};

@@ -1,132 +1,98 @@
-// src/services/MeetingWsClient.js
-import SockJS from "sockjs-client";
+// meetingWsClient.js
+import SockJS from "sockjs-client/dist/sockjs";
 import { Client } from "@stomp/stompjs";
 
-class MeetingWsClient {
-  constructor({ wsBaseUrl, meetingId, onMessage, onConnected, onError }) {
+const normalizeSockJsUrl = (baseUrl, path) => {
+  const trimmedBase = String(baseUrl || "").replace(/\/$/, "");
+  // ws:// -> http:// , wss:// -> https://
+  const httpBase = trimmedBase.replace(/^ws(s?):\/\//, "http$1://");
+
+  // baseUrl에 이미 path가 붙어있을 수도 있으니 중복 방지
+  if (httpBase.endsWith(path)) return httpBase;
+  return `${httpBase}${path.startsWith("/") ? "" : "/"}${path}`;
+};
+
+export class MeetingWsClient {
+  constructor({ wsBaseUrl, onError }) {
     this.wsBaseUrl = wsBaseUrl;
-    this.meetingId = meetingId;
-    this.onMessage = onMessage;
-    this.onConnected = onConnected;
     this.onError = onError;
-
     this.client = null;
-    this.subscription = null;
+    this.isConnected = false;
   }
 
-  handleError(error, context) {
-    const err =
-      error instanceof Error
-        ? error
-        : new Error(String(error ?? "Unknown error"));
+  connect({ onConnected, onDisconnected }) {
+    const sockjsUrl = normalizeSockJsUrl(this.wsBaseUrl, "/ws-connect");
 
-    // context를 붙여서 디버깅 용이하게
-    err.name = "MeetingWsError";
-    err.context = context;
+    this.client = new Client({
+      // ✅ SockJS를 쓸 때는 brokerURL 쓰지 말고 webSocketFactory만 사용
+      webSocketFactory: () => new SockJS(sockjsUrl),
 
-    console.error("[MeetingWsClient]", context, err);
+      reconnectDelay: 3000,
+      heartbeatIncoming: 10000,
+      heartbeatOutgoing: 10000,
 
-    this.onError?.(err);
-  }
+      onConnect: () => {
+        this.isConnected = true;
+        onConnected?.();
+      },
 
-  connect() {
-    try {
-      if (this.client?.active) return;
+      onDisconnect: () => {
+        this.isConnected = false;
+        onDisconnected?.();
+      },
 
-      const socketUrl = `${this.wsBaseUrl}/ws-connect`;
+      onStompError: (frame) => {
+        this.isConnected = false;
+        this.handleError(new Error(frame?.headers?.message || "STOMP error"));
+      },
 
-      this.client = new Client({
-        webSocketFactory: () => new SockJS(socketUrl),
-        reconnectDelay: 3000,
-        heartbeatIncoming: 10000,
-        heartbeatOutgoing: 10000,
+      onWebSocketError: (e) => {
+        this.isConnected = false;
+        this.handleError(e instanceof Error ? e : new Error("WebSocket error"));
+      },
+    });
 
-        onConnect: () => {
-          try {
-            const topic = `/topic/meetings/${this.meetingId}`;
-
-            this.subscription = this.client.subscribe(topic, (message) => {
-              try {
-                // message.body 가 비어있는 케이스 방어
-                if (!message?.body) return;
-
-                const data = JSON.parse(message.body);
-                this.onMessage?.(data);
-              } catch (e) {
-                this.handleError(e, {
-                  step: "onMessage:JSON.parse",
-                  rawBody: message?.body,
-                });
-              }
-            });
-
-            this.onConnected?.();
-          } catch (e) {
-            this.handleError(e, { step: "onConnect:subscribe" });
-          }
-        },
-
-        onStompError: (frame) => {
-          this.handleError(frame?.body || "STOMP error", {
-            step: "onStompError",
-            frame,
-          });
-        },
-
-        onWebSocketError: (e) => {
-          this.handleError(e, { step: "onWebSocketError" });
-        },
-
-        onDisconnect: () => {
-          // 필요하면 상태 처리
-        },
-      });
-
-      this.client.activate();
-    } catch (e) {
-      this.handleError(e, { step: "connect:activate" });
-    }
+    this.client.activate();
   }
 
   disconnect() {
-    try {
+    if (!this.client) return;
+    this.client.deactivate();
+    this.isConnected = false;
+  }
+
+  subscribe(topic, callback) {
+    if (!this.client || !this.isConnected) return null;
+    return this.client.subscribe(topic, (msg) => {
       try {
-        this.subscription?.unsubscribe();
+        callback(JSON.parse(msg.body));
       } catch (e) {
-        this.handleError(e, { step: "disconnect:unsubscribe" });
+        this.handleError(e);
       }
+    });
+  }
 
-      this.subscription = null;
+  send(destination, bodyObj) {
+    // ✅ 여기서 throw 하지 말고 “조용히 실패” 처리해야 화면이 안 죽어요
+    if (!this.client || !this.isConnected) {
+      this.handleError(new Error("STOMP not connected"));
+      return false;
+    }
 
-      if (this.client?.active) {
-        // deactivate 는 Promise지만 여기서는 fire-and-forget 형태로 둠
-        this.client.deactivate();
-      }
-
-      this.client = null;
+    try {
+      this.client.publish({
+        destination,
+        body: JSON.stringify(bodyObj),
+      });
+      return true;
     } catch (e) {
-      this.handleError(e, { step: "disconnect:deactivate" });
+      this.handleError(e);
+      return false;
     }
   }
 
-  sendEvent(eventType, payload = null) {
-    try {
-      if (!this.client?.connected) {
-        this.handleError("STOMP not connected", {
-          step: "sendEvent:guard",
-          eventType,
-        });
-        return;
-      }
-
-      const destination = `/app/meetings/${this.meetingId}`;
-      const body = JSON.stringify({ eventType, payload });
-
-      this.client.publish({ destination, body });
-    } catch (e) {
-      this.handleError(e, { step: "sendEvent:publish", eventType, payload });
-    }
+  handleError(err) {
+    console.error("[MeetingWsClient]", err);
+    this.onError?.(err);
   }
 }
-
-export default MeetingWsClient;
