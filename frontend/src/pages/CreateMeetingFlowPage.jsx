@@ -173,14 +173,18 @@ const CreateMeetingFlowPage = () => {
         nickname: formData.nickname,
       });
 
-      // Navigate to meeting room
-      const meetingCode = meetingData.data?.joinCode || meetingData.roomId;
+      // Navigate to meeting room with token from backend
+      const { joinCode, token, roomUrl } = meetingData.data || {};
+      const meetingCode = joinCode || meetingData.roomId;
+
       navigate(`/meeting/${meetingCode}`, {
         state: {
           nickname: formData.nickname,
           videoEnabled: mediaSettings.videoEnabled,
           audioEnabled: mediaSettings.audioEnabled,
           isHost: true,
+          token, // ✅ 백엔드에서 받은 토큰 전달
+          roomUrl, // ✅ 백엔드에서 받은 roomUrl 전달
         },
       });
     } catch (err) {

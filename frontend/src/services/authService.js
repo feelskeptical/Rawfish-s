@@ -33,7 +33,7 @@ export const authService = {
       return { code: "200", message: "요청이 성공하였습니다.", data: {} };
     }
 
-    const res = await apiClient.post("/api/v1/auth/sign-up", payload);
+    const res = await apiClient.post("/auth/sign-up", payload);
     return res.data;
   },
 
@@ -68,7 +68,7 @@ export const authService = {
         };
       }
 
-      const res = await apiClient.post("/api/v1/auth/sign-in", {
+      const res = await apiClient.post("/auth/sign-in", {
         username,
         password,
       });
@@ -102,7 +102,7 @@ export const authService = {
 
   // 토큰 재발급 (대부분 apiClient 인터셉터에서 자동 처리됨)
   async reissue() {
-    const res = await apiClient.post("/api/v1/auth/reissue", null);
+    const res = await apiClient.post("/auth/reissue", null);
     const accessToken = getAuthHeaderToken(res.headers);
     if (!accessToken)
       throw new Error("재발급 응답 헤더에 accessToken이 없습니다.");
@@ -117,7 +117,7 @@ export const authService = {
       return { code: "200", message: "요청이 성공하였습니다.", data: {} };
     }
 
-    await apiClient.post("/api/v1/auth/sign-out", null);
+    await apiClient.post("/auth/sign-out", null);
     clearTokens();
     return { code: "200", message: "요청이 성공하였습니다.", data: {} };
   },
@@ -131,7 +131,7 @@ export const authService = {
       return { isDuplicate, available: !isDuplicate };
     }
 
-    const res = await apiClient.get("/api/v1/users/check-duplicate", {
+    const res = await apiClient.get("/users/check-duplicate", {
       params: { username },
     });
     const isDuplicate = !!res.data?.data?.isDuplicate;

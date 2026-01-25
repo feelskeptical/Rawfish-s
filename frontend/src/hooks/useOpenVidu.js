@@ -519,7 +519,7 @@ export const useOpenVidu = () => {
    * Join existing OpenVidu session with meeting code
    */
   const joinSession = useCallback(
-    async (meetingCode, nickname, videoEnabled = true, audioEnabled = true) => {
+    async (meetingCode, nickname, videoEnabled = true, audioEnabled = true, existingToken = null) => {
       // Check if MOCK_MODE is enabled
       const isMockMode = import.meta.env.VITE_MOCK_MODE === 'true';
 
@@ -536,21 +536,31 @@ export const useOpenVidu = () => {
           error: null,
         });
 
-        // Join meeting and get token
-        let meetingData;
-        try {
-          meetingData = await meetingService.joinMeeting(meetingCode, nickname);
-        } catch (error) {
-          if (error.response?.status === 404) {
-            throw new Error('Meeting not found. Please check the meeting code.');
-          } else if (error.response?.status === 401) {
-            throw new Error('Unauthorized. Please log in again.');
-          }
-          throw new Error('Failed to join meeting. Please try again.');
-        }
+        // If token is already provided (from meeting creation), use it directly
+        let token = existingToken;
+        let joinCode = meetingCode;
 
-        const { data } = meetingData;
-        const { token, joinCode } = data;
+        // TODO: Implement /meetings/join API for external participants
+        // For now, only meeting creators (with token) can join
+        if (!token) {
+          throw new Error('외부 참가자 입장 기능은 아직 구현되지 않았습니다. 회의를 생성한 후 입장해주세요.');
+
+          // This will be implemented later when backend adds /meetings/join endpoint
+          // let meetingData;
+          // try {
+          //   meetingData = await meetingService.joinMeeting(meetingCode, nickname);
+          // } catch (error) {
+          //   if (error.response?.status === 404) {
+          //     throw new Error('Meeting not found. Please check the meeting code.');
+          //   } else if (error.response?.status === 401) {
+          //     throw new Error('Unauthorized. Please log in again.');
+          //   }
+          //   throw new Error('Failed to join meeting. Please try again.');
+          // }
+          // const { data } = meetingData;
+          // token = data.token;
+          // joinCode = data.joinCode;
+        }
 
         // Connect to OpenVidu session
         await connectToOpenViduSession(token, videoEnabled, audioEnabled);

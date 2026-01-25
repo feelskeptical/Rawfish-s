@@ -43,7 +43,7 @@ apiClient.interceptors.response.use(
         try {
           // reissue는 바디 X, 쿠키(refreshToken) + Authorization(accessToken) 사용
           const reissueRes = await axios.post(
-            `${API_BASE_URL}/api/v1/auth/reissue`,
+            `${API_BASE_URL}/auth/reissue`,
             null,
             { withCredentials: true },
           );
