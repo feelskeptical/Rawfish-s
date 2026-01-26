@@ -67,9 +67,10 @@ public class MeetingService {
                 .role(Role.HOST)
                 .user(hostUser)
                 .meeting(savedMeeting)
+                .nickname(request.nickname())
                 .build();
         meetingParticipantRepository.save(hostParticipant);
-        saveParticipantCache(savedMeeting.getId(), hostUser);
+        saveParticipantCache(savedMeeting.getId(), hostUser, request.nickname());
         String token = createToken(roomName, username);
 
         return new MeetingCreateDto.Response(
@@ -107,7 +108,7 @@ public class MeetingService {
         return builder.toString();
     }
 
-    private void saveParticipantCache(Long meetingId, User user) {
+    private void saveParticipantCache(Long meetingId, User user, String nickname) {
         String participantsKey = "meeting:%d:participants".formatted(meetingId);
         String userKey = "meeting:%d:user:%d".formatted(meetingId, user.getId());
         String userMeetingKey = "user:%d:meeting".formatted(user.getId());
@@ -116,6 +117,7 @@ public class MeetingService {
         redisOperator.hPutAll(userKey, Map.of(
                 "userId", String.valueOf(user.getId()),
                 "name", user.getName(),
+                "nickname", nickname,
                 "role", MEMBER_ROLE_LABEL
         ));
         redisOperator.set(userMeetingKey, String.valueOf(meetingId), MEETING_CACHE_TTL);

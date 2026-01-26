@@ -30,10 +30,14 @@ public class MeetingParticipant extends BaseTimeEntity {
     @JoinColumn(name = "meeting_id", nullable = false)
     private Meeting meeting;
 
+    @Column(nullable = false)
+    private String nickname;
+
     @Builder
-    private MeetingParticipant(Role role, User user, Meeting meeting) {
+    private MeetingParticipant(Role role, User user, Meeting meeting, String nickname) {
         this.role = role;
         this.user = user;
         this.meeting = meeting;
+        this.nickname = nickname;
     }
 }
