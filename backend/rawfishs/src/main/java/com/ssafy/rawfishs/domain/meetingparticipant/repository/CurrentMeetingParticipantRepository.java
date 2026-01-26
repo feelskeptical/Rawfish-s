@@ -1,15 +1,14 @@
 package com.ssafy.rawfishs.domain.meetingparticipant.repository;
 
-import com.ssafy.rawfishs.application.meeting.dto.MeetingInfoDto;
 import com.ssafy.rawfishs.presentation.websocket.util.RedisOperator;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Repository;
 
-import java.util.List;
 import java.util.Objects;
 
-import static com.ssafy.rawfishs.presentation.websocket.constants.WebSocketConstants.*;
+import static com.ssafy.rawfishs.presentation.websocket.constants.WebSocketConstants.MEETING_USER_REDIS_KEY;
+import static com.ssafy.rawfishs.presentation.websocket.constants.WebSocketConstants.USER_CURRENT_MEETING_KEY;
 
 @Slf4j
 @RequiredArgsConstructor
@@ -42,6 +41,11 @@ public class CurrentMeetingParticipantRepository {
     public String getMeetingParticipantInfo(Long meetingId, Long userId, String field) {
         String meetingUserKey = getMeetingUserKey(meetingId, userId);
         return (String) redisOperator.hGet(meetingUserKey, field);
+    }
+
+    public boolean existsUserCurrentMeetingKey(Long userId) {
+        String userCurrentMeetingKey = getUserCurrentMeetingKey(userId);
+        return redisOperator.containsKey(userCurrentMeetingKey);
     }
 
     // 특정 미팅의 참여자 정보 리스트 조회

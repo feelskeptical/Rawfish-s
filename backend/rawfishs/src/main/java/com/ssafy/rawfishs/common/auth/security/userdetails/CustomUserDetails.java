@@ -18,6 +18,10 @@ public class CustomUserDetails implements UserDetails {
         return new CustomUserDetails(user.getId(), user.getUsername());
     }
 
+    public static CustomUserDetails of(Long userId, String username) {
+        return new CustomUserDetails(userId, username);
+    }
+
     @Override
     public Collection<? extends GrantedAuthority> getAuthorities() {
         return null;
