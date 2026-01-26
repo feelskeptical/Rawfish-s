@@ -1,4 +1,4 @@
-﻿package com.ssafy.rawfishs.presentation.websocket.constants;
+package com.ssafy.rawfishs.presentation.websocket.constants;
 
 import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
