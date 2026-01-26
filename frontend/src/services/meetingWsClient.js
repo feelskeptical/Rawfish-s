@@ -20,11 +20,20 @@ class MeetingWsError extends Error {
 }
 
 export class MeetingWsClient {
-  constructor({ wsBaseUrl, onError, authToken, onAuthError }) {
+  constructor({
+    wsBaseUrl,
+    onError,
+    authToken,
+    onAuthError,
+    reconnectDelay = 3000,
+    fatalCloseCodes = [1002],
+  }) {
     this.wsBaseUrl = wsBaseUrl;
     this.onError = onError;
     this.authToken = authToken;
     this.onAuthError = onAuthError;
+    this.reconnectDelay = reconnectDelay;
+    this.fatalCloseCodes = new Set(fatalCloseCodes);
 
     this.client = null;
     this.isConnected = false;
@@ -70,6 +79,15 @@ export class MeetingWsClient {
   setAuthToken(token) {
     this.authToken = token;
     this._authFailed = false;
+    if (this.client) {
+      const nextHeaders = { ...(this.client.connectHeaders || {}) };
+      if (token) {
+        nextHeaders.Authorization = `Bearer ${token}`;
+      } else {
+        delete nextHeaders.Authorization;
+      }
+      this.client.connectHeaders = nextHeaders;
+    }
   }
 
   connect({ onConnected, onDisconnected }) {
@@ -130,7 +148,7 @@ export class MeetingWsClient {
         Authorization: `Bearer ${this.authToken}`,
       },
 
-      reconnectDelay: 3000,
+      reconnectDelay: this.reconnectDelay,
       heartbeatIncoming: 10000,
       heartbeatOutgoing: 10000,
 
@@ -169,6 +187,23 @@ export class MeetingWsClient {
               reason: evt?.reason,
             },
           );
+        }
+
+        // Protocol/policy errors -> stop auto-reconnect to avoid endless loops
+        if (code && this.fatalCloseCodes.has(code)) {
+          try {
+            if (this.client) {
+              this.client.reconnectDelay = 0;
+              this.client.deactivate();
+            }
+          } catch (e) {
+            this._emitError(e, {
+              step: "connect:disableReconnect",
+              sockjsUrl,
+              code,
+              reason: evt?.reason,
+            });
+          }
         }
       },
 
