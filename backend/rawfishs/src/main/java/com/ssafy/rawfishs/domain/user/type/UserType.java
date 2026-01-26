@@ -1,4 +1,4 @@
-﻿package com.ssafy.rawfishs.domain.user.type;
+package com.ssafy.rawfishs.domain.user.type;
 
 import lombok.AccessLevel;
 import lombok.Getter;
