@@ -3,6 +3,7 @@ package com.ssafy.rawfishs.presentation.websocket.config;
 import com.ssafy.rawfishs.common.response.error.BaseErrorType;
 import com.ssafy.rawfishs.common.response.error.ErrorResponse;
 import com.ssafy.rawfishs.common.response.error.ErrorType;
+import com.ssafy.rawfishs.presentation.websocket.exception.WebSocketException;
 import io.jsonwebtoken.ExpiredJwtException;
 import io.jsonwebtoken.JwtException;
 import io.jsonwebtoken.MalformedJwtException;
@@ -32,6 +33,9 @@ public class WebSocketErrorHandler extends StompSubProtocolErrorHandler {
         if (ex instanceof MessageDeliveryException) {
             Throwable cause = ex.getCause();
 
+            if (cause instanceof WebSocketException) {
+                return sendErrorMessage(((WebSocketException) cause).getErrorType());
+            }
             if (cause instanceof AuthenticationCredentialsNotFoundException) {
                 return sendErrorMessage(ErrorType.FAILED_AUTHENTICATION);
             }
@@ -48,6 +52,7 @@ public class WebSocketErrorHandler extends StompSubProtocolErrorHandler {
                 return sendErrorMessage(ErrorType.UNKNOWN_TOKEN_ERROR);
             }
         }
+
         return super.handleClientMessageProcessingError(clientMessage, ex);
     }
 

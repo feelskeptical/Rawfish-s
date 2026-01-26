@@ -1,0 +1,69 @@
+package com.ssafy.rawfishs.presentation.websocket.meeting.controller;
+
+import com.ssafy.rawfishs.application.agenda.service.AgendaService;
+import com.ssafy.rawfishs.application.meeting.service.MeetingQueueService;
+import com.ssafy.rawfishs.application.meeting.service.MeetingSttService;
+import com.ssafy.rawfishs.common.auth.security.userdetails.CustomUserDetails;
+import com.ssafy.rawfishs.presentation.websocket.meeting.dto.MeetingDto;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.messaging.handler.annotation.DestinationVariable;
+import org.springframework.messaging.handler.annotation.MessageMapping;
+import org.springframework.security.core.Authentication;
+import org.springframework.stereotype.Controller;
+
+import java.security.Principal;
+
+
+@Slf4j
+@RequiredArgsConstructor
+@Controller
+public class MeetingController {
+    private final MeetingQueueService meetingQueueService;
+    private final AgendaService agendaService;
+    private final MeetingSttService meetingSttService;
+
+    @MessageMapping("/meetings/{meetingId}")
+    public void handleEvent(MeetingDto.Request request, @DestinationVariable Long meetingId, Principal principal) {
+        Long userId = extractUserId(principal);
+
+        switch (request.eventType()) {
+            case QUEUE_ADD:
+                meetingQueueService.addQueue(request, meetingId, userId);
+                break;
+            case QUEUE_REMOVE:
+                meetingQueueService.removeQueue(request, meetingId, userId);
+                break;
+            case QUEUE_SYNC:
+                meetingQueueService.syncQueue(request, meetingId);
+                break;
+
+            case AGENDA_SYNC:
+                agendaService.syncAgenda(meetingId);
+                break;
+            case AGENDA_ADD:
+                agendaService.addAgenda(request, meetingId);
+                break;
+            case AGENDA_UPDATE:
+                agendaService.updateAgenda(request, meetingId);
+                break;
+            case AGENDA_REMOVE:
+                agendaService.removeAgenda(request, meetingId);
+                break;
+            case AGENDA_CHECK:
+                agendaService.checkAgenda(request, meetingId);
+                break;
+
+            case STT_SYNC:
+                meetingSttService.syncSTT(request, meetingId);
+                break;
+        }
+    }
+
+    private Long extractUserId(Principal principal) {
+        Authentication authentication = (Authentication)principal;
+        CustomUserDetails userDetails = (CustomUserDetails) authentication.getPrincipal();
+        return userDetails.getUserId();
+    }
+}
+
