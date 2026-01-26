@@ -13,8 +13,12 @@ public final class WebSocketConstants {
     public static final String MEETING_STT_ENTRY_INDEX_KEY = "meeting:%d:stt:index"; // 특정 회의의 stt redis stream의 entry 저장용 key(전체 스크립트 조회용)
 
     // 회의 참가자 redis key
-    public static final String USER_CURRENT_MEETING_KEY="user:%d:current-meeting";
+    public static final String USER_CURRENT_MEETING_KEY = "user:%d:current-meeting";
     public static final String MEETING_USER_REDIS_KEY = "meeting:%d:user:%d"; // 특정 회의의 특정 참가자 정보
+    public static final String MEETING_PARTICIPANTS_REDIS_KEY = "meeting:%d:participants"; // 특정 회의 참가자 목록
+
+    // 회의 참여 코드 redis key
+    public static final String MEETING_JOIN_CODE_REDIS_KEY = "meeting:join-code:%s"; // 참여 코드 -> 회의 ID
 
     // 발언 대기열 redis key
     public static final String MEETING_QUEUE_REDIS_KEY = "meeting:%d:queue"; // 특정 회의의 발언 대기열

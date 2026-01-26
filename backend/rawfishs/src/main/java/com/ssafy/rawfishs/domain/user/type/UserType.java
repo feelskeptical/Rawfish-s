@@ -1,4 +1,4 @@
-package com.ssafy.rawfishs.domain.meetingparticipant.type;
+﻿package com.ssafy.rawfishs.domain.user.type;
 
 import lombok.AccessLevel;
 import lombok.Getter;
@@ -6,10 +6,9 @@ import lombok.RequiredArgsConstructor;
 
 @Getter
 @RequiredArgsConstructor(access = AccessLevel.PRIVATE)
-public enum Role {
-    HOST("방장"),
-    PARTICIPANT("참여자")
-    ;
+public enum UserType {
+    USER("USER"),
+    GUEST("GUEST");
 
     private final String value;
 }
