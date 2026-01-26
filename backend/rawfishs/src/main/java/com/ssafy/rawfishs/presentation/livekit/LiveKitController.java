@@ -25,24 +25,6 @@ public class LiveKitController {
     @Value("${livekit.api.secret}")
     private String liveKitApiSecret;
 
-    @PostMapping(value = "/token")
-    public ResponseEntity<Map<String, String>> createToken(@RequestBody Map<String, String> params) {
-        String roomName = params.get("roomName");
-        String participantName = params.get("participantName");
-
-        if (roomName == null || participantName == null) {
-            return ResponseEntity.badRequest()
-                    .body(Map.of("errorMessage", "roomName and participantName are required"));
-        }
-
-        AccessToken token = new AccessToken(liveKitApiKey, liveKitApiSecret);
-        token.setName(participantName);
-        token.setIdentity(participantName);
-        token.addGrants(new RoomJoin(true), new RoomName(roomName));
-
-        return ResponseEntity.ok(Map.of("token", token.toJwt()));
-    }
-
     @PostMapping(value = "/livekit/webhook", consumes = "application/webhook+json")
     public ResponseEntity<String> receiveWebhook(
             @RequestHeader("Authorization") String authHeader,
