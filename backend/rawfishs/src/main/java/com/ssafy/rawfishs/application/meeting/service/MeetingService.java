@@ -73,7 +73,7 @@ public class MeetingService {
                 .nickname(request.nickname())
                 .build();
         meetingParticipantRepository.save(hostParticipant);
-        saveParticipantCache(savedMeeting.getId(), hostUser, request.nickname());
+        saveHostParticipantCache(savedMeeting.getId(), hostUser, request.nickname());
         String token = createToken(roomName, request.nickname());
 
         return new MeetingCreateDto.Response(
@@ -111,7 +111,16 @@ public class MeetingService {
         return builder.toString();
     }
 
-    private void saveParticipantCache(Long meetingId, User user, String nickname) {
+    private void saveHostParticipantCache(Long meetingId, User user, String nickname) {
+        saveParticipantCache(meetingId, user, nickname, UserType.USER, ParticipantType.HOST);
+    }
+
+    public void saveParticipantCacheForJoin(Long meetingId, User user, String nickname, boolean isGuest) {
+        UserType userType = isGuest ? UserType.GUEST : UserType.USER;
+        saveParticipantCache(meetingId, user, nickname, userType, ParticipantType.PARTICIPANT);
+    }
+
+    private void saveParticipantCache(Long meetingId, User user, String nickname, UserType userType, ParticipantType participantType) {
         String participantsKey = String.format(MEETING_PARTICIPANTS_REDIS_KEY, meetingId);
         String userKey = String.format(MEETING_USER_REDIS_KEY, meetingId, user.getId());
         String userMeetingKey = String.format(USER_MEETING_REDIS_KEY, user.getId());
@@ -121,8 +130,8 @@ public class MeetingService {
                 "userId", String.valueOf(user.getId()),
                 "name", user.getName(),
                 "nickname", nickname,
-                "userType", UserType.USER.getValue(),
-                "participantType", ParticipantType.HOST.getValue()
+                "userType", userType.getValue(),
+                "participantType", participantType.getValue()
         ));
         redisOperator.set(userMeetingKey, String.valueOf(meetingId), MEETING_CACHE_TTL);
     }
