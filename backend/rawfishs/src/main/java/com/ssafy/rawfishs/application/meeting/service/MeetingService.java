@@ -23,17 +23,13 @@ import java.security.SecureRandom;
 import java.time.Duration;
 import java.util.Map;
 
-import static com.ssafy.rawfishs.presentation.websocket.constants.WebSocketConstants.MEETING_PARTICIPANTS_REDIS_KEY;
-import static com.ssafy.rawfishs.presentation.websocket.constants.WebSocketConstants.MEETING_USER_REDIS_KEY;
-import static com.ssafy.rawfishs.presentation.websocket.constants.WebSocketConstants.USER_MEETING_REDIS_KEY;
-
 @Service
 @RequiredArgsConstructor
 public class MeetingService {
     private static final String CODE_CHARS = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
     private static final int CODE_LENGTH = 8;
     // TODO: 회원, 비회원 관련 처리 필요
-    private static final String MEMBER_ROLE_LABEL = "회원";
+    private static final String MEMBER_ROLE_LABEL = "MEMBER";
     private static final Duration MEETING_CACHE_TTL = Duration.ofDays(1);
 
     private final MeetingRepository meetingRepository;
