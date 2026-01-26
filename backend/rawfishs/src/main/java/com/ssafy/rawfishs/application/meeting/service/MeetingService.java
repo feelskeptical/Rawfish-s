@@ -24,6 +24,7 @@ import java.security.SecureRandom;
 import java.time.Duration;
 import java.util.Map;
 
+import static com.ssafy.rawfishs.presentation.websocket.constants.WebSocketConstants.MEETING_JOIN_CODE_REDIS_KEY;
 import static com.ssafy.rawfishs.presentation.websocket.constants.WebSocketConstants.MEETING_PARTICIPANTS_REDIS_KEY;
 import static com.ssafy.rawfishs.presentation.websocket.constants.WebSocketConstants.MEETING_USER_REDIS_KEY;
 import static com.ssafy.rawfishs.presentation.websocket.constants.WebSocketConstants.USER_MEETING_REDIS_KEY;
@@ -61,9 +62,8 @@ public class MeetingService {
                 .build();
 
         Meeting savedMeeting = meetingRepository.save(meeting);
-        redisOperator.hPutAll(String.valueOf(savedMeeting.getId()), Map.of(
-                "joinCode", joinCode
-        ));
+        String joinCodeKey = String.format(MEETING_JOIN_CODE_REDIS_KEY, joinCode);
+        redisOperator.set(joinCodeKey, String.valueOf(savedMeeting.getId()));
         User hostUser = userRepository.findById(userId)
                 .orElseThrow(() -> new BusinessException(ErrorType.USER_NOT_FOUND));
         MeetingParticipant hostParticipant = MeetingParticipant.builder()
