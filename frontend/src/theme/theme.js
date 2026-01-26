@@ -1,38 +1,38 @@
-import { createTheme } from '@mui/material/styles';
-import { palette } from './palette';
+import { createTheme } from "@mui/material/styles";
+import { palette } from "./palette";
 
 export const theme = createTheme({
-  palette: { mode: 'dark', ...palette },
+  palette: { mode: "dark", ...palette },
   typography: {
     fontFamily: '"Pretendard", -apple-system, BlinkMacSystemFont, sans-serif',
-    h1: { fontSize: '2.5rem', fontWeight: 700 },
-    h2: { fontSize: '2rem', fontWeight: 700 },
-    h3: { fontSize: '1.75rem', fontWeight: 600 },
-    h4: { fontSize: '1.5rem', fontWeight: 600 },
-    h5: { fontSize: '1.25rem', fontWeight: 600 },
-    h6: { fontSize: '1rem', fontWeight: 600 },
-    body1: { fontSize: '1rem', lineHeight: 1.6 },
-    body2: { fontSize: '0.875rem', lineHeight: 1.5 },
+    h1: { fontSize: "2.5rem", fontWeight: 700 },
+    h2: { fontSize: "2rem", fontWeight: 700 },
+    h3: { fontSize: "1.75rem", fontWeight: 600 },
+    h4: { fontSize: "1.5rem", fontWeight: 600 },
+    h5: { fontSize: "1.25rem", fontWeight: 600 },
+    h6: { fontSize: "1rem", fontWeight: 600 },
+    body1: { fontSize: "1rem", lineHeight: 1.6 },
+    body2: { fontSize: "0.875rem", lineHeight: 1.5 },
   },
   shape: { borderRadius: 12 },
   components: {
     MuiButton: {
       styleOverrides: {
-        root: { borderRadius: 12, textTransform: 'none', fontWeight: 600 },
+        root: { borderRadius: 12, textTransform: "none", fontWeight: 600 },
       },
     },
     MuiTextField: {
       styleOverrides: {
-        root: { 
-          '& .MuiOutlinedInput-root': { 
+        root: {
+          "& .MuiOutlinedInput-root": {
             borderRadius: 12,
-            '& input': {
+            "& input": {
               color: palette.text.primary,
             },
-            '& textarea': {
+            "& textarea": {
               color: palette.text.primary,
             },
-          } 
+          },
         },
       },
     },
@@ -40,7 +40,7 @@ export const theme = createTheme({
       styleOverrides: {
         input: {
           color: palette.text.primary,
-          '&::placeholder': {
+          "&::placeholder": {
             color: palette.text.disabled,
             opacity: 1,
           },
@@ -50,6 +50,13 @@ export const theme = createTheme({
     MuiSelect: {
       styleOverrides: {
         select: {
+          color: palette.text.primary,
+        },
+      },
+    },
+    MuiTypography: {
+      styleOverrides: {
+        root: {
           color: palette.text.primary,
         },
       },
