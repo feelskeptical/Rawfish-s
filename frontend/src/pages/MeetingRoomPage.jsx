@@ -3,7 +3,7 @@
 // MeetingRoomPage.jsx
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useLocation, useNavigate, useParams } from "react-router-dom";
-import { Box, CircularProgress, Alert } from "@mui/material";
+import { Box, CircularProgress, Alert, Snackbar } from "@mui/material";
 import ViewingArea from "../components/meeting/ViewingArea";
 import AgendaPanel from "../components/meeting/AgendaPanel";
 import VideoPanel from "../components/meeting/VideoPanel";
@@ -57,6 +57,9 @@ const MeetingRoomPage = () => {
     videoDevices: [],
     audioDevices: [],
   });
+
+  // 초대 링크 복사 Toast 상태
+  const [inviteToastOpen, setInviteToastOpen] = useState(false);
 
   // 패널 접기/펼치기 상태 관리
   const [isAgendaOpen, setIsAgendaOpen] = useState(true);
@@ -353,6 +356,17 @@ const MeetingRoomPage = () => {
     }
   };
 
+  // 초대 링크 복사 핸들러
+  const handleInviteClick = async () => {
+    try {
+      const inviteLink = `${window.location.origin}/join?code=${meetingCode}`;
+      await navigator.clipboard.writeText(inviteLink);
+      setInviteToastOpen(true);
+    } catch (error) {
+      console.error("Failed to copy invite link:", error);
+    }
+  };
+
   // Show loading state while connecting
   if (sessionState.isConnecting) {
     return (
@@ -508,6 +522,7 @@ const MeetingRoomPage = () => {
           onSpeakRequest={handleSpeakRequest}
           onLeave={handleLeave}
           onTimerClick={() => setIsTimerDialogOpen(true)}
+          onInviteClick={handleInviteClick}
           onSettingsClick={() => setDeviceSettingsOpen(true)}
         />
       </Box>
@@ -551,6 +566,15 @@ const MeetingRoomPage = () => {
         selectedAudioDeviceId={mediaDevice.audioDeviceId}
         onVideoDeviceChange={handleVideoDeviceChange}
         onAudioDeviceChange={handleAudioDeviceChange}
+      />
+
+      {/* 초대 링크 복사 Toast */}
+      <Snackbar
+        open={inviteToastOpen}
+        autoHideDuration={2000}
+        onClose={() => setInviteToastOpen(false)}
+        message="초대 링크가 복사되었습니다!"
+        anchorOrigin={{ vertical: "bottom", horizontal: "center" }}
       />
     </Box>
   );
