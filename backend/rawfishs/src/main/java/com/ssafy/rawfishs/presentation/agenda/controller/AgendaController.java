@@ -16,7 +16,7 @@ import org.springframework.web.bind.annotation.RestController;
 import java.util.List;
 
 @RestController
-@RequestMapping("/api/v1/meeting/agendas")
+@RequestMapping("/api/v1/meetings/{meetingId}/agendas")
 @RequiredArgsConstructor
 public class AgendaController implements AgendaApi {
     private final AgendaService agendaService;
@@ -24,10 +24,10 @@ public class AgendaController implements AgendaApi {
     @PostMapping
     public ResponseEntity<?> registerAgendas(
             @RequestBody List<CreateAgendasDto.Request> request,
+            @org.springframework.web.bind.annotation.PathVariable Long meetingId,
             @AuthenticationPrincipal CustomUserDetails userDetails
     ) {
-        Long userId = userDetails.getUserId();
-        CreateAgendasDto.Response response = agendaService.registerAgendas(request, userId);
+        CreateAgendasDto.Response response = agendaService.registerAgendas(request, meetingId);
         return ResponseEntity.ok(SuccessResponse.from(response));
     }
 }

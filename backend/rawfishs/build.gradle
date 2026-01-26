@@ -65,6 +65,9 @@ dependencies {
 	implementation 'org.springframework.boot:spring-boot-starter-websocket'
 	implementation 'org.springframework.security:spring-security-messaging'
 
+	// livekit
+	implementation 'io.livekit:livekit-server:0.6.0'
+
 	//test
 	testImplementation 'org.springframework.boot:spring-boot-starter-data-jpa-test'
 	testImplementation 'org.springframework.boot:spring-boot-starter-mongodb-test'
