@@ -89,8 +89,8 @@ const JoinMeetingFlowPage = () => {
     if (step === 1) {
       if (!meetingCode.trim()) {
         newErrors.meetingCode = "회의 코드를 입력해주세요.";
-      } else if (meetingCode.length !== 6) {
-        newErrors.meetingCode = "6자리 회의 코드를 입력해주세요.";
+      } else if (meetingCode.length !== 8) {
+        newErrors.meetingCode = "8자리 회의 코드를 입력해주세요.";
       }
     } else if (step === 3) {
       if (!nickname.trim()) {
