@@ -1,6 +1,7 @@
 package com.ssafy.rawfishs.presentation.websocket.meeting.controller;
 
 import com.ssafy.rawfishs.application.agenda.service.AgendaService;
+import com.ssafy.rawfishs.application.meeting.service.MeetingInfoService;
 import com.ssafy.rawfishs.application.meeting.service.MeetingQueueService;
 import com.ssafy.rawfishs.application.meeting.service.MeetingSttService;
 import com.ssafy.rawfishs.common.auth.security.userdetails.CustomUserDetails;
@@ -22,12 +23,17 @@ public class MeetingController {
     private final MeetingQueueService meetingQueueService;
     private final AgendaService agendaService;
     private final MeetingSttService meetingSttService;
+    private final MeetingInfoService meetingInfoService;
 
     @MessageMapping("/meetings/{meetingId}")
     public void handlePublicEvent(MeetingDto.Request request, @DestinationVariable Long meetingId, Principal principal) {
         Long userId = extractUserId(principal);
 
         switch (request.eventType()) {
+            case MEETING_INFO_SYNC:
+                meetingInfoService.syncMeetingInfo(meetingId, request, principal.getName());
+                break;
+
             case QUEUE_ADD:
                 meetingQueueService.addQueue(request, meetingId, userId);
                 break;
