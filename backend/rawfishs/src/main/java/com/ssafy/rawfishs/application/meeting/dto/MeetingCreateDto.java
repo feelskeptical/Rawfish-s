@@ -22,6 +22,9 @@ public class MeetingCreateDto {
 
     @Schema(name = "MeetingCreateDto.Response", description = "Create meeting response")
     public record Response(
+            @Schema(description = "Meeting id", example = "1")
+            Long meetingId,
+
             @Schema(description = "Join code", example = "AB12CD34")
             String joinCode,
 

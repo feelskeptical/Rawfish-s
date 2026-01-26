@@ -73,6 +73,7 @@ public class MeetingService {
         String token = createToken(roomName, username);
 
         return new MeetingCreateDto.Response(
+                savedMeeting.getId(),
                 joinCode,
                 token,
                 request.title(),
@@ -119,5 +120,4 @@ public class MeetingService {
         ));
         redisOperator.set(userMeetingKey, String.valueOf(meetingId), MEETING_CACHE_TTL);
     }
-
 }
