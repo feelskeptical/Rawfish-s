@@ -7,6 +7,7 @@ import com.ssafy.rawfishs.domain.meeting.entity.Meeting;
 import com.ssafy.rawfishs.domain.meeting.repository.MeetingRepository;
 import com.ssafy.rawfishs.domain.meetingparticipant.entity.MeetingParticipant;
 import com.ssafy.rawfishs.domain.meetingparticipant.repository.MeetingParticipantRepository;
+import com.ssafy.rawfishs.domain.meetingparticipant.type.ParticipantType;
 import com.ssafy.rawfishs.domain.meetingparticipant.type.Role;
 import com.ssafy.rawfishs.domain.user.entity.User;
 import com.ssafy.rawfishs.domain.user.repository.UserRepository;
@@ -32,8 +33,6 @@ import static com.ssafy.rawfishs.presentation.websocket.constants.WebSocketConst
 public class MeetingService {
     private static final String CODE_CHARS = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
     private static final int CODE_LENGTH = 8;
-    // TODO: 회원, 비회원 관련 처리 필요
-    private static final String MEMBER_ROLE_LABEL = "MEMBER";
     private static final Duration MEETING_CACHE_TTL = Duration.ofDays(1);
 
     private final MeetingRepository meetingRepository;
@@ -122,7 +121,8 @@ public class MeetingService {
                 "userId", String.valueOf(user.getId()),
                 "name", user.getName(),
                 "nickname", nickname,
-                "role", MEMBER_ROLE_LABEL
+                "role", ParticipantType.USER.getValue(),
+                "meetingRole", Role.HOST.getValue()
         ));
         redisOperator.set(userMeetingKey, String.valueOf(meetingId), MEETING_CACHE_TTL);
     }
