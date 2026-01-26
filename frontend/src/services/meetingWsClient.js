@@ -7,25 +7,128 @@ const normalizeSockJsUrl = (baseUrl, path) => {
   // ws:// -> http:// , wss:// -> https://
   const httpBase = trimmedBase.replace(/^ws(s?):\/\//, "http$1://");
 
-  // baseUrl에 이미 path가 붙어있을 수도 있으니 중복 방지
   if (httpBase.endsWith(path)) return httpBase;
   return `${httpBase}${path.startsWith("/") ? "" : "/"}${path}`;
 };
 
+class MeetingWsError extends Error {
+  constructor(message, meta) {
+    super(message);
+    this.name = "MeetingWsError";
+    this.meta = meta;
+  }
+}
+
 export class MeetingWsClient {
-  constructor({ wsBaseUrl, onError }) {
+  constructor({ wsBaseUrl, onError, authToken, onAuthError }) {
     this.wsBaseUrl = wsBaseUrl;
     this.onError = onError;
+    this.authToken = authToken;
+    this.onAuthError = onAuthError;
+
     this.client = null;
     this.isConnected = false;
+    this.isActivating = false;
+    this._authFailed = false;
+
+    // topic -> subscription
+    this.subscriptions = new Map();
+
+    // 에러 스팸 방지용
+    this._lastErrorAt = 0;
+    this._lastErrorKey = "";
+    this._ERROR_THROTTLE_MS = 1500;
+  }
+
+  _emitError(err, meta) {
+    const message = err instanceof Error ? err.message : String(err);
+    const key = `${meta?.step || "unknown"}:${message}`;
+    const now = Date.now();
+
+    // 같은 에러가 너무 자주 나오면 로그/콜백 스팸 방지
+    if (
+      this._lastErrorKey === key &&
+      now - this._lastErrorAt < this._ERROR_THROTTLE_MS
+    ) {
+      return;
+    }
+
+    this._lastErrorKey = key;
+    this._lastErrorAt = now;
+
+    const wrapped =
+      err instanceof MeetingWsError ? err : new MeetingWsError(message, meta);
+
+    console.error("[MeetingWsClient]", {
+      message: wrapped.message,
+      meta: wrapped.meta,
+      raw: err,
+    });
+    this.onError?.(wrapped);
+  }
+
+  setAuthToken(token) {
+    this.authToken = token;
+    this._authFailed = false;
   }
 
   connect({ onConnected, onDisconnected }) {
-    const sockjsUrl = normalizeSockJsUrl(this.wsBaseUrl, "/ws-connect");
+    // ✅ wsBaseUrl 자체가 없으면 연결 시도 금지
+    if (!this.wsBaseUrl) {
+      this._emitError(new Error("wsBaseUrl is empty"), {
+        step: "connect:guard",
+      });
+      return;
+    }
+    if (this._authFailed) {
+      this._emitError(new Error("auth previously failed"), {
+        step: "connect:guard",
+      });
+      return;
+    }
+    if (!this.authToken) {
+      this._emitError(new Error("auth token is empty"), {
+        step: "connect:guard",
+      });
+      return;
+    }
 
-    this.client = new Client({
-      // ✅ SockJS를 쓸 때는 brokerURL 쓰지 말고 webSocketFactory만 사용
-      webSocketFactory: () => new SockJS(sockjsUrl),
+    // ✅ 중복 connect 방지
+    if (this.isConnected) return;
+    if (this.isActivating) return;
+    if (this.client?.active) return;
+
+    const sockjsUrl = normalizeSockJsUrl(this.wsBaseUrl, "/ws-connect");
+    this.isActivating = true;
+
+    // ✅ 이전 client가 남아있으면 정리(실패해도 다음 진행 가능)
+    try {
+      if (this.client) {
+        // deactivate는 비동기지만, 여기선 "남아있는 reconnect 루프를 끊는다"가 목적
+        this.client.deactivate();
+      }
+    } catch (e) {
+      this._emitError(e, { step: "connect:cleanupPrevious", sockjsUrl });
+    } finally {
+      this.client = null;
+      this.subscriptions.clear();
+      this.isConnected = false;
+    }
+
+    const client = new Client({
+      // SockJS는 http/https URL만
+      webSocketFactory: () => {
+        try {
+          return new SockJS(sockjsUrl);
+        } catch (e) {
+          this._emitError(e, { step: "connect:webSocketFactory", sockjsUrl });
+          // stompjs가 기대하는 WebSocket-like를 못 만들면 connect 자체가 실패하므로 throw
+          throw e;
+        }
+      },
+      connectHeaders: {
+        Authorization: `Bearer ${this.authToken}`,
+      },
 
       reconnectDelay: 3000,
       heartbeatIncoming: 10000,
@@ -33,49 +136,187 @@ export class MeetingWsClient {
 
       onConnect: () => {
         this.isConnected = true;
+        this.isActivating = false;
         onConnected?.();
       },
 
+      // ✅ onDisconnect는 "정상 DISCONNECT" 케이스에 가깝고,
+      // ✅ 실제 네트워크 끊김은 onWebSocketClose가 더 확실함
       onDisconnect: () => {
         this.isConnected = false;
+        this.isActivating = false;
         onDisconnected?.();
+      },
+
+      onWebSocketClose: (evt) => {
+        this.isConnected = false;
+        this.isActivating = false;
+        this.subscriptions.clear();
+        onDisconnected?.();
+
+        // evt.code / evt.reason가 있는 경우가 많음
+        // 정상 close(1000)면 굳이 에러로 올릴 필요는 없음
+        const code = evt?.code;
+        if (code && code !== 1000) {
+          this._emitError(
+            new Error(
+              `WebSocket closed (code=${code}, reason=${evt?.reason || ""})`,
+            ),
+            {
+              step: "connect:onWebSocketClose",
+              sockjsUrl,
+              code,
+              reason: evt?.reason,
+            },
+          );
+        }
       },
 
       onStompError: (frame) => {
         this.isConnected = false;
-        this.handleError(new Error(frame?.headers?.message || "STOMP error"));
+        this.isActivating = false;
+
+        const msg = frame?.headers?.message || "STOMP error";
+        const body = frame?.body;
+        let authError = null;
+        try {
+          const parsed = body ? JSON.parse(body) : null;
+          const code = parsed?.code;
+          const message = parsed?.message || msg;
+          if (code && String(code).startsWith("AUTH_")) {
+            authError = { code, message };
+          }
+        } catch {
+          // ignore parse errors
+        }
+        if (!authError && msg.includes("인증")) {
+          authError = { code: "AUTH_UNKNOWN", message: msg };
+        }
+
+        if (authError) {
+          this._authFailed = true;
+          this.onAuthError?.(authError);
+          try {
+            this.client?.deactivate();
+          } catch (e) {
+            this._emitError(e, { step: "connect:onStompError:deactivate" });
+          }
+          return;
+        }
+
+        this._emitError(new Error(msg), {
+          step: "connect:onStompError",
+          sockjsUrl,
+          headers: frame?.headers,
+          body: frame?.body,
+        });
       },
 
       onWebSocketError: (e) => {
         this.isConnected = false;
-        this.handleError(e instanceof Error ? e : new Error("WebSocket error"));
+        this.isActivating = false;
+
+        this._emitError(e instanceof Error ? e : new Error("WebSocket error"), {
+          step: "connect:onWebSocketError",
+          sockjsUrl,
+        });
       },
     });
 
-    this.client.activate();
+    this.client = client;
+
+    try {
+      this.client.activate();
+    } catch (e) {
+      // activate 자체에서 예외가 나면 상태를 확실히 원복
+      this.isConnected = false;
+      this.isActivating = false;
+      this.client = null;
+      this._emitError(e, { step: "connect:activate", sockjsUrl });
+    }
   }
 
-  disconnect() {
-    if (!this.client) return;
-    this.client.deactivate();
+  async disconnect() {
+    const client = this.client;
+    if (!client) return;
+
+    // ✅ 먼저 상태를 내려두고
+    this.client = null;
     this.isConnected = false;
+    this.isActivating = false;
+
+    // ✅ 구독 정리 (unsubscribe 실패해도 계속 진행)
+    try {
+      for (const [, sub] of this.subscriptions.entries()) {
+        try {
+          sub?.unsubscribe?.();
+        } catch (e) {
+          this._emitError(e, { step: "disconnect:unsubscribe" });
+        }
+      }
+    } finally {
+      this.subscriptions.clear();
+    }
+
+    // ✅ deactivate는 반드시 await (재연결 루프 확실히 끊기)
+    try {
+      await client.deactivate();
+    } catch (e) {
+      this._emitError(e, { step: "disconnect:deactivate" });
+    }
   }
 
   subscribe(topic, callback) {
-    if (!this.client || !this.isConnected) return null;
-    return this.client.subscribe(topic, (msg) => {
+    // ✅ connected 여부는 stompjs의 client.connected가 더 정확
+    if (!this.client || !this.client.connected) {
+      this._emitError(new Error("STOMP not connected"), {
+        step: "subscribe:guard",
+        topic,
+      });
+      return null;
+    }
+
+    // ✅ 같은 topic 중복 구독 방지
+    const existing = this.subscriptions.get(topic);
+    if (existing) {
       try {
-        callback(JSON.parse(msg.body));
+        existing.unsubscribe();
       } catch (e) {
-        this.handleError(e);
+        this._emitError(e, { step: "subscribe:existingUnsubscribe", topic });
+      } finally {
+        this.subscriptions.delete(topic);
       }
-    });
+    }
+
+    try {
+      const sub = this.client.subscribe(topic, (msg) => {
+        try {
+          callback(JSON.parse(msg.body));
+        } catch (e) {
+          this._emitError(e, {
+            step: "subscribe:parse",
+            topic,
+            body: msg.body,
+          });
+        }
+      });
+
+      this.subscriptions.set(topic, sub);
+      return sub;
+    } catch (e) {
+      this._emitError(e, { step: "subscribe:subscribe", topic });
+      return null;
+    }
   }
 
   send(destination, bodyObj) {
-    // ✅ 여기서 throw 하지 말고 “조용히 실패” 처리해야 화면이 안 죽어요
-    if (!this.client || !this.isConnected) {
-      this.handleError(new Error("STOMP not connected"));
+    if (!this.client || !this.client.connected) {
+      // 화면 죽지 않게 조용히 실패 + onError 알림만
+      this._emitError(new Error("STOMP not connected"), {
+        step: "send:guard",
+        destination,
+        eventType: bodyObj?.eventType,
+      });
       return false;
     }
 
@@ -86,13 +327,12 @@ export class MeetingWsClient {
       });
       return true;
     } catch (e) {
-      this.handleError(e);
+      this._emitError(e, {
+        step: "send:publish",
+        destination,
+        eventType: bodyObj?.eventType,
+      });
       return false;
     }
-  }
-
-  handleError(err) {
-    console.error("[MeetingWsClient]", err);
-    this.onError?.(err);
   }
 }
