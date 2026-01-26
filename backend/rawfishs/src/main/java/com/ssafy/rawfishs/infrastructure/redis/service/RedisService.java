@@ -5,6 +5,7 @@ import org.springframework.data.redis.core.RedisTemplate;
 import org.springframework.stereotype.Service;
 
 import java.time.Duration;
+import java.util.Map;
 
 @Service
 @RequiredArgsConstructor
@@ -17,6 +18,14 @@ public class RedisService {
 
     public Object get(String key) {
         return redisTemplate.opsForValue().get(key);
+    }
+
+    public void addToSet(String key, String value) {
+        redisTemplate.opsForSet().add(key, value);
+    }
+
+    public void putAllHash(String key, Map<String, String> values) {
+        redisTemplate.opsForHash().putAll(key, values);
     }
 
     public void delete(String key) {

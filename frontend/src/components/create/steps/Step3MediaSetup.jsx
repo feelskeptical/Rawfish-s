@@ -15,7 +15,7 @@ import { alpha } from '@mui/material/styles';
 import { Video, VideoOff, Mic, MicOff } from 'lucide-react';
 import { useMediaSetup } from '../../../hooks/useMediaSetup';
 
-const Step3MediaSetup = ({ nickname, onNicknameChange, errors, onMediaChange }) => {
+const Step3MediaSetup = ({ nickname, onNicknameChange, errors, onMediaChange, onLoadingChange }) => {
   const theme = useTheme();
   const {
     videoRef,
@@ -37,6 +37,13 @@ const Step3MediaSetup = ({ nickname, onNicknameChange, errors, onMediaChange }) 
       onMediaChange(videoEnabled, audioEnabled);
     }
   }, [videoEnabled, audioEnabled, onMediaChange]);
+
+  // Notify parent component when loading state changes
+  React.useEffect(() => {
+    if (onLoadingChange) {
+      onLoadingChange(loading);
+    }
+  }, [loading, onLoadingChange]);
 
   if (loading) {
     return (

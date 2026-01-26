@@ -45,6 +45,7 @@ const CreateMeetingFlowPage = () => {
   const [currentStep, setCurrentStep] = useState(1);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+  const [mediaLoading, setMediaLoading] = useState(true);
 
   // Form data
   const [formData, setFormData] = useState({
@@ -112,8 +113,19 @@ const CreateMeetingFlowPage = () => {
     setAgendas((prev) => prev.filter((_, i) => i !== index));
   };
 
+  const handleSetAgendas = (newAgendas) => {
+    setAgendas(newAgendas.map((agenda, index) => ({
+      ...agenda,
+      id: Date.now() + index, // 고유 ID 생성
+    })));
+  };
+
   const handleMediaChange = useCallback((videoEnabled, audioEnabled) => {
     setMediaSettings({ videoEnabled, audioEnabled });
+  }, []);
+
+  const handleMediaLoadingChange = useCallback((isLoading) => {
+    setMediaLoading(isLoading);
   }, []);
 
   const validateStep = (step) => {
@@ -124,10 +136,7 @@ const CreateMeetingFlowPage = () => {
         newErrors.title = "회의 제목을 입력해주세요.";
       }
     } else if (step === 2) {
-      const emptyAgendas = agendas.filter((a) => !a.title.trim());
-      if (emptyAgendas.length > 0) {
-        newErrors.agendas = "모든 안건의 제목을 입력해주세요.";
-      }
+      // 안건 validation 제거 - 비어있는 안건은 필터링됨
     } else if (step === 3) {
       if (!formData.nickname.trim()) {
         newErrors.nickname = "닉네임을 입력해주세요.";
@@ -173,14 +182,19 @@ const CreateMeetingFlowPage = () => {
         nickname: formData.nickname,
       });
 
-      // Navigate to meeting room
-      const meetingCode = meetingData.data?.joinCode || meetingData.roomId;
+      // Navigate to meeting room with token from backend
+      const { joinCode, token, roomUrl } = meetingData.data || {};
+      const meetingCode = joinCode || meetingData.roomId;
+
       navigate(`/meeting/${meetingCode}`, {
         state: {
           nickname: formData.nickname,
           videoEnabled: mediaSettings.videoEnabled,
           audioEnabled: mediaSettings.audioEnabled,
           isHost: true,
+          isFirstJoin: true, // ✅ 호스트 최초 입장 플래그
+          token, // ✅ 백엔드에서 받은 토큰 전달
+          roomUrl, // ✅ 백엔드에서 받은 roomUrl 전달
         },
       });
     } catch (err) {
@@ -231,6 +245,7 @@ const CreateMeetingFlowPage = () => {
               onAddAgenda={handleAddAgenda}
               onUpdateAgenda={handleUpdateAgenda}
               onDeleteAgenda={handleDeleteAgenda}
+              onSetAgendas={handleSetAgendas}
               errors={errors}
             />
           </motion.div>
@@ -250,6 +265,7 @@ const CreateMeetingFlowPage = () => {
               onNicknameChange={handleChange}
               errors={errors}
               onMediaChange={handleMediaChange}
+              onLoadingChange={handleMediaLoadingChange}
             />
           </motion.div>
         );
@@ -315,7 +331,7 @@ const CreateMeetingFlowPage = () => {
                 onBack={handleBack}
                 onNext={handleNext}
                 onSubmit={handleSubmit}
-                loading={loading}
+                loading={loading || (currentStep === 3 && mediaLoading)}
                 submitIcon={Check}
                 submitLabel="회의 생성"
               />
