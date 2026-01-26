@@ -42,6 +42,10 @@ public class RedisOperator {
     }
 
 
+    public void rightPush(String key, String value) {
+        redisTemplate.opsForList().rightPush(key, value);
+    }
+
     public void zAdd(String key, String value, Double score) {
         redisTemplate.opsForZSet().add(key, value, score);
     }
