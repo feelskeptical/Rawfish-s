@@ -27,12 +27,15 @@ public class AgendaService {
     }
 
     public void addAgenda(MeetingDto.Request request, Long meetingId) {
-        CreateAgendaDto.Request payload = jsonConverter.convert(request.payload(), CreateAgendaDto.Request.class);
+        CreateAgendaDto.Request requestPayload = jsonConverter.convert(request.payload(), CreateAgendaDto.Request.class);
         // agenda 목록에 먼저 저장해서 key 값을 얻는다.
-        Long agendaId = agendaRepository.saveAgendas(meetingId, payload.sortOrder());
+        Long agendaId = agendaRepository.saveAgendas(meetingId, requestPayload.sortOrder());
         // 해당 agenda에 대한 정보 저장
-        agendaRepository.saveAgenda(meetingId, agendaId, payload.toMap());
-        CreateAgendaDto.Response response = CreateAgendaDto.Response.of(agendaId);
+        agendaRepository.saveAgenda(meetingId, agendaId, requestPayload.toMap());
+
+        CreateAgendaDto.Response responsePayload = CreateAgendaDto.Response.of(agendaId);
+        MeetingDto.Response response = MeetingDto.Response.of(request.eventType(), responsePayload);
+
         pubSubService.publish(MEETING_CHANNEL + meetingId, jsonConverter.serialize(response));
     }
 
