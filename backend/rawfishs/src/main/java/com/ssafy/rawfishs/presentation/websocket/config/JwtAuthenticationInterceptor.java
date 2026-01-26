@@ -5,7 +5,6 @@ import com.ssafy.rawfishs.common.auth.security.userdetails.CustomUserDetails;
 import com.ssafy.rawfishs.common.exception.BusinessException;
 import com.ssafy.rawfishs.common.response.error.ErrorType;
 import com.ssafy.rawfishs.domain.meetingparticipant.repository.CurrentMeetingParticipantRepository;
-import com.ssafy.rawfishs.domain.meetingparticipant.repository.MeetingParticipantRepository;
 import com.ssafy.rawfishs.presentation.websocket.exception.WebSocketException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;

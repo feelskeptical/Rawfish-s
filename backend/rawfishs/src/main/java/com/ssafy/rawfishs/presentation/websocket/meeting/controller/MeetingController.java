@@ -2,6 +2,7 @@ package com.ssafy.rawfishs.presentation.websocket.meeting.controller;
 
 import com.ssafy.rawfishs.application.agenda.service.AgendaService;
 import com.ssafy.rawfishs.application.meeting.service.MeetingQueueService;
+import com.ssafy.rawfishs.application.meeting.service.MeetingSttService;
 import com.ssafy.rawfishs.common.auth.security.userdetails.CustomUserDetails;
 import com.ssafy.rawfishs.presentation.websocket.meeting.dto.MeetingDto;
 import lombok.RequiredArgsConstructor;
@@ -20,6 +21,7 @@ import java.security.Principal;
 public class MeetingController {
     private final MeetingQueueService meetingQueueService;
     private final AgendaService agendaService;
+    private final MeetingSttService meetingSttService;
 
     @MessageMapping("/meetings/{meetingId}")
     public void handleEvent(MeetingDto.Request request, @DestinationVariable Long meetingId, Principal principal) {
@@ -52,6 +54,9 @@ public class MeetingController {
                 agendaService.checkAgenda(request, meetingId);
                 break;
 
+            case STT_SYNC:
+                meetingSttService.syncSTT(request, meetingId);
+                break;
         }
     }
 

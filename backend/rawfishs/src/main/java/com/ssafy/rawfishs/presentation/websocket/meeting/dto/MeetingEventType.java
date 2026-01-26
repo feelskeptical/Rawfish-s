@@ -19,7 +19,8 @@ public enum MeetingEventType {
     AGENDA_CHECK("안건 체크"),
 
     // STT
-    STT("STT 스크립트"),
+    STT_LIVE("실시간 STT 스크립트"),
+    STT_SYNC("STT 히스토리 조회")
     ;
 
     private final String description;
