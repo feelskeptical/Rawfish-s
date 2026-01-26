@@ -8,7 +8,7 @@ import com.ssafy.rawfishs.domain.meeting.repository.MeetingRepository;
 import com.ssafy.rawfishs.domain.meetingparticipant.entity.MeetingParticipant;
 import com.ssafy.rawfishs.domain.meetingparticipant.repository.MeetingParticipantRepository;
 import com.ssafy.rawfishs.domain.meetingparticipant.type.ParticipantType;
-import com.ssafy.rawfishs.domain.meetingparticipant.type.Role;
+import com.ssafy.rawfishs.domain.meetingparticipant.type.UserType;
 import com.ssafy.rawfishs.domain.user.entity.User;
 import com.ssafy.rawfishs.domain.user.repository.UserRepository;
 import com.ssafy.rawfishs.presentation.websocket.util.RedisOperator;
@@ -67,7 +67,7 @@ public class MeetingService {
         User hostUser = userRepository.findById(userId)
                 .orElseThrow(() -> new BusinessException(ErrorType.USER_NOT_FOUND));
         MeetingParticipant hostParticipant = MeetingParticipant.builder()
-                .role(Role.HOST)
+                .role(ParticipantType.HOST)
                 .user(hostUser)
                 .meeting(savedMeeting)
                 .nickname(request.nickname())
@@ -121,8 +121,8 @@ public class MeetingService {
                 "userId", String.valueOf(user.getId()),
                 "name", user.getName(),
                 "nickname", nickname,
-                "role", ParticipantType.USER.getValue(),
-                "meetingRole", Role.HOST.getValue()
+                "userType", UserType.USER.getValue(),
+                "participantType", ParticipantType.HOST.getValue()
         ));
         redisOperator.set(userMeetingKey, String.valueOf(meetingId), MEETING_CACHE_TTL);
     }
