@@ -24,7 +24,7 @@ public class MeetingController {
     private final MeetingSttService meetingSttService;
 
     @MessageMapping("/meetings/{meetingId}")
-    public void handleEvent(MeetingDto.Request request, @DestinationVariable Long meetingId, Principal principal) {
+    public void handlePublicEvent(MeetingDto.Request request, @DestinationVariable Long meetingId, Principal principal) {
         Long userId = extractUserId(principal);
 
         switch (request.eventType()) {
@@ -35,12 +35,9 @@ public class MeetingController {
                 meetingQueueService.removeQueue(request, meetingId, userId);
                 break;
             case QUEUE_SYNC:
-                meetingQueueService.syncQueue(request, meetingId);
+                meetingQueueService.syncQueue(request, meetingId,principal.getName());
                 break;
 
-            case AGENDA_SYNC:
-                agendaService.syncAgenda(meetingId);
-                break;
             case AGENDA_ADD:
                 agendaService.addAgenda(request, meetingId);
                 break;
@@ -53,9 +50,12 @@ public class MeetingController {
             case AGENDA_CHECK:
                 agendaService.checkAgenda(request, meetingId);
                 break;
+            case AGENDA_SYNC:
+                agendaService.syncAgenda(request, meetingId, principal.getName());
+                break;
 
             case STT_SYNC:
-                meetingSttService.syncSTT(request, meetingId);
+                meetingSttService.syncSTT(request, meetingId, principal.getName());
                 break;
         }
     }
