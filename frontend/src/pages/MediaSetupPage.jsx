@@ -46,8 +46,8 @@ const MediaSetupPage = () => {
   const [error, setError] = useState('');
   const [audioLevel, setAudioLevel] = useState(0);
 
-  // URL에서 meetingCode와 nickname 가져오기
-  const { meetingCode, nickname } = location.state || {};
+  // URL에서 meetingCode, nickname, isHost, isFirstJoin 가져오기
+  const { meetingCode, nickname, isHost, isFirstJoin } = location.state || {};
 
   useEffect(() => {
     initializeMedia();
@@ -241,7 +241,7 @@ const MediaSetupPage = () => {
 
     // Navigate to meeting room
     navigate(`/meeting/${meetingCode}`, {
-      state: { nickname, videoEnabled, audioEnabled },
+      state: { nickname, videoEnabled, audioEnabled, isHost, isFirstJoin },
     });
   };
 

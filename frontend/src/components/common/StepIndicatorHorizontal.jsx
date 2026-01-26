@@ -19,9 +19,9 @@ const StepIndicatorHorizontal = ({ steps, currentStep }) => {
         sx={{
           display: 'flex',
           alignItems: 'center',
-          gap: { xs: 1, sm: 2, md: 3 },
           maxWidth: '800px',
           width: '100%',
+          justifyContent: 'space-between',
         }}
       >
         {steps.map((step, index) => {
@@ -34,9 +34,12 @@ const StepIndicatorHorizontal = ({ steps, currentStep }) => {
               key={step.id}
               sx={{
                 display: 'flex',
-                alignItems: 'center',
-                flex: index < steps.length - 1 ? 1 : 'none',
+                alignItems: 'flex-start',
+                flex: 1,
                 position: 'relative',
+                '&:last-child': {
+                  flex: '0 0 auto',
+                },
               }}
             >
               {/* Step Circle and Label */}
@@ -126,6 +129,7 @@ const StepIndicatorHorizontal = ({ steps, currentStep }) => {
                       ? theme.palette.primary.main
                       : theme.palette.border.primary,
                     mx: { xs: 1, sm: 2 },
+                    mt: { xs: 2.5, sm: 3 },
                     borderRadius: 1.5,
                     transition: 'background-color 0.3s ease-in-out',
                     position: 'relative',

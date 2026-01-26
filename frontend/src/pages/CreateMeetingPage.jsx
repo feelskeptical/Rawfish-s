@@ -56,17 +56,13 @@ const CreateMeetingPage = () => {
     }
   };
 
+  const handleSetAgendas = (newAgendas) => {
+    setMeetingData({ ...meetingData, agendas: newAgendas });
+  };
+
   const handleCreateMeeting = async () => {
     if (!meetingData.title.trim()) {
       setError("회의 제목을 입력해주세요.");
-      return;
-    }
-
-    const hasEmptyAgenda = meetingData.agendas.some(
-      (agenda) => !agenda.title.trim(),
-    );
-    if (hasEmptyAgenda) {
-      setError("모든 안건의 제목을 입력해주세요.");
       return;
     }
 
@@ -74,7 +70,13 @@ const CreateMeetingPage = () => {
     setError("");
 
     try {
-      const response = await meetingService.createMeeting(meetingData);
+      // 제목이 있는 안건만 필터링
+      const filteredAgendas = meetingData.agendas.filter((agenda) => agenda.title.trim());
+
+      const response = await meetingService.createMeeting({
+        ...meetingData,
+        agendas: filteredAgendas,
+      });
       // Navigate to media setup first, then to meeting room
       navigate("/media-setup", {
         state: {
@@ -83,6 +85,7 @@ const CreateMeetingPage = () => {
             ? JSON.parse(localStorage.getItem("user")).username
             : "호스트",
           isHost: true,
+          isFirstJoin: true, // ✅ 호스트 최초 입장 플래그
         },
       });
     } catch (err) {
@@ -169,6 +172,7 @@ const CreateMeetingPage = () => {
                   onAgendaChange={handleAgendaChange}
                   onAddAgenda={handleAddAgenda}
                   onRemoveAgenda={handleRemoveAgenda}
+                  onSetAgendas={handleSetAgendas}
                 />
 
                 <Divider

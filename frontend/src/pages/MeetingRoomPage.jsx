@@ -12,6 +12,7 @@ import InteractionArea from "../components/meeting/InteractionArea";
 import MeetingInfoDialog from "../components/meeting/MeetingInfoDialog";
 import TimerDialog from "../components/meeting/TimerDialog";
 import FloatingTimer from "../components/meeting/FloatingTimer";
+import InviteCodeModal from "../components/create/InviteCodeModal";
 
 import DeviceSettingsDialog from "../components/meeting/DeviceSettingsDialog";
 import { useOpenVidu } from "../hooks/useOpenVidu";
@@ -25,7 +26,7 @@ const MeetingRoomPage = () => {
   const { roomId: meetingCode } = useParams();
 
   // Get nickname, media settings, and token from router state
-  const { nickname, videoEnabled, audioEnabled, token, roomUrl, isHost } =
+  const { nickname, videoEnabled, audioEnabled, token, roomUrl, isHost, isFirstJoin } =
     location.state || {
       nickname: "Guest",
       videoEnabled: true,
@@ -33,6 +34,7 @@ const MeetingRoomPage = () => {
       token: null,
       roomUrl: null,
       isHost: false,
+      isFirstJoin: false,
     };
 
   // OpenVidu hook
@@ -53,6 +55,7 @@ const MeetingRoomPage = () => {
   const [isScreenSharing, setIsScreenSharing] = useState(false);
   const [meetingInfoOpen, setMeetingInfoOpen] = useState(false);
   const [deviceSettingsOpen, setDeviceSettingsOpen] = useState(false);
+  const [showInviteModal, setShowInviteModal] = useState(isHost && isFirstJoin);
   const [availableDevices, setAvailableDevices] = useState({
     videoDevices: [],
     audioDevices: [],
@@ -551,6 +554,14 @@ const MeetingRoomPage = () => {
         selectedAudioDeviceId={mediaDevice.audioDeviceId}
         onVideoDeviceChange={handleVideoDeviceChange}
         onAudioDeviceChange={handleAudioDeviceChange}
+      />
+
+      {/* 초대 코드 모달 (호스트 최초 입장 시) */}
+      <InviteCodeModal
+        open={showInviteModal}
+        onClose={() => setShowInviteModal(false)}
+        joinCode={meetingCode}
+        title="회의 초대"
       />
     </Box>
   );
