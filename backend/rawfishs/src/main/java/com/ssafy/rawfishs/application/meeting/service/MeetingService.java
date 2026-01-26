@@ -8,7 +8,7 @@ import com.ssafy.rawfishs.domain.meeting.repository.MeetingRepository;
 import com.ssafy.rawfishs.domain.meetingparticipant.entity.MeetingParticipant;
 import com.ssafy.rawfishs.domain.meetingparticipant.repository.MeetingParticipantRepository;
 import com.ssafy.rawfishs.domain.meetingparticipant.type.ParticipantType;
-import com.ssafy.rawfishs.domain.meetingparticipant.type.UserType;
+import com.ssafy.rawfishs.domain.user.type.UserType;
 import com.ssafy.rawfishs.domain.user.entity.User;
 import com.ssafy.rawfishs.domain.user.repository.UserRepository;
 import com.ssafy.rawfishs.presentation.websocket.util.RedisOperator;
@@ -126,8 +126,8 @@ public class MeetingService {
         redisOperator.hPutAll(userKey, Map.of(
                 "userId", String.valueOf(user.getId()),
                 "nickname", nickname,
-                "userType", userType.getValue(),
-                "participantType", participantType.getValue()
+                "userType", userType.name(),
+                "participantType", participantType.name()
         ));
         redisOperator.set(userMeetingKey, String.valueOf(meetingId), MEETING_CACHE_TTL);
     }
