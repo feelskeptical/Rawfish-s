@@ -29,12 +29,12 @@ public class JwtProvider {
         this.issuer = issuer;
     }
 
-    public String createAccessToken(String username, Long userId) {
-        return createJwt(createClaims(userId), username, accessExpiration);
+    public String createAccessToken(String username, Long userId, String userType) {
+        return createJwt(createClaims(userId, userType), username, accessExpiration);
     }
 
-    public String createRefreshToken(String username, Long userId) {
-        return createJwt(createClaims(userId), username, refreshExpiration);
+    public String createRefreshToken(String username, Long userId, String userType) {
+        return createJwt(createClaims(userId, userType), username, refreshExpiration);
     }
 
     public String getUsername(String token) {
@@ -43,6 +43,10 @@ public class JwtProvider {
 
     public Long getUserId(String token) {
         return parseClaims(token).get("userId", Long.class);
+    }
+
+    public String getUserType(String token) {
+        return parseClaims(token).get("userType", String.class);
     }
 
     public boolean isExpired(String token) {
@@ -60,9 +64,10 @@ public class JwtProvider {
                 .compact();
     }
 
-    private Map<String, Object> createClaims(Long userId) {
+    private Map<String, Object> createClaims(Long userId, String userType) {
         Map<String, Object> claims = new HashMap<>();
         claims.put("userId", userId);
+        claims.put("userType",userType);
         return claims;
     }
 
