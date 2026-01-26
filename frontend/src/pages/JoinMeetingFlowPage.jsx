@@ -1,5 +1,5 @@
-import { useState, useEffect } from 'react';
-import { useNavigate, useSearchParams } from 'react-router-dom';
+import { useState, useEffect } from "react";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import {
   Box,
   Container,
@@ -7,33 +7,33 @@ import {
   CardContent,
   useTheme,
   Alert,
-} from '@mui/material';
-import { LogIn } from 'lucide-react';
-import { motion, AnimatePresence } from 'framer-motion';
-import StepIndicatorHorizontal from '../components/common/StepIndicatorHorizontal';
-import Step1EnterCode from '../components/join/steps/Step1EnterCode';
-import Step2ConfirmMeeting from '../components/join/steps/Step2ConfirmMeeting';
-import Step3MediaSetup from '../components/create/steps/Step3MediaSetup';
-import StepActionButtons from '../components/common/StepActionButtons';
-import AppHeader from '../components/common/AppHeader';
-import { meetingService } from '../services/meetingService';
-import { useAuth } from '../hooks/useAuth';
+} from "@mui/material";
+import { LogIn } from "lucide-react";
+import { motion, AnimatePresence } from "framer-motion";
+import StepIndicatorHorizontal from "../components/common/StepIndicatorHorizontal";
+import Step1EnterCode from "../components/join/steps/Step1EnterCode";
+import Step2ConfirmMeeting from "../components/join/steps/Step2ConfirmMeeting";
+import Step3MediaSetup from "../components/create/steps/Step3MediaSetup";
+import StepActionButtons from "../components/common/StepActionButtons";
+import AppHeader from "../components/common/AppHeader";
+import { meetingService } from "../services/meetingService";
+import { useAuth } from "../hooks/useAuth";
 
 const STEPS = [
   {
-    id: 'enter-code',
-    title: '회의 코드',
-    description: '참가 코드 입력',
+    id: "enter-code",
+    title: "회의 코드",
+    description: "참가 코드 입력",
   },
   {
-    id: 'confirm',
-    title: '정보 확인',
-    description: '회의 정보 확인',
+    id: "confirm",
+    title: "정보 확인",
+    description: "회의 정보 확인",
   },
   {
-    id: 'media-setup',
-    title: '미디어 설정',
-    description: '카메라와 마이크 확인',
+    id: "media-setup",
+    title: "미디어 설정",
+    description: "카메라와 마이크 확인",
   },
 ];
 
@@ -45,10 +45,12 @@ const JoinMeetingFlowPage = () => {
 
   const [currentStep, setCurrentStep] = useState(1);
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState('');
+  const [error, setError] = useState("");
 
-  const [meetingCode, setMeetingCode] = useState(searchParams.get('code') || '');
-  const [nickname, setNickname] = useState(username || '');
+  const [meetingCode, setMeetingCode] = useState(
+    searchParams.get("code") || "",
+  );
+  const [nickname, setNickname] = useState(username || "");
   const [meetingInfo, setMeetingInfo] = useState(null);
   const [meetingInfoLoading, setMeetingInfoLoading] = useState(false);
 
@@ -69,16 +71,16 @@ const JoinMeetingFlowPage = () => {
 
   const handleChange = (e) => {
     const { name, value } = e.target;
-    if (name === 'meetingCode') {
+    if (name === "meetingCode") {
       setMeetingCode(value);
-    } else if (name === 'nickname') {
+    } else if (name === "nickname") {
       setNickname(value);
     }
 
     if (errors[name]) {
-      setErrors(prev => ({ ...prev, [name]: '' }));
+      setErrors((prev) => ({ ...prev, [name]: "" }));
     }
-    if (error) setError('');
+    if (error) setError("");
   };
 
   const validateStep = (step) => {
@@ -86,13 +88,13 @@ const JoinMeetingFlowPage = () => {
 
     if (step === 1) {
       if (!meetingCode.trim()) {
-        newErrors.meetingCode = '회의 코드를 입력해주세요.';
+        newErrors.meetingCode = "회의 코드를 입력해주세요.";
       } else if (meetingCode.length !== 6) {
-        newErrors.meetingCode = '6자리 회의 코드를 입력해주세요.';
+        newErrors.meetingCode = "6자리 회의 코드를 입력해주세요.";
       }
     } else if (step === 3) {
       if (!nickname.trim()) {
-        newErrors.nickname = '닉네임을 입력해주세요.';
+        newErrors.nickname = "닉네임을 입력해주세요.";
       }
     }
 
@@ -102,14 +104,16 @@ const JoinMeetingFlowPage = () => {
 
   const fetchMeetingInfo = async (code) => {
     setMeetingInfoLoading(true);
-    setError('');
+    setError("");
 
     try {
       const response = await meetingService.joinMeeting(code, nickname);
       setMeetingInfo(response);
       return true;
     } catch (err) {
-      setError(err.message || '회의를 찾을 수 없습니다. 회의 코드를 확인해주세요.');
+      setError(
+        err.message || "회의를 찾을 수 없습니다. 회의 코드를 확인해주세요.",
+      );
       return false;
     } finally {
       setMeetingInfoLoading(false);
@@ -130,15 +134,15 @@ const JoinMeetingFlowPage = () => {
     }
 
     if (currentStep < STEPS.length) {
-      setCurrentStep(prev => prev + 1);
+      setCurrentStep((prev) => prev + 1);
     }
   };
 
   const handleBack = () => {
     if (currentStep > 1) {
-      setCurrentStep(prev => prev - 1);
+      setCurrentStep((prev) => prev - 1);
     } else {
-      navigate('/');
+      navigate("/");
     }
   };
 
@@ -152,12 +156,12 @@ const JoinMeetingFlowPage = () => {
     }
 
     setLoading(true);
-    setError('');
+    setError("");
 
     try {
       // Save nickname to localStorage (for guest users)
-      if (!isLoggedIn) {
-        localStorage.setItem('guestNickname', nickname);
+      if (!isAuthenticated) {
+        localStorage.setItem("guestNickname", nickname);
       }
 
       // Navigate to meeting room
@@ -169,8 +173,8 @@ const JoinMeetingFlowPage = () => {
         },
       });
     } catch (err) {
-      console.error('Join meeting error:', err);
-      setError(err.message || '회의 참가에 실패했습니다. 다시 시도해주세요.');
+      console.error("Join meeting error:", err);
+      setError(err.message || "회의 참가에 실패했습니다. 다시 시도해주세요.");
     } finally {
       setLoading(false);
     }
@@ -244,10 +248,10 @@ const JoinMeetingFlowPage = () => {
   return (
     <Box
       sx={{
-        minHeight: '100vh',
+        minHeight: "100vh",
         bgcolor: theme.palette.background.default,
-        display: 'flex',
-        flexDirection: 'column',
+        display: "flex",
+        flexDirection: "column",
       }}
     >
       {/* Header */}
@@ -265,9 +269,9 @@ const JoinMeetingFlowPage = () => {
       <Box
         sx={{
           flex: 1,
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center',
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "center",
           py: { xs: 4, sm: 6, md: 8 },
           px: { xs: 2, sm: 3 },
         }}
@@ -284,13 +288,12 @@ const JoinMeetingFlowPage = () => {
               bgcolor: theme.palette.background.paper,
               borderRadius: 4,
               border: `1px solid ${theme.palette.border.primary}`,
-              boxShadow: '0 1px 3px rgba(0, 0, 0, 0.05), 0 10px 25px rgba(0, 0, 0, 0.05)',
+              boxShadow:
+                "0 1px 3px rgba(0, 0, 0, 0.05), 0 10px 25px rgba(0, 0, 0, 0.05)",
             }}
           >
             <CardContent sx={{ p: { xs: 3, sm: 4, md: 6 } }}>
-              <AnimatePresence mode="wait">
-                {renderStep()}
-              </AnimatePresence>
+              <AnimatePresence mode="wait">{renderStep()}</AnimatePresence>
 
               {/* Action Buttons */}
               <StepActionButtons

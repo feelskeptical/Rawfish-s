@@ -57,11 +57,11 @@ export const meetingService = {
     }
 
     // Real API call
-    const response = await apiClient.get(`/v1/meetings/join`, {
+    const response = await apiClient.get(`/meetings/join`, {
       params: { code },
       headers: nickname ? { "X-User-Nickname": nickname } : {},
     });
-    return response.data;
+    return response.data?.data;
     // Expected request: GET /api/v1/meetings/join?code={code}
     // Expected response:
     // {

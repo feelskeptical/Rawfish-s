@@ -1,7 +1,7 @@
 /* eslint-disable react-hooks/set-state-in-effect */
 /* eslint-disable no-unused-vars */
 // MeetingRoomPage.jsx
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useLocation, useNavigate, useParams } from "react-router-dom";
 import { Box, CircularProgress, Alert } from "@mui/material";
 import ViewingArea from "../components/meeting/ViewingArea";
@@ -15,18 +15,25 @@ import FloatingTimer from "../components/meeting/FloatingTimer";
 
 import DeviceSettingsDialog from "../components/meeting/DeviceSettingsDialog";
 import { useOpenVidu } from "../hooks/useOpenVidu";
+import { useMeetingSocket } from "../hooks/useMeetingSocket";
+
+const wsBaseUrl = import.meta.env.VITE_WS_BASE_URL;
 
 const MeetingRoomPage = () => {
   const location = useLocation();
   const navigate = useNavigate();
   const { roomId: meetingCode } = useParams();
 
-  // Get nickname and media settings from router state
-  const { nickname, videoEnabled, audioEnabled } = location.state || {
-    nickname: "Guest",
-    videoEnabled: true,
-    audioEnabled: true,
-  };
+  // Get nickname, media settings, and token from router state
+  const { nickname, videoEnabled, audioEnabled, token, roomUrl, isHost } =
+    location.state || {
+      nickname: "Guest",
+      videoEnabled: true,
+      audioEnabled: true,
+      token: null,
+      roomUrl: null,
+      isHost: false,
+    };
 
   // OpenVidu hook
   const {
@@ -62,6 +69,34 @@ const MeetingRoomPage = () => {
   const [isTimerDialogOpen, setIsTimerDialogOpen] = useState(false);
   const [isTimerVisible, setIsTimerVisible] = useState(false);
   const [isTimerMinimized, setIsTimerMinimized] = useState(false);
+
+  const localParticipantId = participants.find((p) => p.isLocal)?.id || null;
+
+  // ✅ Meeting WebSocket hook
+  const {
+    isConnected: isMeetingWsConnected,
+    error: meetingWsError,
+    queueUsers,
+    agendas,
+    enqueue,
+    getQueue,
+    agendaSync,
+    agendaAdd,
+    agendaUpdate,
+    agendaRemove,
+    agendaCheck,
+  } = useMeetingSocket({
+    wsBaseUrl,
+    joinCode: meetingCode, // 지금은 meetingCode를 joinCode로 쓰는 형태
+    meetingId: meetingCode, // 백엔드가 meetingId를 따로 주면 그걸로 교체
+  });
+
+  // ✅ WS 연결 초기 동기화
+  useEffect(() => {
+    if (!isMeetingWsConnected) return;
+    getQueue?.();
+    agendaSync?.();
+  }, [isMeetingWsConnected, getQueue, agendaSync]);
 
   /**
    * ✅ 나가기 핸들러
@@ -103,11 +138,27 @@ const MeetingRoomPage = () => {
     return () => clearInterval(interval);
   }, [isTimerRunning, timerSeconds]);
 
+  const handleTimerStart = useCallback((seconds) => {
+    setTimerSeconds(seconds);
+    setInitialTimerSeconds(seconds);
+    setIsTimerRunning(true);
+    setIsTimerVisible(true);
+    setIsTimerMinimized(false); // 시작 시 펼침 상태로
+    setIsTimerDialogOpen(false);
+  }, []);
+
   // OpenVidu session management
   useEffect(() => {
     const initSession = async () => {
       try {
-        await joinSession(meetingCode, nickname, videoEnabled, audioEnabled);
+        // Pass token if available (from meeting creation)
+        await joinSession(
+          meetingCode,
+          nickname,
+          videoEnabled,
+          audioEnabled,
+          token,
+        );
       } catch (error) {
         console.error("Failed to join session:", error);
         // Navigate back to join page on error
@@ -150,137 +201,130 @@ const MeetingRoomPage = () => {
     loadDevices();
   }, [deviceSettingsOpen, getDevices]);
 
-  const handleTimerStart = (seconds) => {
-    setTimerSeconds(seconds);
-    setInitialTimerSeconds(seconds);
-    setIsTimerRunning(true);
-    setIsTimerVisible(true);
-    setIsTimerMinimized(false); // 시작 시 펼침 상태로
-    setIsTimerDialogOpen(false);
-  };
-
-  const handleTimerReset = () => {
+  const handleTimerReset = useCallback(() => {
     setIsTimerRunning(false);
     setTimerSeconds(0);
     setIsTimerVisible(false);
-  };
+  }, []);
 
-  const formatTime = (totalSeconds) => {
+  const formatTime = useCallback((totalSeconds) => {
     const minutes = Math.floor(totalSeconds / 60);
     const seconds = totalSeconds % 60;
     return `${minutes.toString().padStart(2, "0")}:${seconds
       .toString()
       .padStart(2, "0")}`;
-  };
+  }, []);
 
-  // Mock data
-  const meetingData = {
-    title: "MVP 기능 확정 회의",
-    currentAgenda: "메인 안건: MVP 기능 확정",
-    focusStatus: "focus",
-    timer: "25:30",
-    totalTime: "1:15:30",
-    participantCount: 5,
-    agendas: [
-      {
-        id: 1,
-        title: "개최 및 아이스브레이킹",
-        duration: "5분",
-        status: "completed",
-      },
-      {
-        id: 2,
-        title: "지난 주 이슈 리뷰",
-        duration: "10분",
-        status: "completed",
-      },
-      {
-        id: 3,
-        title: "메인 안건: MVP 기능 확정",
-        duration: "30분",
-        status: "current",
-      },
-      {
-        id: 4,
-        title: "업무 분장 및 일정 수립",
-        duration: "10분",
-        status: "pending",
-      },
-      { id: 5, title: "폐회", duration: "5분", status: "pending" },
-    ],
-    participants: [
-      {
-        id: 1,
-        name: "이상현",
-        role: "Frontend Lead",
-        isSpeaking: true,
-        isMicOn: true,
-        isCameraOn: true,
-      },
-      {
-        id: 2,
-        name: "김채윤",
-        role: "Backend Lead",
-        isSpeaking: false,
-        isMicOn: true,
-        isCameraOn: true,
-      },
-      {
-        id: 3,
-        name: "박준영",
-        role: "AI Lead",
-        isSpeaking: false,
-        isMicOn: false,
-        isCameraOn: true,
-      },
-      {
-        id: 4,
-        name: "김성민",
-        role: "Frontend",
-        isSpeaking: false,
-        isMicOn: true,
-        isCameraOn: false,
-      },
-      {
-        id: 5,
-        name: "선영욱",
-        role: "Backend",
-        isSpeaking: false,
-        isMicOn: true,
-        isCameraOn: true,
-      },
-    ],
-    speakQueue: [
-      { id: 1, name: "김채윤", waitTime: "2분 30초" },
-      { id: 2, name: "박준영", waitTime: "0분 10초" },
-    ],
-    transcript: [
-      {
-        speaker: "이상현",
-        text: "이번 MVP 기능 명세에 대해서 다시 한 번 정리가 필요할 것 같습니다. PO 기능까지는 어떻게 생각하시나요?",
-        timestamp: "25:28",
-        isPartial: false,
-      },
-      {
-        speaker: "김채윤",
-        text: "백엔드 쪽에서는 WebRTC 서버 구축이 시간이 좀 걸릴 것으로 예상됩니다.",
-        timestamp: "25:15",
-        isPartial: false,
-      },
-      {
-        speaker: "이상현",
-        text: "네, 알겠습니다. 그럼 OpenVidu 사용을 고려해보는 것은 어떨까요?",
-        timestamp: "24:50",
-        isPartial: true,
-      },
-    ],
-  };
-
-  const getTimerStatus = () => {
+  const getTimerStatus = useCallback(() => {
     if (timerSeconds === 0 && initialTimerSeconds > 0) return "ended";
     if (timerSeconds > 0 && timerSeconds <= 60) return "warning";
     return "normal";
-  };
+  }, [timerSeconds, initialTimerSeconds]);
+
+  // ✅ 현재 안건 / 타이틀은 WS 기반으로 파생
+  const currentAgendaTitle = useMemo(() => {
+    if (!agendas?.length) return "안건이 없습니다";
+    const firstUnchecked = agendas.find((a) => !a.isChecked);
+    return firstUnchecked ? firstUnchecked.title : agendas[0].title;
+  }, [agendas]);
+
+  // ✅ SidePanel speakQueue는 WS queueUsers 형태에 맞춰 변환
+  const speakQueueForSidePanel = useMemo(() => {
+    return (queueUsers || []).map((u) => ({
+      id: `${u.name}-${u.order}`,
+      name: u.name,
+      waitTime: u.enqueuedAt ?? "", // 서버가 time string 준다고 했으니 그대로 사용
+      order: u.order,
+    }));
+  }, [queueUsers]);
+
+  // ✅ AgendaPanel이 기대하는 형태(기존 meetingData.agendas)로 변환
+  const agendasForAgendaPanel = useMemo(() => {
+    return (agendas || []).map((a) => ({
+      id: a.id,
+      title: a.title,
+      status: a.isChecked ? "completed" : "pending",
+      estimatedMinutes: a.estimatedMinutes,
+      sortOrder: a.sortOrder,
+      isChecked: a.isChecked,
+    }));
+  }, [agendas]);
+
+  /**
+   * ✅ 안전장치(중요)
+   * - MeetingRoomPage에서 "STOMP not connected"가 난 이유:
+   *   연결되기 전에 enqueue/agendaAdd 같은 SEND를 때렸기 때문
+   * - 그래서 "UI 이벤트 핸들러"에서 연결 여부 가드 걸어줌
+   */
+  const guardMeetingWs = useCallback(() => {
+    if (!isMeetingWsConnected) {
+      console.warn("[MeetingRoomPage] Meeting WS not connected yet");
+      return false;
+    }
+    return true;
+  }, [isMeetingWsConnected]);
+
+  // ✅ AgendaPanel 이벤트 핸들러 (실제 WS 전송)
+  const handleAgendaAdd = useCallback(() => {
+    if (!guardMeetingWs()) return;
+
+    // 지금은 입력 UI가 없어서 "기본값"으로 추가
+    // AgendaPanel 내부에 입력 모달이 있다면, 그 payload를 여기로 넘기도록 바꾸면 됨.
+    agendaAdd?.({
+      title: "새 안건",
+      sortOrder: (agendas?.length || 0) + 1,
+      estimatedMinutes: 5,
+    });
+
+    // 추가 후 동기화(서버가 add 응답 payload만 준다고 했으니)
+    agendaSync?.();
+  }, [guardMeetingWs, agendaAdd, agendaSync, agendas]);
+
+  const handleAgendaEdit = useCallback(
+    (agenda) => {
+      if (!guardMeetingWs()) return;
+
+      // AgendaPanel에서 agenda 객체를 넘긴다고 가정
+      // title/estimatedMinutes 수정용. sortOrder는 서버 스펙에 없어서 제외
+      agendaUpdate?.({
+        agendaId: agenda.id,
+        title: agenda.title,
+        estimatedMinutes: agenda.estimatedMinutes ?? 5,
+      });
+
+      agendaSync?.();
+    },
+    [guardMeetingWs, agendaUpdate, agendaSync],
+  );
+
+  const handleAgendaToggleCheck = useCallback(
+    (agendaId, isChecked) => {
+      if (!guardMeetingWs()) return;
+
+      agendaCheck?.({ agendaId, isChecked });
+      agendaSync?.();
+    },
+    [guardMeetingWs, agendaCheck, agendaSync],
+  );
+
+  const handleAgendaRemove = useCallback(
+    (agendaId) => {
+      if (!guardMeetingWs()) return;
+
+      agendaRemove?.({ agendaId });
+      agendaSync?.();
+    },
+    [guardMeetingWs, agendaRemove, agendaSync],
+  );
+
+  // ✅ 발언 요청(손들기) -> enqueue
+  const handleSpeakRequest = useCallback(() => {
+    if (!guardMeetingWs()) return;
+
+    enqueue?.();
+    // enqueue 응답으로 users 목록이 올 가능성이 있지만, 안정적으로 한번 더 sync
+    getQueue?.();
+  }, [guardMeetingWs, enqueue, getQueue]);
 
   // Handle media toggle
   const handleMicToggle = () => {
@@ -353,6 +397,20 @@ const MeetingRoomPage = () => {
     );
   }
 
+  // ✅ MeetingInfoDialog 용 데이터(실제 값 기반으로 최소만 구성)
+  const meetingDataForDialog = {
+    title: `Meeting (${meetingCode})`,
+    currentAgenda: currentAgendaTitle,
+    focusStatus: "focus",
+    timer: formatTime(timerSeconds),
+    totalTime: "", // 원하면 회의 시작시간 찍어서 계산 가능
+    participantCount: participants.length,
+    agendas: agendasForAgendaPanel,
+    participants,
+    speakQueue: speakQueueForSidePanel,
+    transcript: [], // STT 붙이면 여기로
+  };
+
   return (
     <Box
       sx={{
@@ -369,13 +427,23 @@ const MeetingRoomPage = () => {
         bottom: 0,
       }}
     >
+      {/* ✅ WS 에러 표시(원하면 UI 위치 조정) */}
+      {meetingWsError && (
+        <Box sx={{ px: 2, pt: 1 }}>
+          <Alert severity="warning">
+            Meeting WS Error:{" "}
+            {meetingWsError?.message || "웹소켓 오류가 발생했습니다."}
+          </Alert>
+        </Box>
+      )}
+
       {/* Viewing Area - 상단 정보 영역 */}
       <Box sx={{ height: "80px", flexShrink: 0 }}>
         <ViewingArea
-          currentAgenda={meetingData.currentAgenda}
-          focusStatus={meetingData.focusStatus}
-          timer={meetingData.timer}
-          totalTime={meetingData.totalTime}
+          currentAgenda={currentAgendaTitle}
+          focusStatus={"focus"}
+          timer={formatTime(timerSeconds)}
+          totalTime={""}
           participantCount={participants.length}
           onInfoClick={() => setMeetingInfoOpen(true)}
           dockedTimerVisible={isTimerVisible && isTimerMinimized}
@@ -394,28 +462,37 @@ const MeetingRoomPage = () => {
           overflow: "hidden",
         }}
       >
+        {/* ✅ AgendaPanel 실제 WS 연결 */}
         <AgendaPanel
-          agendas={meetingData.agendas}
+          agendas={agendasForAgendaPanel}
           isOpen={isAgendaOpen}
           onToggle={() => setIsAgendaOpen(!isAgendaOpen)}
-          onAgendaAdd={() => console.log("Add agenda")}
-          onAgendaEdit={(agenda) => console.log("Edit agenda", agenda)}
+          onAgendaAdd={handleAgendaAdd}
+          onAgendaEdit={handleAgendaEdit}
+          /**
+           * 아래 2개는 AgendaPanel이 이런 props를 받을 때만 사용
+           * - 만약 AgendaPanel에서 체크/삭제 이벤트를 내부에서 안 빼고 있다면,
+           *   AgendaPanel에 onAgendaCheck/onAgendaRemove props를 추가하는게 정석
+           */
+          onAgendaCheck={handleAgendaToggleCheck}
+          onAgendaRemove={handleAgendaRemove}
         />
 
         <VideoPanel
           participants={participants}
           isScreenSharing={isScreenSharing}
-          screenSharerId={isScreenSharing ? 1 : null}
+          screenSharerId={isScreenSharing ? localParticipantId : null}
         />
 
+        {/* ✅ SidePanel에 발언 큐/참가자 전달 */}
         <SidePanel
           activeTab={activeRightTab}
           onTabChange={setActiveRightTab}
           isOpen={isSidePanelOpen}
           onToggle={() => setIsSidePanelOpen(!isSidePanelOpen)}
-          transcript={meetingData.transcript}
-          speakQueue={meetingData.speakQueue}
-          participants={meetingData.participants}
+          transcript={[]} // STT 붙이면 실제 transcript state로 교체
+          speakQueue={speakQueueForSidePanel}
+          participants={participants}
         />
       </Box>
 
@@ -428,7 +505,7 @@ const MeetingRoomPage = () => {
           onMicToggle={handleMicToggle}
           onCameraToggle={handleCameraToggle}
           onScreenShareToggle={() => setIsScreenSharing(!isScreenSharing)}
-          onSpeakRequest={() => console.log("Speak request")}
+          onSpeakRequest={handleSpeakRequest}
           onLeave={handleLeave}
           onTimerClick={() => setIsTimerDialogOpen(true)}
           onSettingsClick={() => setDeviceSettingsOpen(true)}
@@ -439,7 +516,7 @@ const MeetingRoomPage = () => {
       <MeetingInfoDialog
         open={meetingInfoOpen}
         onClose={() => setMeetingInfoOpen(false)}
-        meetingData={meetingData}
+        meetingData={meetingDataForDialog}
       />
 
       {/* 타이머 설정 다이얼로그 */}
@@ -447,16 +524,9 @@ const MeetingRoomPage = () => {
         open={isTimerDialogOpen}
         onClose={() => setIsTimerDialogOpen(false)}
         currentTimer={timerSeconds}
-        onStart={() => {
-          if (timerSeconds <= 0) return;
-          setIsTimerRunning(true);
-          setIsTimerVisible(true);
-          setIsTimerMinimized(false);
-          setIsTimerDialogOpen(false);
-        }}
-        onUpdate={(newTime) => {
-          setTimerSeconds(newTime);
-          setInitialTimerSeconds(newTime);
+        onStart={(totalSeconds) => {
+          // ✅ 기존 인라인 로직 대신 handleTimerStart로 통일(유지보수↑)
+          handleTimerStart(totalSeconds);
         }}
       />
 

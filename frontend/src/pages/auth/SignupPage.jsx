@@ -1,5 +1,5 @@
 /* eslint-disable no-unused-vars */
-import { useState, useCallback } from "react";
+import { useState, useCallback, useEffect, useRef } from "react";
 import { useNavigate, Link as RouterLink } from "react-router-dom";
 import { Stack, Link, Box } from "@mui/material";
 import { useTheme } from "@mui/material/styles";
@@ -10,17 +10,29 @@ import FormError from "../../components/auth/FormError";
 import LoadingButton from "../../components/common/LoadingButton";
 import { authService } from "../../services/authService";
 
-// Debounce hook
+// Debounce hook (useRef 기반으로 안정화)
 const useDebounce = (callback, delay) => {
-  const [timeoutId, setTimeoutId] = useState(null);
+  const callbackRef = useRef(callback);
+  const timeoutRef = useRef(null);
+
+  useEffect(() => {
+    callbackRef.current = callback;
+  }, [callback]);
+
+  useEffect(() => {
+    return () => {
+      if (timeoutRef.current) clearTimeout(timeoutRef.current);
+    };
+  }, []);
 
   return useCallback(
     (...args) => {
-      if (timeoutId) clearTimeout(timeoutId);
-      const id = setTimeout(() => callback(...args), delay);
-      setTimeoutId(id);
+      if (timeoutRef.current) clearTimeout(timeoutRef.current);
+      timeoutRef.current = setTimeout(() => {
+        callbackRef.current(...args);
+      }, delay);
     },
-    [callback, delay, timeoutId],
+    [delay],
   );
 };
 
@@ -38,7 +50,7 @@ const SignupPage = () => {
   const [loading, setLoading] = useState(false);
   const [serverError, setServerError] = useState("");
   const [usernameCheck, setUsernameCheck] = useState({
-    status: null,
+    status: null, // "success" | "error" | null
     message: "",
   });
   const [checkingUsername, setCheckingUsername] = useState(false);
@@ -62,27 +74,38 @@ const SignupPage = () => {
   };
 
   const checkUsernameDuplicate = async (username) => {
-    const error = validateUsername(username);
+    const trimmed = username.trim();
+    const error = validateUsername(trimmed);
+
     if (error) {
       setUsernameCheck({ status: "error", message: error });
       return;
     }
 
     setCheckingUsername(true);
+
     try {
-      const response = await authService.checkDuplicate(username);
-      if (response.isDuplicate) {
-        setUsernameCheck({
-          status: "success",
-          message: "사용 가능한 아이디입니다",
-        });
-      } else {
+      // ✅ 실제 요청이 도는지 확인용 (원하면 유지)
+      // console.log("중복체크 호출:", trimmed);
+
+      const res = await authService.checkDuplicate(trimmed);
+
+      // ✅ axios 응답(res.data) / 커스텀 응답(res) 둘 다 대응
+      const isDuplicate = Boolean(res?.data?.isDuplicate ?? res?.isDuplicate);
+
+      // ✅ isDuplicate === true => 이미 사용 중
+      if (isDuplicate) {
         setUsernameCheck({
           status: "error",
           message: "이미 사용 중인 아이디입니다",
         });
+      } else {
+        setUsernameCheck({
+          status: "success",
+          message: "사용 가능한 아이디입니다",
+        });
       }
-    } catch (error) {
+    } catch (e) {
       setUsernameCheck({
         status: "error",
         message: "중복 확인에 실패했습니다",
@@ -96,9 +119,9 @@ const SignupPage = () => {
 
   const handleChange = (e) => {
     const { name, value } = e.target;
+
     setFormData((prev) => ({ ...prev, [name]: value }));
 
-    // Clear error for this field
     if (errors[name]) {
       setErrors((prev) => ({ ...prev, [name]: "" }));
     }
@@ -107,8 +130,10 @@ const SignupPage = () => {
     // Auto-check username
     if (name === "username") {
       setUsernameCheck({ status: null, message: "" });
-      if (value.trim()) {
-        debouncedCheck(value);
+
+      const trimmed = value.trim();
+      if (trimmed) {
+        debouncedCheck(trimmed);
       }
     }
   };
@@ -132,7 +157,10 @@ const SignupPage = () => {
       newErrors.name = "이름은 최소 2자 이상이어야 합니다";
     }
 
-    if (usernameCheck.status !== "success") {
+    // 중복 체크가 성공이 아니면 막기
+    if (checkingUsername) {
+      newErrors.username = "아이디 중복 확인 중입니다";
+    } else if (usernameCheck.status !== "success") {
       newErrors.username = "아이디 중복 확인이 필요합니다";
     }
 
@@ -143,23 +171,23 @@ const SignupPage = () => {
   const handleSubmit = async (e) => {
     e.preventDefault();
 
-    // if (!validateForm()) return;
+    if (!validateForm()) return;
 
     setLoading(true);
     setServerError("");
 
     try {
       await authService.signup({
-        username: formData.username,
+        username: formData.username.trim(),
         password: formData.password,
-        name: formData.name,
+        name: formData.name.trim(),
       });
-      // Success - redirect to login
+
       navigate("/login", {
         state: { message: "회원가입이 완료되었습니다. 로그인해주세요." },
       });
     } catch (error) {
-      setServerError(error.message || "회원가입에 실패했습니다");
+      setServerError(error?.message || "회원가입에 실패했습니다");
     } finally {
       setLoading(false);
     }
@@ -261,9 +289,7 @@ const SignupPage = () => {
                 color: theme.palette.primary.main,
                 textDecoration: "none",
                 fontSize: "0.9rem",
-                "&:hover": {
-                  textDecoration: "underline",
-                },
+                "&:hover": { textDecoration: "underline" },
               }}
             >
               이미 계정이 있으신가요? 로그인
