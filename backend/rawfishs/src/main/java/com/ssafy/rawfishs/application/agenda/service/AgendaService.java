@@ -6,12 +6,14 @@ import com.ssafy.rawfishs.infrastructure.redis.service.RedisPubSubService;
 import com.ssafy.rawfishs.presentation.websocket.meeting.dto.MeetingDto;
 import com.ssafy.rawfishs.presentation.websocket.util.JsonConverter;
 import lombok.RequiredArgsConstructor;
+import org.springframework.messaging.simp.SimpMessageSendingOperations;
 import org.springframework.stereotype.Service;
 
 import java.util.ArrayList;
 import java.util.List;
 
-import static com.ssafy.rawfishs.presentation.websocket.constants.WebSocketConstants.MEETING_CHANNEL;
+import static com.ssafy.rawfishs.presentation.websocket.constants.WebSocketConstants.MEETING_PRIVATE_CHANNEL;
+import static com.ssafy.rawfishs.presentation.websocket.constants.WebSocketConstants.MEETING_PUBLIC_CHANNEL;
 
 @RequiredArgsConstructor
 @Service
@@ -19,11 +21,13 @@ public class AgendaService {
     private final AgendaRepository agendaRepository;
     private final RedisPubSubService pubSubService;
     private final JsonConverter jsonConverter;
+    private final SimpMessageSendingOperations messageTemplate;
 
-    public void syncAgenda(Long meetingId) {
+    public void syncAgenda(Long meetingId, String name) {
         List<AgendasDto.AgendaDto> agendasDto = agendaRepository.getAgendas(meetingId);
         AgendasDto.Response response =  AgendasDto.Response.of(agendasDto);
-        pubSubService.publish(MEETING_CHANNEL + meetingId, jsonConverter.serialize(response));
+
+        messageTemplate.convertAndSendToUser(name, "/queue" + MEETING_PRIVATE_CHANNEL, response);
     }
 
     public void addAgenda(MeetingDto.Request request, Long meetingId) {
@@ -36,7 +40,7 @@ public class AgendaService {
         CreateAgendaDto.Response responsePayload = CreateAgendaDto.Response.of(agendaId);
         MeetingDto.Response response = MeetingDto.Response.of(request.eventType(), responsePayload);
 
-        pubSubService.publish(MEETING_CHANNEL + meetingId, jsonConverter.serialize(response));
+        pubSubService.publish(MEETING_PUBLIC_CHANNEL + meetingId, jsonConverter.serialize(response));
     }
 
     public void updateAgenda(MeetingDto.Request request, Long meetingId) {
@@ -46,7 +50,7 @@ public class AgendaService {
         agendaRepository.updateAgenda(meetingId, payload.agendaId(), "estimatedMinutes", payload.estimatedMinutes());
 
         MeetingDto.Response response = MeetingDto.Response.of(request.eventType(), null);
-        pubSubService.publish(MEETING_CHANNEL + meetingId, jsonConverter.serialize(response));
+        pubSubService.publish(MEETING_PUBLIC_CHANNEL + meetingId, jsonConverter.serialize(response));
     }
 
     public void removeAgenda(MeetingDto.Request request, Long meetingId) {
@@ -57,7 +61,7 @@ public class AgendaService {
         agendaRepository.deleteAgenda(meetingId, payload.agendaId());
 
         MeetingDto.Response response = MeetingDto.Response.of(request.eventType(), null);
-        pubSubService.publish(MEETING_CHANNEL + meetingId, jsonConverter.serialize(response));
+        pubSubService.publish(MEETING_PUBLIC_CHANNEL + meetingId, jsonConverter.serialize(response));
     }
 
     public void checkAgenda(MeetingDto.Request request, Long meetingId) {
@@ -66,7 +70,7 @@ public class AgendaService {
         agendaRepository.updateAgenda(meetingId, payload.agendaId(), "isChecked",payload.isChecked());
 
         MeetingDto.Response response = MeetingDto.Response.of(request.eventType(), null);
-        pubSubService.publish(MEETING_CHANNEL + meetingId, jsonConverter.serialize(response));
+        pubSubService.publish(MEETING_PUBLIC_CHANNEL + meetingId, jsonConverter.serialize(response));
     }
 
     public CreateAgendasDto.Response registerAgendas(List<CreateAgendasDto.Request> requests, Long meetingId) {

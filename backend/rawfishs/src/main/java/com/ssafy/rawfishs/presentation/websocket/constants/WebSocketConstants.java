@@ -6,7 +6,8 @@ import lombok.NoArgsConstructor;
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
 public final class WebSocketConstants {
     // 회의 채널
-    public static final String MEETING_CHANNEL = "/meetings/";
+    public static final String MEETING_PUBLIC_CHANNEL = "/meetings/"; // public
+    public static final String MEETING_PRIVATE_CHANNEL = "/meeting"; // private
 
     // 에러 채널
     public static final String ERROR_CHANNEL = "/error";
