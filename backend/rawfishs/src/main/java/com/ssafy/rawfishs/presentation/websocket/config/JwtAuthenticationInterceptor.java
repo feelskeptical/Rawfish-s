@@ -51,6 +51,11 @@ public class JwtAuthenticationInterceptor implements ChannelInterceptor {
 
             // 해당 회의에 권한이 있는지 확인
             String destination = accessor.getDestination();
+
+            if (destination.equals("/user/queue/error")) { // TODO: 나중에 코드 수정 ㅎ
+                return message;
+            }
+
             String[] parts = destination.split("/");
             Long meetingId = Long.parseLong(parts[parts.length - 1]);
 
