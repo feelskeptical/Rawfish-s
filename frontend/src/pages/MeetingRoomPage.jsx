@@ -26,16 +26,23 @@ const MeetingRoomPage = () => {
   const { roomId: meetingCode } = useParams();
 
   // Get nickname, media settings, and token from router state
-  const { nickname, videoEnabled, audioEnabled, token, roomUrl, isHost, isFirstJoin } =
-    location.state || {
-      nickname: "Guest",
-      videoEnabled: true,
-      audioEnabled: true,
-      token: null,
-      roomUrl: null,
-      isHost: false,
-      isFirstJoin: false,
-    };
+  const {
+    nickname,
+    videoEnabled,
+    audioEnabled,
+    token,
+    roomUrl,
+    isHost,
+    isFirstJoin,
+  } = location.state || {
+    nickname: "Guest",
+    videoEnabled: true,
+    audioEnabled: true,
+    token: null,
+    roomUrl: null,
+    isHost: false,
+    isFirstJoin: false,
+  };
 
   // OpenVidu hook
   const {
@@ -78,6 +85,12 @@ const MeetingRoomPage = () => {
 
   const localParticipantId = participants.find((p) => p.isLocal)?.id || null;
 
+  const isMeetingWsEnabled = useMemo(() => {
+    // ✅ 최소 조건: meetingCode가 있고, OpenVidu 세션 연결이 끝난 뒤에만 WS 연결 시도
+    // (회의방 생성/권한이 더 필요하면 여기 조건을 더 빡세게 잡으면 됨)
+    return Boolean(wsBaseUrl && meetingCode && sessionState.isConnected);
+  }, [meetingCode, sessionState.isConnected]);
+
   // ✅ Meeting WebSocket hook
   const {
     isConnected: isMeetingWsConnected,
@@ -95,6 +108,7 @@ const MeetingRoomPage = () => {
     wsBaseUrl,
     joinCode: meetingCode, // 지금은 meetingCode를 joinCode로 쓰는 형태
     meetingId: meetingCode, // 백엔드가 meetingId를 따로 주면 그걸로 교체
+    enabled: isMeetingWsEnabled, // ✅ 핵심: 준비 전에는 연결 시도 자체를 하지 않음
   });
 
   // ✅ WS 연결 초기 동기화
@@ -578,7 +592,7 @@ const MeetingRoomPage = () => {
         joinCode={meetingCode}
         title="회의 초대"
       />
-      
+
       {/* 초대 링크 복사 Toast */}
       <Snackbar
         open={inviteToastOpen}
