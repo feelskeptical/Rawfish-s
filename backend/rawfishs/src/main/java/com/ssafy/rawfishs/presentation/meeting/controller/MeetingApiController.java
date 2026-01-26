@@ -17,7 +17,7 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @RequestMapping("/api/v1/meetings")
 @RequiredArgsConstructor
-public class MeetingController implements MeetingApi {
+public class MeetingApiController implements MeetingApi {
     private final MeetingService meetingService;
 
     @Override
