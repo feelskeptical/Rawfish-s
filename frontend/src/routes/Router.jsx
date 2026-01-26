@@ -5,6 +5,7 @@ import JoinMeetingFlowPage from "../pages/JoinMeetingFlowPage";
 import CreateMeetingFlowPage from "../pages/CreateMeetingFlowPage";
 import MeetingSummaryPage from "../pages/MeetingSummaryPage";
 import MeetingRoomPage from "../pages/MeetingRoomPage";
+import MeetingEndPage from "../pages/MeetingEndPage";
 import LoginPage from "../pages/auth/LoginPage";
 import SignupPage from "../pages/auth/SignupPage";
 import MediaSetupPage from "../pages/MediaSetupPage";
@@ -20,6 +21,7 @@ const AppRouter = () => {
       <Route path="/create" element={<CreateMeetingFlowPage />} />
       <Route path="/media-setup" element={<MediaSetupPage />} />
       <Route path="/meeting/:roomId" element={<MeetingRoomPage />} />
+      <Route path="/meeting/:roomId/end" element={<MeetingEndPage />} />
       <Route path="/summary" element={<MeetingSummaryPage />} />
     </Routes>
   );

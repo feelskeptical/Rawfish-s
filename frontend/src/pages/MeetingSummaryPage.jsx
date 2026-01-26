@@ -153,11 +153,11 @@ const MeetingSummaryPage = () => {
       sx={{
         minHeight: "100vh",
         bgcolor: theme.palette.background.default,
-        py: { xs: 4, sm: 6, md: 8 },
+        py: { xs: 2, sm: 3, md: 4 },
         overflow: "auto",
       }}
     >
-      <Container maxWidth="lg">
+      <Container maxWidth="xl">
         <motion.div
           initial="hidden"
           animate="visible"
@@ -165,7 +165,7 @@ const MeetingSummaryPage = () => {
         >
           {/* Header */}
           <motion.div variants={itemVariants}>
-            <Box sx={{ mb: 4 }}>
+            <Box sx={{ mb: 2 }}>
               <Box
                 sx={{
                   display: "flex",
@@ -514,23 +514,19 @@ const MeetingSummaryPage = () => {
                           <Box
                             key={index}
                             sx={{
-                              p: 3,
-                              borderRadius: 2,
-                              bgcolor: theme.palette.background.paper,
-                              border: `1px solid ${theme.palette.border.primary}`,
+                              py: 1,
                             }}
                           >
                             <Box
                               sx={{
                                 display: "flex",
                                 alignItems: "center",
-                                gap: 2,
-                                mb: 1,
-                                flexWrap: "wrap",
+                                gap: 1.5,
+                                mb: 0.5,
                               }}
                             >
                               <Typography
-                                variant="subtitle1"
+                                variant="subtitle2"
                                 sx={{
                                   fontWeight: 600,
                                   color: theme.palette.primary.main,
@@ -546,8 +542,8 @@ const MeetingSummaryPage = () => {
                                     theme.palette.text.disabled,
                                     0.1,
                                   ),
-                                  px: 1.5,
-                                  py: 0.5,
+                                  px: 1,
+                                  py: 0.25,
                                   borderRadius: 1,
                                 }}
                               >
@@ -555,10 +551,10 @@ const MeetingSummaryPage = () => {
                               </Typography>
                             </Box>
                             <Typography
-                              variant="body1"
+                              variant="body2"
                               sx={{
                                 color: theme.palette.text.primary,
-                                lineHeight: 1.7,
+                                lineHeight: 1.6,
                               }}
                             >
                               {item.text}

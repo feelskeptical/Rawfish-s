@@ -122,7 +122,7 @@ const MeetingRoomPage = () => {
     // 브라우저가 정리할 시간을 주기 위해 약간의 delay
     await new Promise((resolve) => setTimeout(resolve, 100));
 
-    navigate(`/summary`);
+    navigate(`/meeting/${meetingCode}/end`);
   }, [navigate, meetingCode, leaveSession]);
 
   // 타이머 로직
