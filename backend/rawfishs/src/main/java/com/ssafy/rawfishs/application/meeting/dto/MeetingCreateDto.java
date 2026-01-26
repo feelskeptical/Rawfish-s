@@ -25,9 +25,6 @@ public class MeetingCreateDto {
             @Schema(description = "Join code", example = "AB12CD34")
             String joinCode,
 
-            @Schema(description = "Room url", example = "wss://livekit.example.com/AB12CD34")
-            String roomUrl,
-
             @Schema(description = "Host token", example = "eyJhbGciOiJIUzI1NiJ9...")
             String token,
 

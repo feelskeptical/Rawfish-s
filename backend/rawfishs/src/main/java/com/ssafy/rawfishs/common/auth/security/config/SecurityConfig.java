@@ -29,11 +29,6 @@ import static org.springframework.http.HttpMethod.*;
 @Configuration
 @EnableWebSecurity
 public class SecurityConfig {
-    private static final String[] PUBLIC_ENDPOINTS = {
-            "/api/v1/auth/**", "/v3/api-docs/**", "/swagger-ui/**", "/swagger-resources/**",
-            "/api/v1/users/check-duplicate","/ws-connect/**"
-    };
-
     @Value("${was.cors-allow-origins}")
     private List<String> corsOrigins;
 
