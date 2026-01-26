@@ -23,9 +23,10 @@ public class AgendaService {
     private final JsonConverter jsonConverter;
     private final SimpMessageSendingOperations messageTemplate;
 
-    public void syncAgenda(Long meetingId, String name) {
+    public void syncAgenda(MeetingDto.Request request, Long meetingId, String name) {
         List<AgendasDto.AgendaDto> agendasDto = agendaRepository.getAgendas(meetingId);
-        AgendasDto.Response response =  AgendasDto.Response.of(agendasDto);
+        AgendasDto.Response payload =  AgendasDto.Response.of(agendasDto);
+        MeetingDto.Response response = MeetingDto.Response.of(request.eventType(), payload);
 
         messageTemplate.convertAndSendToUser(name, "/queue" + MEETING_PRIVATE_CHANNEL, response);
     }
@@ -37,30 +38,37 @@ public class AgendaService {
         // 해당 agenda에 대한 정보 저장
         agendaRepository.saveAgenda(meetingId, agendaId, requestPayload.toMap());
 
-        CreateAgendaDto.Response responsePayload = CreateAgendaDto.Response.of(agendaId);
-        MeetingDto.Response response = MeetingDto.Response.of(request.eventType(), responsePayload);
+        List<AgendasDto.AgendaDto> agendasDto = agendaRepository.getAgendas(meetingId);
+        AgendasDto.Response payload =  AgendasDto.Response.of(agendasDto);
+        MeetingDto.Response response = MeetingDto.Response.of(request.eventType(), payload);
 
         pubSubService.publish(MEETING_PUBLIC_CHANNEL + meetingId, jsonConverter.serialize(response));
     }
 
     public void updateAgenda(MeetingDto.Request request, Long meetingId) {
-        UpdateAgendaDto.Request payload = jsonConverter.convert(request.payload(), UpdateAgendaDto.Request.class);
+        UpdateAgendaDto.Request requestPayload = jsonConverter.convert(request.payload(), UpdateAgendaDto.Request.class);
         // 현재 안건의 특정 필드에 대해 수정
-        agendaRepository.updateAgenda(meetingId, payload.agendaId(), "title",payload.title());
-        agendaRepository.updateAgenda(meetingId, payload.agendaId(), "estimatedMinutes", payload.estimatedMinutes());
+        agendaRepository.updateAgenda(meetingId, requestPayload.agendaId(), "title",requestPayload.title());
+        agendaRepository.updateAgenda(meetingId, requestPayload.agendaId(), "estimatedMinutes", requestPayload.estimatedMinutes());
 
-        MeetingDto.Response response = MeetingDto.Response.of(request.eventType(), null);
+        List<AgendasDto.AgendaDto> agendasDto = agendaRepository.getAgendas(meetingId);
+        AgendasDto.Response responsePayload =  AgendasDto.Response.of(agendasDto);
+        MeetingDto.Response response = MeetingDto.Response.of(request.eventType(), responsePayload);
+
         pubSubService.publish(MEETING_PUBLIC_CHANNEL + meetingId, jsonConverter.serialize(response));
     }
 
     public void removeAgenda(MeetingDto.Request request, Long meetingId) {
-        DeleteAgendaDto.Request payload = jsonConverter.convert(request.payload(), DeleteAgendaDto.Request.class);
+        DeleteAgendaDto.Request requestPayload = jsonConverter.convert(request.payload(), DeleteAgendaDto.Request.class);
         // 안건 목록에서 삭제
-        agendaRepository.deleteAgendas(meetingId, payload.agendaId());
+        agendaRepository.deleteAgendas(meetingId, requestPayload.agendaId());
         // 안건 정보 삭제
-        agendaRepository.deleteAgenda(meetingId, payload.agendaId());
+        agendaRepository.deleteAgenda(meetingId, requestPayload.agendaId());
 
-        MeetingDto.Response response = MeetingDto.Response.of(request.eventType(), null);
+        List<AgendasDto.AgendaDto> agendasDto = agendaRepository.getAgendas(meetingId);
+        AgendasDto.Response responsePayload =  AgendasDto.Response.of(agendasDto);
+        MeetingDto.Response response = MeetingDto.Response.of(request.eventType(), responsePayload);
+
         pubSubService.publish(MEETING_PUBLIC_CHANNEL + meetingId, jsonConverter.serialize(response));
     }
 
@@ -69,7 +77,10 @@ public class AgendaService {
 
         agendaRepository.updateAgenda(meetingId, payload.agendaId(), "isChecked",payload.isChecked());
 
-        MeetingDto.Response response = MeetingDto.Response.of(request.eventType(), null);
+        List<AgendasDto.AgendaDto> agendasDto = agendaRepository.getAgendas(meetingId);
+        AgendasDto.Response responsePayload =  AgendasDto.Response.of(agendasDto);
+        MeetingDto.Response response = MeetingDto.Response.of(request.eventType(), responsePayload);
+
         pubSubService.publish(MEETING_PUBLIC_CHANNEL + meetingId, jsonConverter.serialize(response));
     }
 

@@ -51,7 +51,7 @@ public class MeetingController {
                 agendaService.checkAgenda(request, meetingId);
                 break;
             case AGENDA_SYNC:
-                agendaService.syncAgenda(meetingId, principal.getName());
+                agendaService.syncAgenda(request, meetingId, principal.getName());
                 break;
 
             case STT_SYNC:
