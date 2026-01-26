@@ -23,6 +23,10 @@ import java.security.SecureRandom;
 import java.time.Duration;
 import java.util.Map;
 
+import static com.ssafy.rawfishs.presentation.websocket.constants.WebSocketConstants.MEETING_PARTICIPANTS_REDIS_KEY;
+import static com.ssafy.rawfishs.presentation.websocket.constants.WebSocketConstants.MEETING_USER_REDIS_KEY;
+import static com.ssafy.rawfishs.presentation.websocket.constants.WebSocketConstants.USER_MEETING_REDIS_KEY;
+
 @Service
 @RequiredArgsConstructor
 public class MeetingService {
@@ -109,9 +113,9 @@ public class MeetingService {
     }
 
     private void saveParticipantCache(Long meetingId, User user, String nickname) {
-        String participantsKey = "meeting:%d:participants".formatted(meetingId);
-        String userKey = "meeting:%d:user:%d".formatted(meetingId, user.getId());
-        String userMeetingKey = "user:%d:meeting".formatted(user.getId());
+        String participantsKey = String.format(MEETING_PARTICIPANTS_REDIS_KEY, meetingId);
+        String userKey = String.format(MEETING_USER_REDIS_KEY, meetingId, user.getId());
+        String userMeetingKey = String.format(USER_MEETING_REDIS_KEY, user.getId());
 
         redisOperator.set(participantsKey, String.valueOf(user.getId()));
         redisOperator.hPutAll(userKey, Map.of(
