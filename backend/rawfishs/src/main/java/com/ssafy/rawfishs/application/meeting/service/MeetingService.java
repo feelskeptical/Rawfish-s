@@ -74,7 +74,7 @@ public class MeetingService {
                 .build();
         meetingParticipantRepository.save(hostParticipant);
         saveParticipantCache(savedMeeting.getId(), hostUser, request.nickname());
-        String token = createToken(roomName, username);
+        String token = createToken(roomName, request.nickname());
 
         return new MeetingCreateDto.Response(
                 savedMeeting.getId(),
