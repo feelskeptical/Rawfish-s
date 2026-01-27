@@ -9,12 +9,19 @@ from fastapi.responses import HTMLResponse
 from whisperlivekit import (AudioProcessor, TranscriptionEngine,
                             get_inline_ui_html, parse_args)
 import os
+import redis.asyncio as redis
 from whisperlivekit.redis_client import RedisClient
 from whisperlivekit.stt_stream_publisher import STTStreamPublisher
 
-redis_client = RedisClient(
-    host=os.getenv("REDIS_HOST", "localhost"),
-    port=int(os.getenv("REDIS_PORT", "6379")),
+# redis_client = RedisClient(
+#     host=os.getenv("REDIS_HOST", "localhost"),
+#     port=int(os.getenv("REDIS_PORT", "6379")),
+# )
+
+# 외부 레디스 연결
+redis_client = redis.from_url(
+    os.environ["REDIS_URL"],
+    decode_responses=True
 )
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s - %(levelname)s - %(message)s")

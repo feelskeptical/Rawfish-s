@@ -106,7 +106,7 @@ async def summarize_text_stub(text: str) -> Tuple[str, List[str]]:
             else:
                 summary = content.strip()
                 keywords = ""
-                
+
             print(f"result: {result}")
             print(f"summary: {summary}")
 
@@ -152,7 +152,7 @@ class Rollup5mWorker:
         self.max_chars = max_chars
 
         self.final_stream_key = f"stt:{meeting_id}:final:stream"
-        self.rollup_5m_key = f"meeting:{meeting_id}:mem:rollup:5m"
+        self.rollup_5m_key = f"summary:{meeting_id}:mem:rollup:5m"
 
         # 마지막으로 저장한 "5분 버킷 시작 시각"
         self._last_bucket_start: int = 0

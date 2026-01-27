@@ -144,7 +144,7 @@ class Rollup5mBucketWorker:
         self.max_chars = max_chars
 
         self.final_stream_key = f"stt:{meeting_id}:final:stream"
-        self.rollup_5m_key = f"meeting:{meeting_id}:mem:rollup:5m"
+        self.rollup_5m_key = f"summary:{meeting_id}:mem:rollup:5m"
 
         # 마지막으로 "확정 저장한 버킷 시작 시각"
         self._last_finalized_bucket_start: int = 0
