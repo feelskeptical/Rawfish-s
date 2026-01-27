@@ -104,6 +104,7 @@ const MeetingRoomPage = () => {
     agendaUpdate,
     agendaRemove,
     agendaCheck,
+    agendaReorder,
   } = useMeetingSocket({
     wsBaseUrl,
     joinCode: meetingCode, // 지금은 meetingCode를 joinCode로 쓰는 형태
@@ -263,7 +264,8 @@ const MeetingRoomPage = () => {
     return (agendas || []).map((a) => ({
       id: a.id,
       title: a.title,
-      status: a.isChecked ? "completed" : "pending",
+      status: a.status || (a.isChecked ? "completed" : "pending"),
+      duration: a.duration || `${a.estimatedMinutes || 5}분`,
       estimatedMinutes: a.estimatedMinutes,
       sortOrder: a.sortOrder,
       isChecked: a.isChecked,
@@ -277,6 +279,10 @@ const MeetingRoomPage = () => {
    * - 그래서 "UI 이벤트 핸들러"에서 연결 여부 가드 걸어줌
    */
   const guardMeetingWs = useCallback(() => {
+    // Mock 모드에서는 항상 통과
+    const isMockMode = import.meta.env.VITE_MOCK_MODE === "true";
+    if (isMockMode) return true;
+
     if (!isMeetingWsConnected) {
       console.warn("[MeetingRoomPage] Meeting WS not connected yet");
       return false;
@@ -335,6 +341,14 @@ const MeetingRoomPage = () => {
       agendaSync?.();
     },
     [guardMeetingWs, agendaRemove, agendaSync],
+  );
+
+  // ✅ 안건 순서 변경 (드래그 앤 드롭)
+  const handleAgendaReorder = useCallback(
+    (reorderedAgendas) => {
+      agendaReorder?.(reorderedAgendas);
+    },
+    [agendaReorder],
   );
 
   // ✅ 발언 요청(손들기) -> enqueue
@@ -507,6 +521,7 @@ const MeetingRoomPage = () => {
            */
           onAgendaCheck={handleAgendaToggleCheck}
           onAgendaRemove={handleAgendaRemove}
+          onAgendaReorder={handleAgendaReorder}
         />
 
         <VideoPanel
