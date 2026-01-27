@@ -5,14 +5,18 @@ import {
   Box,
   IconButton,
   Button,
-  Menu,
   MenuItem,
+  MenuList,
+  Paper,
+  Popper,
+  ClickAwayListener,
+  Grow,
   useTheme,
 } from '@mui/material';
 import { alpha } from '@mui/material/styles';
 import { User, LogOut, Home } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
-import { useState } from 'react';
+import { useState, useRef } from 'react';
 
 const AppHeader = ({
   username,
@@ -22,23 +26,27 @@ const AppHeader = ({
 }) => {
   const theme = useTheme();
   const navigate = useNavigate();
-  const [anchorEl, setAnchorEl] = useState(null);
+  const [open, setOpen] = useState(false);
+  const anchorRef = useRef(null);
 
-  const handleMenuOpen = (event) => {
-    setAnchorEl(event.currentTarget);
+  const handleMenuToggle = () => {
+    setOpen((prevOpen) => !prevOpen);
   };
 
-  const handleMenuClose = () => {
-    setAnchorEl(null);
+  const handleMenuClose = (event) => {
+    if (anchorRef.current && anchorRef.current.contains(event.target)) {
+      return;
+    }
+    setOpen(false);
   };
 
   const handleLogoutClick = () => {
-    handleMenuClose();
+    setOpen(false);
     onLogout();
   };
 
   const handleHomeClick = () => {
-    handleMenuClose();
+    setOpen(false);
     navigate('/mypage');
   };
 
@@ -87,7 +95,8 @@ const AppHeader = ({
             {variant === 'menu' ? (
               <>
                 <IconButton
-                  onClick={handleMenuOpen}
+                  ref={anchorRef}
+                  onClick={handleMenuToggle}
                   sx={{
                     bgcolor: alpha(theme.palette.primary.main, 0.1),
                     '&:hover': {
@@ -97,44 +106,57 @@ const AppHeader = ({
                 >
                   <User size={20} color={theme.palette.primary.main} />
                 </IconButton>
-                <Menu
-                  anchorEl={anchorEl}
-                  open={Boolean(anchorEl)}
-                  onClose={handleMenuClose}
-                  PaperProps={{
-                    sx: {
-                      bgcolor: theme.palette.background.card,
-                      border: `1px solid ${theme.palette.border.primary}`,
-                      mt: 1,
-                      minWidth: 180,
-                    },
-                  }}
-                  transformOrigin={{ horizontal: 'right', vertical: 'top' }}
-                  anchorOrigin={{ horizontal: 'right', vertical: 'bottom' }}
+                <Popper
+                  open={open}
+                  anchorEl={anchorRef.current}
+                  placement="bottom-end"
+                  transition
+                  disablePortal
+                  sx={{ zIndex: 1300 }}
                 >
-                  <MenuItem
-                    onClick={handleHomeClick}
-                    sx={{
-                      gap: 1.5,
-                      color: theme.palette.text.primary,
-                      py: 1.5,
-                    }}
-                  >
-                    <User size={18} />
-                    마이페이지
-                  </MenuItem>
-                  <MenuItem
-                    onClick={handleLogoutClick}
-                    sx={{
-                      gap: 1.5,
-                      color: theme.palette.error.main,
-                      py: 1.5,
-                    }}
-                  >
-                    <LogOut size={18} />
-                    로그아웃
-                  </MenuItem>
-                </Menu>
+                  {({ TransitionProps }) => (
+                    <Grow {...TransitionProps} style={{ transformOrigin: 'right top' }}>
+                      <Paper
+                        elevation={0}
+                        sx={{
+                          bgcolor: theme.palette.background.card,
+                          border: `1px solid ${theme.palette.border.primary}`,
+                          mt: 1,
+                          minWidth: 180,
+                          borderRadius: '12px',
+                          boxShadow: '0 4px 20px rgba(0,0,0,0.3)',
+                        }}
+                      >
+                        <ClickAwayListener onClickAway={handleMenuClose}>
+                          <MenuList autoFocusItem={open}>
+                            <MenuItem
+                              onClick={handleHomeClick}
+                              sx={{
+                                gap: 1.5,
+                                color: theme.palette.text.primary,
+                                py: 1.5,
+                              }}
+                            >
+                              <User size={18} />
+                              마이페이지
+                            </MenuItem>
+                            <MenuItem
+                              onClick={handleLogoutClick}
+                              sx={{
+                                gap: 1.5,
+                                color: theme.palette.error.main,
+                                py: 1.5,
+                              }}
+                            >
+                              <LogOut size={18} />
+                              로그아웃
+                            </MenuItem>
+                          </MenuList>
+                        </ClickAwayListener>
+                      </Paper>
+                    </Grow>
+                  )}
+                </Popper>
               </>
             ) : (
               <Button
