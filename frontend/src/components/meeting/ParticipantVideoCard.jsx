@@ -27,12 +27,28 @@ const ParticipantVideoCard = ({ participant, compact = false }) => {
 
       if (!videoElement) return;
 
+      console.log(`🎥 [${participant.name}] Attaching video:`, {
+        hasVideoTracks: !!livekitParticipant.videoTracks,
+        videoTracksCount: livekitParticipant.videoTracks?.size,
+        isCameraOn: participant.isCameraOn,
+        isLocal: participant.isLocal,
+      });
+
       // Get video track (check if videoTracks exists)
       if (livekitParticipant.videoTracks) {
         const videoPublication = Array.from(livekitParticipant.videoTracks.values())[0];
+        console.log(`📹 [${participant.name}] Video publication:`, {
+          hasPublication: !!videoPublication,
+          hasTrack: !!videoPublication?.track,
+          isCameraOn: participant.isCameraOn,
+        });
+
         if (videoPublication && videoPublication.track && participant.isCameraOn) {
           const videoTrack = videoPublication.track;
+          console.log(`✅ [${participant.name}] Attaching video track`);
           videoTrack.attach(videoElement);
+        } else if (videoPublication && videoPublication.track && !participant.isCameraOn) {
+          console.warn(`⚠️ [${participant.name}] Video track exists but isCameraOn is false!`);
         }
       }
 

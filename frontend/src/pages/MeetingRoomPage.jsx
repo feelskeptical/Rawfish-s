@@ -45,6 +45,8 @@ const MeetingRoomPage = () => {
     isFirstJoin: false,
   };
 
+  console.log('🔍 MeetingRoomPage received:', { nickname, videoEnabled, audioEnabled, token, roomUrl, isHost, isFirstJoin });
+
   // OpenVidu hook
   const {
     participants,
@@ -87,10 +89,13 @@ const MeetingRoomPage = () => {
   const localParticipantId = participants.find((p) => p.isLocal)?.id || null;
 
   const isMeetingWsEnabled = useMemo(() => {
+    // ⚠️ TEMPORARILY DISABLED - WebSocket 백엔드 문제 해결 전까지 비활성화
+    return false;
+
     // ✅ 최소 조건: meetingCode가 있고, OpenVidu 세션 연결이 끝난 뒤에만 WS 연결 시도
     // (회의방 생성/권한이 더 필요하면 여기 조건을 더 빡세게 잡으면 됨)
-    return Boolean(wsBaseUrl && meetingCode && sessionState.isConnected);
-  }, [meetingCode, sessionState.isConnected]);
+    // return Boolean(wsBaseUrl && meetingCode && sessionState.isConnected);
+  }, []);
 
   // ✅ Meeting WebSocket hook
   const {
@@ -173,6 +178,7 @@ const MeetingRoomPage = () => {
   useEffect(() => {
     const initSession = async () => {
       try {
+        console.log('🔍 MeetingRoomPage calling joinSession with:', { meetingCode, nickname, videoEnabled, audioEnabled, token });
         // Pass token if available (from meeting creation)
         await joinSession(
           meetingCode,

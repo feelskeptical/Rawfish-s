@@ -78,9 +78,14 @@ const CreateMeetingPage = () => {
         agendas: filteredAgendas,
       });
 
+      console.log('🔍 Full backend response:', response);
+      console.log('🔍 response.data:', response.data);
+
       // Extract token and joinCode from response
       const { token, joinCode, roomUrl } = response.data || {};
       const meetingCode = joinCode || response.roomId;
+
+      console.log('🔍 Extracted values:', { token, joinCode, roomUrl, meetingCode });
 
       // Navigate to media setup first, then to meeting room
       navigate("/media-setup", {
