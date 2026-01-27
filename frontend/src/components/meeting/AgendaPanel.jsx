@@ -1,11 +1,13 @@
 import React from 'react';
 import { Box, Stack, Typography, IconButton, Tooltip } from '@mui/material';
+import { useTheme, alpha } from '@mui/material/styles';
 import { CheckCircle2, Circle, Clock, Plus, Edit3, PanelLeftClose, PanelLeftOpen, List } from 'lucide-react';
 
 const AgendaPanel = ({ agendas, onAgendaAdd, onAgendaEdit, isOpen, onToggle }) => {
+  const theme = useTheme();
   const getStatusIcon = (status) => {
     if (status === 'completed') {
-      return <CheckCircle2 size={20} color="#10b981" fill="#10b981" />;
+      return <CheckCircle2 size={20} color={theme.palette.success.main} fill={theme.palette.success.main} />;
     } else if (status === 'current') {
       return (
         <Box
@@ -13,7 +15,7 @@ const AgendaPanel = ({ agendas, onAgendaAdd, onAgendaEdit, isOpen, onToggle }) =
             width: 20,
             height: 20,
             borderRadius: '50%',
-            bgcolor: '#14b8a6',
+            bgcolor: theme.palette.primary.main,
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
@@ -30,19 +32,19 @@ const AgendaPanel = ({ agendas, onAgendaAdd, onAgendaEdit, isOpen, onToggle }) =
         </Box>
       );
     }
-    return <Circle size={20} color="#4b5563" />;
+    return <Circle size={20} color={theme.palette.text.hint} />;
   };
 
   const getStatusStyle = (status) => {
     if (status === 'completed') {
       return {
-        bgcolor: 'rgba(16, 185, 129, 0.05)',
-        border: '1px solid rgba(16, 185, 129, 0.2)',
+        bgcolor: alpha(theme.palette.success.main, 0.05),
+        border: `1px solid ${alpha(theme.palette.success.main, 0.2)}`,
       };
     } else if (status === 'current') {
       return {
-        bgcolor: 'rgba(20, 184, 166, 0.1)',
-        border: '1px solid rgba(20, 184, 166, 0.3)',
+        bgcolor: alpha(theme.palette.primary.main, 0.1),
+        border: `1px solid ${alpha(theme.palette.primary.main, 0.3)}`,
       };
     }
     return {
@@ -57,8 +59,8 @@ const AgendaPanel = ({ agendas, onAgendaAdd, onAgendaEdit, isOpen, onToggle }) =
       <Box
         sx={{
           width: '64px',
-          bgcolor: '#0f1419',
-          borderRight: '1px solid #1f2937',
+          bgcolor: theme.palette.background.elevated,
+          borderRight: `1px solid ${theme.palette.border.primary}`,
           display: 'flex',
           flexDirection: 'column',
           alignItems: 'center',
@@ -77,23 +79,23 @@ const AgendaPanel = ({ agendas, onAgendaAdd, onAgendaEdit, isOpen, onToggle }) =
             borderRadius: '12px',
             transition: 'all 0.2s',
             '&:hover': {
-              bgcolor: 'rgba(20, 184, 166, 0.1)',
-              '& .icon': { color: '#14b8a6' },
-              '& .text': { color: '#14b8a6' },
+              bgcolor: alpha(theme.palette.primary.main, 0.1),
+              '& .icon': { color: theme.palette.primary.main },
+              '& .text': { color: theme.palette.primary.main },
             },
           }}
         >
           <PanelLeftOpen
             size={22}
             className="icon"
-            style={{ color: '#9ca3af', transition: 'color 0.2s' }}
+            style={{ color: theme.palette.text.disabled, transition: 'color 0.2s' }}
           />
           <Typography
             className="text"
             sx={{
               fontSize: '10px',
               fontWeight: 600,
-              color: '#6b7280',
+              color: theme.palette.text.hint,
               mt: 0.5,
               letterSpacing: '0.5px',
               transition: 'color 0.2s',
@@ -114,7 +116,7 @@ const AgendaPanel = ({ agendas, onAgendaAdd, onAgendaEdit, isOpen, onToggle }) =
                   borderRadius: '8px',
                   transition: 'all 0.2s',
                   '&:hover': {
-                    bgcolor: 'rgba(20, 184, 166, 0.1)',
+                    bgcolor: alpha(theme.palette.primary.main, 0.1),
                   },
                 }}
                 onClick={onToggle}
@@ -134,8 +136,8 @@ const AgendaPanel = ({ agendas, onAgendaAdd, onAgendaEdit, isOpen, onToggle }) =
       sx={{
         width: '280px',
         flexShrink: 0,
-        bgcolor: '#0f1419',
-        borderRight: '1px solid #1f2937',
+        bgcolor: theme.palette.background.elevated,
+        borderRight: `1px solid ${theme.palette.border.primary}`,
         display: 'flex',
         flexDirection: 'column',
         overflow: 'hidden',
@@ -146,7 +148,7 @@ const AgendaPanel = ({ agendas, onAgendaAdd, onAgendaEdit, isOpen, onToggle }) =
       <Box
         sx={{
           p: 2.5,
-          borderBottom: '1px solid #1f2937',
+          borderBottom: `1px solid ${theme.palette.border.primary}`,
         }}
       >
         <Stack direction="row" justifyContent="space-between" alignItems="center" mb={1}>
@@ -164,7 +166,7 @@ const AgendaPanel = ({ agendas, onAgendaAdd, onAgendaEdit, isOpen, onToggle }) =
               size="small"
               onClick={onToggle}
               sx={{
-                color: '#6b7280',
+                color: theme.palette.text.hint,
                 '&:hover': { color: 'white' },
               }}
             >
@@ -176,7 +178,7 @@ const AgendaPanel = ({ agendas, onAgendaAdd, onAgendaEdit, isOpen, onToggle }) =
           <Typography
             sx={{
               fontSize: '13px',
-              color: '#6b7280',
+              color: theme.palette.text.hint,
             }}
           >
             {agendas.filter(a => a.status === 'completed').length} / {agendas.length} 완료
@@ -187,11 +189,11 @@ const AgendaPanel = ({ agendas, onAgendaAdd, onAgendaEdit, isOpen, onToggle }) =
             sx={{
               width: 28,
               height: 28,
-              bgcolor: 'rgba(20, 184, 166, 0.1)',
-              border: '1px solid rgba(20, 184, 166, 0.3)',
-              color: '#14b8a6',
+              bgcolor: alpha(theme.palette.primary.main, 0.1),
+              border: `1px solid ${alpha(theme.palette.primary.main, 0.3)}`,
+              color: theme.palette.primary.main,
               '&:hover': {
-                bgcolor: 'rgba(20, 184, 166, 0.2)',
+                bgcolor: alpha(theme.palette.primary.main, 0.2),
               },
             }}
           >
@@ -232,7 +234,7 @@ const AgendaPanel = ({ agendas, onAgendaAdd, onAgendaEdit, isOpen, onToggle }) =
               '&:hover': {
                 bgcolor:
                   agenda.status === 'current'
-                    ? 'rgba(20, 184, 166, 0.15)'
+                    ? alpha(theme.palette.primary.main, 0.15)
                     : 'rgba(30, 41, 59, 0.5)',
                 '& .edit-button': {
                   opacity: 1,
@@ -251,9 +253,9 @@ const AgendaPanel = ({ agendas, onAgendaAdd, onAgendaEdit, isOpen, onToggle }) =
                     fontWeight: agenda.status === 'current' ? 600 : 500,
                     color:
                       agenda.status === 'current'
-                        ? '#14b8a6'
+                        ? theme.palette.primary.main
                         : agenda.status === 'completed'
-                        ? '#9ca3af'
+                        ? theme.palette.text.disabled
                         : '#e5e7eb',
                     lineHeight: 1.4,
                   }}
@@ -261,8 +263,8 @@ const AgendaPanel = ({ agendas, onAgendaAdd, onAgendaEdit, isOpen, onToggle }) =
                   {agenda.title}
                 </Typography>
                 <Stack direction="row" spacing={0.75} alignItems="center">
-                  <Clock size={12} color="#6b7280" />
-                  <Typography sx={{ fontSize: '12px', color: '#6b7280' }}>
+                  <Clock size={12} color={theme.palette.text.hint} />
+                  <Typography sx={{ fontSize: '12px', color: theme.palette.text.hint }}>
                     {agenda.duration}
                   </Typography>
                 </Stack>
@@ -279,10 +281,10 @@ const AgendaPanel = ({ agendas, onAgendaAdd, onAgendaEdit, isOpen, onToggle }) =
                   height: 24,
                   opacity: 0,
                   transition: 'opacity 0.2s',
-                  color: '#6b7280',
+                  color: theme.palette.text.hint,
                   '&:hover': {
-                    color: '#14b8a6',
-                    bgcolor: 'rgba(20, 184, 166, 0.1)',
+                    color: theme.palette.primary.main,
+                    bgcolor: alpha(theme.palette.primary.main, 0.1),
                   },
                 }}
               >

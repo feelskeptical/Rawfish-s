@@ -1,11 +1,14 @@
 package com.ssafy.rawfishs.presentation.websocket.util;
 
 import lombok.RequiredArgsConstructor;
+import org.springframework.data.domain.Range;
+import org.springframework.data.redis.connection.stream.MapRecord;
 import org.springframework.data.redis.core.RedisTemplate;
 import org.springframework.data.redis.core.ZSetOperations;
 import org.springframework.stereotype.Service;
 
 import java.time.Duration;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
@@ -13,7 +16,6 @@ import java.util.Set;
 @RequiredArgsConstructor
 public class RedisOperator {
     private final RedisTemplate<String, Object> redisTemplate;
-    private final JsonConverter jsonConverter;
 
     public void set(String key, Object value, Duration duration) {
         redisTemplate.opsForValue().set(key, value, duration);
@@ -35,6 +37,19 @@ public class RedisOperator {
         return Boolean.TRUE.equals(redisTemplate.hasKey(key));
     }
 
+    public Long increment(String key) {
+        return redisTemplate.opsForValue().increment(key);
+    }
+
+
+    public void lRightPush(String key, String value) {
+        redisTemplate.opsForList().rightPush(key, value);
+    }
+
+    public List<Object> lRange(String key, long start, long end) {
+        return redisTemplate.opsForList().range(key, start, end);
+    }
+
     public void zAdd(String key, String value, Double score) {
         redisTemplate.opsForZSet().add(key, value, score);
     }
@@ -47,36 +62,47 @@ public class RedisOperator {
         redisTemplate.opsForZSet().remove(key, value);
     }
 
-    public Set<ZSetOperations.TypedTuple<Object>> zRangeWithScores(String key) {
-        return redisTemplate.opsForZSet().rangeWithScores(key, 0, -1);
-    }
-
-    public Object hGet(String key, String field) {
-        return redisTemplate.opsForHash().get(key, field);
-    }
-
-    public void hSet(String key, String field, Object value) {
-        redisTemplate.opsForHash().put(key, field, value);
-    }
-
     public Double zScore(String key, Object value) {
         return redisTemplate.opsForZSet().score(key, String.valueOf(value));
     }
 
-    public Long increment(String key) {
-        return redisTemplate.opsForValue().increment(key);
+    public Set<ZSetOperations.TypedTuple<Object>> zRangeWithScores(String key) {
+        return redisTemplate.opsForZSet().rangeWithScores(key, 0, -1);
     }
 
-    public void hPutAll(String key, Map<String, Object> values) {
-        redisTemplate.opsForHash().putAll(key, values);
+    public Set<Object> zRange(String key) {
+        return redisTemplate.opsForZSet().range(key, 0, -1);
     }
 
     public void zDelete(String key, Object value) {
         redisTemplate.opsForZSet().remove(key, value);
     }
 
+
+    public Object hGet(String key, String field) {
+        return redisTemplate.opsForHash().get(key, field);
+    }
+
+    public Object hEntries(String key) {
+        return redisTemplate.opsForHash().entries(key);
+    }
+
+    public void hSet(String key, String field, Object value) {
+        redisTemplate.opsForHash().put(key, field, value);
+    }
+
+    public void hPutAll(String key, Map<String, Object> values) {
+        redisTemplate.opsForHash().putAll(key, values);
+    }
+
     public void hDeleteAll(String key) {
         redisTemplate.delete(key);
+    }
+
+
+    public List<MapRecord<String, Object, Object>> range(String streamKey, String startId, String endId) {
+        return redisTemplate.opsForStream()
+                .range(streamKey, Range.closed(startId, endId));
     }
 
 }

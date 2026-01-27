@@ -16,8 +16,12 @@ public enum MeetingEventType {
     AGENDA_ADD("안건 추가"),
     AGENDA_UPDATE("안건 수정"),
     AGENDA_REMOVE("안건 삭제"),
-    AGENDA_CHECK("안건 체크")
-    ;
+    AGENDA_CHECK("안건 체크"),
+
+    // STT
+    STT_LIVE("실시간 STT 스크립트"),
+    STT_SYNC("STT 히스토리 조회"),
+    MEETING_INFO_SYNC("회의 정보 조회");
 
     private final String description;
 }

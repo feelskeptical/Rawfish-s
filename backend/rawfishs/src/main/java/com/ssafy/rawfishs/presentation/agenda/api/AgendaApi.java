@@ -19,6 +19,7 @@ public interface AgendaApi {
     @ApiResponse(responseCode = "200", description = "아젠다 등록 완료")
     ResponseEntity<?> registerAgendas(
             @RequestBody List<CreateAgendasDto.Request> request,
+            @PathVariable Long meetingId,
             @Parameter(hidden = true) @AuthenticationPrincipal CustomUserDetails userDetails
     );
 

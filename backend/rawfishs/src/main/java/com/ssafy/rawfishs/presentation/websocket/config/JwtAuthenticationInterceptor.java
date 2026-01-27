@@ -4,7 +4,7 @@ import com.ssafy.rawfishs.common.auth.jwt.JwtTokenAuthenticator;
 import com.ssafy.rawfishs.common.auth.security.userdetails.CustomUserDetails;
 import com.ssafy.rawfishs.common.exception.BusinessException;
 import com.ssafy.rawfishs.common.response.error.ErrorType;
-import com.ssafy.rawfishs.domain.meetingparticipant.repository.MeetingParticipantRepository;
+import com.ssafy.rawfishs.domain.meetingparticipant.repository.CurrentMeetingParticipantRepository;
 import com.ssafy.rawfishs.presentation.websocket.exception.WebSocketException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -18,7 +18,6 @@ import org.springframework.security.core.Authentication;
 import org.springframework.stereotype.Component;
 
 
-import java.security.Principal;
 
 import static com.ssafy.rawfishs.common.response.error.ErrorType.MEETING_ACCESS_DENIED;
 import static org.springframework.http.HttpHeaders.AUTHORIZATION;
@@ -28,7 +27,7 @@ import static org.springframework.http.HttpHeaders.AUTHORIZATION;
 @Component
 public class JwtAuthenticationInterceptor implements ChannelInterceptor {
     private final JwtTokenAuthenticator jwtTokenAuthenticator;
-    private final MeetingParticipantRepository meetingParticipantRepository;
+    private final CurrentMeetingParticipantRepository currentMeetingParticipantRepository;
 
     @Override
     public Message<?> preSend(Message<?> message, MessageChannel channel) {
@@ -52,14 +51,18 @@ public class JwtAuthenticationInterceptor implements ChannelInterceptor {
 
             // 해당 회의에 권한이 있는지 확인
             String destination = accessor.getDestination();
+
+            if (destination.equals("/user/queue/error") || destination.equals("/user/queue/meeting")) { // TODO: 나중에 코드 수정 ㅎ
+                return message;
+            }
+
             String[] parts = destination.split("/");
             Long meetingId = Long.parseLong(parts[parts.length - 1]);
 
-            if(!meetingParticipantRepository.existsByUserIdAndMeetingId(userId, meetingId)){
+            if(!currentMeetingParticipantRepository.existsUserCurrentMeeting(userId, meetingId)){
                 throw new WebSocketException(MEETING_ACCESS_DENIED);
             }
         }
-
         return message;
     }
 }

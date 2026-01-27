@@ -10,11 +10,14 @@ import com.ssafy.rawfishs.common.exception.BusinessException;
 import com.ssafy.rawfishs.common.response.error.ErrorType;
 import com.ssafy.rawfishs.domain.user.entity.User;
 import com.ssafy.rawfishs.domain.user.repository.UserRepository;
+import com.ssafy.rawfishs.domain.user.type.UserType;
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+
+import static com.ssafy.rawfishs.domain.user.type.UserType.USER;
 
 @RequiredArgsConstructor
 @Service
@@ -43,7 +46,7 @@ public class AuthService {
             throw new BusinessException(ErrorType.FAILED_AUTHENTICATION);
         }
 
-        return jwtHelper.createToken(user.getId(), user.getUsername());
+        return jwtHelper.createToken(user.getId(), user.getUsername(), USER.name());
     }
 
     public JwtTokenDto reissueToken(String refreshToken) {
