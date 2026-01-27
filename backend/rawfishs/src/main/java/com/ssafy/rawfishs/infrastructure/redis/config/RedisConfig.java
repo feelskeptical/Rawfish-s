@@ -25,9 +25,6 @@ public class RedisConfig {
     @Value("${spring.data.redis.url}")
     private String url;
 
-    @Value("${spring.data.redis.ssl.enabled}")
-    private boolean isSslEnabled;
-
     // 기본 연결 객체
     @Bean
     public RedisConnectionFactory redisConnectionFactory() {
@@ -50,7 +47,7 @@ public class RedisConfig {
         LettuceClientConfiguration.LettuceClientConfigurationBuilder builder =
                 LettuceClientConfiguration.builder();
 
-        if (isSslEnabled || redisURI.isSsl()) {
+        if (redisURI.isSsl()) {
             builder.useSsl();
         }
 
