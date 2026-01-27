@@ -1,7 +1,7 @@
 /* eslint-disable react-hooks/set-state-in-effect */
 /* eslint-disable no-unused-vars */
 // MeetingRoomPage.jsx
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useLocation, useNavigate, useParams } from "react-router-dom";
 import { Box, CircularProgress, Alert, Snackbar } from "@mui/material";
 import ViewingArea from "../components/meeting/ViewingArea";
@@ -15,8 +15,7 @@ import FloatingTimer from "../components/meeting/FloatingTimer";
 import InviteCodeModal from "../components/create/InviteCodeModal";
 
 import DeviceSettingsDialog from "../components/meeting/DeviceSettingsDialog";
-// import { useOpenVidu } from "../hooks/useOpenVidu"; // ⚠️ Legacy OpenVidu 2.x
-import { useLiveKit as useOpenVidu } from "../hooks/useLiveKit"; // ✅ LiveKit (OpenVidu 3.x compatible)
+import { useLiveKit as useOpenVidu } from "../hooks/useLiveKit"; // ??LiveKit (OpenVidu 3.x compatible)
 import { useMeetingSocket } from "../hooks/useMeetingSocket";
 import { useAiTranscription } from "../hooks/useAiTranscription";
 import livekitService from "../services/livekitService";
@@ -77,20 +76,21 @@ const MeetingRoomPage = () => {
     audioDevices: [],
   });
 
-  // 초대 링크 복사 Toast 상태
   const [inviteToastOpen, setInviteToastOpen] = useState(false);
 
-  // 패널 접기/펼치기 상태 관리
   const [isAgendaOpen, setIsAgendaOpen] = useState(true);
   const [isSidePanelOpen, setIsSidePanelOpen] = useState(true);
 
-  // 타이머 상태 관리
   const [timerSeconds, setTimerSeconds] = useState(0);
   const [initialTimerSeconds, setInitialTimerSeconds] = useState(0);
   const [isTimerRunning, setIsTimerRunning] = useState(false);
   const [isTimerDialogOpen, setIsTimerDialogOpen] = useState(false);
   const [isTimerVisible, setIsTimerVisible] = useState(false);
   const [isTimerMinimized, setIsTimerMinimized] = useState(false);
+
+  // Temporary meeting elapsed timer groundwork (replace with WS start time later)
+  const meetingStartRef = useRef(null);
+  const [meetingElapsedSeconds, setMeetingElapsedSeconds] = useState(0);
 
   const localParticipantId = participants.find((p) => p.isLocal)?.id || null;
 
@@ -124,15 +124,11 @@ const MeetingRoomPage = () => {
   });
 
   const isMeetingWsEnabled = useMemo(() => {
-    // ⚠️ TEMPORARILY DISABLED - WebSocket 백엔드 문제 해결 전까지 비활성화
     return false;
 
-    // ✅ 최소 조건: meetingCode가 있고, OpenVidu 세션 연결이 끝난 뒤에만 WS 연결 시도
-    // (회의방 생성/권한이 더 필요하면 여기 조건을 더 빡세게 잡으면 됨)
     // return Boolean(wsBaseUrl && meetingCode && sessionState.isConnected);
   }, []);
 
-  // ✅ Meeting WebSocket hook
   const {
     isConnected: isMeetingWsConnected,
     error: meetingWsError,
@@ -148,12 +144,17 @@ const MeetingRoomPage = () => {
     agendaReorder,
   } = useMeetingSocket({
     wsBaseUrl,
+<<<<<<< HEAD
     joinCode: meetingCode,
     meetingId: meetingId || meetingCode, // POST 응답으로 받은 meetingId 사용
     enabled: isMeetingWsEnabled, // ✅ 핵심: 준비 전에는 연결 시도 자체를 하지 않음
+=======
+    joinCode: meetingCode, // joinCode placeholder
+    meetingId: meetingCode, // meetingId placeholder
+    enabled: isMeetingWsEnabled, // avoid sending before ready
+>>>>>>> 75c8a56 ([FE] feat: 회의 시간 timer add)
   });
 
-  // ✅ WS 연결 초기 동기화
   useEffect(() => {
     if (!isMeetingWsConnected) return;
     getQueue?.();
@@ -173,14 +174,10 @@ const MeetingRoomPage = () => {
   }, [isAiTranscriptionEnabled, isAiConnected, localAudioTrack, localUserId, userId, meetingId, meetingCode]);
 
   /**
-   * ✅ 나가기 핸들러
-   * - 트랙/세션 정리 후 summary로 이동
    */
   const handleLeave = useCallback(async () => {
-    // OpenVidu 세션 정리 (모든 미디어 트랙 stop 포함)
     await leaveSession(meetingCode);
 
-    // DOM의 모든 video/audio 엘리먼트 정리
     document.querySelectorAll("video, audio").forEach((element) => {
       try {
         if (element.srcObject) {
@@ -193,13 +190,11 @@ const MeetingRoomPage = () => {
       }
     });
 
-    // 브라우저가 정리할 시간을 주기 위해 약간의 delay
     await new Promise((resolve) => setTimeout(resolve, 100));
 
     navigate(`/meeting/${meetingCode}/end`);
   }, [navigate, meetingCode, leaveSession]);
 
-  // 타이머 로직
   useEffect(() => {
     let interval = null;
     if (isTimerRunning && timerSeconds > 0) {
@@ -212,12 +207,29 @@ const MeetingRoomPage = () => {
     return () => clearInterval(interval);
   }, [isTimerRunning, timerSeconds]);
 
+  // Temporary meeting elapsed timer (count up from connect time)
+  useEffect(() => {
+    if (!sessionState.isConnected) return;
+    if (!meetingStartRef.current) {
+      meetingStartRef.current = Date.now();
+    }
+
+    const tick = () => {
+      const elapsed = Math.floor((Date.now() - meetingStartRef.current) / 1000);
+      setMeetingElapsedSeconds(elapsed);
+    };
+
+    tick();
+    const intervalId = setInterval(tick, 1000);
+    return () => clearInterval(intervalId);
+  }, [sessionState.isConnected]);
+
   const handleTimerStart = useCallback((seconds) => {
     setTimerSeconds(seconds);
     setInitialTimerSeconds(seconds);
     setIsTimerRunning(true);
     setIsTimerVisible(true);
-    setIsTimerMinimized(false); // 시작 시 펼침 상태로
+    setIsTimerMinimized(false); // start expanded
     setIsTimerDialogOpen(false);
   }, []);
 
@@ -225,7 +237,13 @@ const MeetingRoomPage = () => {
   useEffect(() => {
     const initSession = async () => {
       try {
-        console.log('🔍 MeetingRoomPage calling joinSession with:', { meetingCode, nickname, videoEnabled, audioEnabled, token });
+        console.log("[MeetingRoomPage] joinSession params:", {
+          meetingCode,
+          nickname,
+          videoEnabled,
+          audioEnabled,
+          token,
+        });
         // Pass token if available (from meeting creation)
         await joinSession(
           meetingCode,
@@ -296,24 +314,21 @@ const MeetingRoomPage = () => {
     return "normal";
   }, [timerSeconds, initialTimerSeconds]);
 
-  // ✅ 현재 안건 / 타이틀은 WS 기반으로 파생
   const currentAgendaTitle = useMemo(() => {
     if (!agendas?.length) return "안건이 없습니다";
     const firstUnchecked = agendas.find((a) => !a.isChecked);
     return firstUnchecked ? firstUnchecked.title : agendas[0].title;
   }, [agendas]);
 
-  // ✅ SidePanel speakQueue는 WS queueUsers 형태에 맞춰 변환
   const speakQueueForSidePanel = useMemo(() => {
     return (queueUsers || []).map((u) => ({
       id: `${u.name}-${u.order}`,
       name: u.name,
-      waitTime: u.enqueuedAt ?? "", // 서버가 time string 준다고 했으니 그대로 사용
+      waitTime: u.enqueuedAt ?? "", // server time string (if provided)
       order: u.order,
     }));
   }, [queueUsers]);
 
-  // ✅ AgendaPanel이 기대하는 형태(기존 meetingData.agendas)로 변환
   const agendasForAgendaPanel = useMemo(() => {
     return (agendas || []).map((a) => ({
       id: a.id,
@@ -327,13 +342,8 @@ const MeetingRoomPage = () => {
   }, [agendas]);
 
   /**
-   * ✅ 안전장치(중요)
-   * - MeetingRoomPage에서 "STOMP not connected"가 난 이유:
-   *   연결되기 전에 enqueue/agendaAdd 같은 SEND를 때렸기 때문
-   * - 그래서 "UI 이벤트 핸들러"에서 연결 여부 가드 걸어줌
    */
   const guardMeetingWs = useCallback(() => {
-    // Mock 모드에서는 항상 통과
     const isMockMode = import.meta.env.VITE_MOCK_MODE === "true";
     if (isMockMode) return true;
 
@@ -344,19 +354,15 @@ const MeetingRoomPage = () => {
     return true;
   }, [isMeetingWsConnected]);
 
-  // ✅ AgendaPanel 이벤트 핸들러 (실제 WS 전송)
   const handleAgendaAdd = useCallback(() => {
     if (!guardMeetingWs()) return;
 
-    // 지금은 입력 UI가 없어서 "기본값"으로 추가
-    // AgendaPanel 내부에 입력 모달이 있다면, 그 payload를 여기로 넘기도록 바꾸면 됨.
     agendaAdd?.({
       title: "새 안건",
       sortOrder: (agendas?.length || 0) + 1,
       estimatedMinutes: 5,
     });
 
-    // 추가 후 동기화(서버가 add 응답 payload만 준다고 했으니)
     agendaSync?.();
   }, [guardMeetingWs, agendaAdd, agendaSync, agendas]);
 
@@ -364,8 +370,6 @@ const MeetingRoomPage = () => {
     (agenda) => {
       if (!guardMeetingWs()) return;
 
-      // AgendaPanel에서 agenda 객체를 넘긴다고 가정
-      // title/estimatedMinutes 수정용. sortOrder는 서버 스펙에 없어서 제외
       agendaUpdate?.({
         agendaId: agenda.id,
         title: agenda.title,
@@ -397,7 +401,6 @@ const MeetingRoomPage = () => {
     [guardMeetingWs, agendaRemove, agendaSync],
   );
 
-  // ✅ 안건 순서 변경 (드래그 앤 드롭)
   const handleAgendaReorder = useCallback(
     (reorderedAgendas) => {
       agendaReorder?.(reorderedAgendas);
@@ -405,12 +408,10 @@ const MeetingRoomPage = () => {
     [agendaReorder],
   );
 
-  // ✅ 발언 요청(손들기) -> enqueue
   const handleSpeakRequest = useCallback(() => {
     if (!guardMeetingWs()) return;
 
     enqueue?.();
-    // enqueue 응답으로 users 목록이 올 가능성이 있지만, 안정적으로 한번 더 sync
     getQueue?.();
   }, [guardMeetingWs, enqueue, getQueue]);
 
@@ -441,7 +442,6 @@ const MeetingRoomPage = () => {
     }
   };
 
-  // 초대 링크 복사 핸들러
   const handleInviteClick = async () => {
     try {
       const inviteLink = `${window.location.origin}/join?code=${meetingCode}`;
@@ -496,18 +496,17 @@ const MeetingRoomPage = () => {
     );
   }
 
-  // ✅ MeetingInfoDialog 용 데이터(실제 값 기반으로 최소만 구성)
   const meetingDataForDialog = {
     title: `Meeting (${meetingCode})`,
     currentAgenda: currentAgendaTitle,
     focusStatus: "focus",
     timer: formatTime(timerSeconds),
-    totalTime: "", // 원하면 회의 시작시간 찍어서 계산 가능
+    totalTime: formatTime(meetingElapsedSeconds),
     participantCount: participants.length,
     agendas: agendasForAgendaPanel,
     participants,
     speakQueue: speakQueueForSidePanel,
-    transcript: [], // STT 붙이면 여기로
+    transcript: [], // TODO: wire STT transcript
   };
 
   return (
@@ -526,16 +525,16 @@ const MeetingRoomPage = () => {
         bottom: 0,
       }}
     >
-      {/* ✅ WS 에러 표시(원하면 UI 위치 조정) */}
       {meetingWsError && (
         <Box sx={{ px: 2, pt: 1 }}>
           <Alert severity="warning">
             Meeting WS Error:{" "}
-            {meetingWsError?.message || "웹소켓 오류가 발생했습니다."}
+            {meetingWsError?.message || "미팅 소켓 오류가 발생했습니다."}
           </Alert>
         </Box>
       )}
 
+<<<<<<< HEAD
       {/* ✅ AI 전사 에러 표시 */}
       {aiError && (
         <Box sx={{ px: 2, pt: 1 }}>
@@ -546,12 +545,14 @@ const MeetingRoomPage = () => {
       )}
 
       {/* Viewing Area - 상단 정보 영역 */}
+=======
+>>>>>>> 75c8a56 ([FE] feat: 회의 시간 timer add)
       <Box sx={{ height: "80px", flexShrink: 0 }}>
         <ViewingArea
           currentAgenda={currentAgendaTitle}
           focusStatus={"focus"}
           timer={formatTime(timerSeconds)}
-          totalTime={""}
+          totalTime={formatTime(meetingElapsedSeconds)}
           participantCount={participants.length}
           onInfoClick={() => setMeetingInfoOpen(true)}
           dockedTimerVisible={isTimerVisible && isTimerMinimized}
@@ -561,7 +562,6 @@ const MeetingRoomPage = () => {
         />
       </Box>
 
-      {/* Content Area - 중앙 3단 레이아웃 */}
       <Box
         sx={{
           flex: 1,
@@ -570,7 +570,6 @@ const MeetingRoomPage = () => {
           overflow: "hidden",
         }}
       >
-        {/* ✅ AgendaPanel 실제 WS 연결 */}
         <AgendaPanel
           agendas={agendasForAgendaPanel}
           isOpen={isAgendaOpen}
@@ -578,9 +577,6 @@ const MeetingRoomPage = () => {
           onAgendaAdd={handleAgendaAdd}
           onAgendaEdit={handleAgendaEdit}
           /**
-           * 아래 2개는 AgendaPanel이 이런 props를 받을 때만 사용
-           * - 만약 AgendaPanel에서 체크/삭제 이벤트를 내부에서 안 빼고 있다면,
-           *   AgendaPanel에 onAgendaCheck/onAgendaRemove props를 추가하는게 정석
            */
           onAgendaCheck={handleAgendaToggleCheck}
           onAgendaRemove={handleAgendaRemove}
@@ -593,19 +589,17 @@ const MeetingRoomPage = () => {
           screenSharerId={isScreenSharing ? localParticipantId : null}
         />
 
-        {/* ✅ SidePanel에 발언 큐/참가자 전달 */}
         <SidePanel
           activeTab={activeRightTab}
           onTabChange={setActiveRightTab}
           isOpen={isSidePanelOpen}
           onToggle={() => setIsSidePanelOpen(!isSidePanelOpen)}
-          transcript={[]} // STT 붙이면 실제 transcript state로 교체
+          transcript={[]} // TODO: wire transcript state
           speakQueue={speakQueueForSidePanel}
           participants={participants}
         />
       </Box>
 
-      {/* Interaction Area - 하단 액션 버튼 */}
       <Box sx={{ height: "88px", flexShrink: 0 }}>
         <InteractionArea
           isMicOn={mediaDevice.audioEnabled}
@@ -622,25 +616,21 @@ const MeetingRoomPage = () => {
         />
       </Box>
 
-      {/* 회의 정보 다이얼로그 */}
       <MeetingInfoDialog
         open={meetingInfoOpen}
         onClose={() => setMeetingInfoOpen(false)}
         meetingData={meetingDataForDialog}
       />
 
-      {/* 타이머 설정 다이얼로그 */}
       <TimerDialog
         open={isTimerDialogOpen}
         onClose={() => setIsTimerDialogOpen(false)}
         currentTimer={timerSeconds}
         onStart={(totalSeconds) => {
-          // ✅ 기존 인라인 로직 대신 handleTimerStart로 통일(유지보수↑)
           handleTimerStart(totalSeconds);
         }}
       />
 
-      {/* 플로팅 타이머 */}
       <FloatingTimer
         visible={isTimerVisible}
         isMinimized={isTimerMinimized}
@@ -651,7 +641,6 @@ const MeetingRoomPage = () => {
         onClose={handleTimerReset}
       />
 
-      {/* 디바이스 설정 다이얼로그 */}
       <DeviceSettingsDialog
         open={deviceSettingsOpen}
         onClose={() => setDeviceSettingsOpen(false)}
@@ -663,7 +652,6 @@ const MeetingRoomPage = () => {
         onAudioDeviceChange={handleAudioDeviceChange}
       />
 
-      {/* 초대 코드 모달 (호스트 최초 입장 시) */}
       <InviteCodeModal
         open={showInviteModal}
         onClose={() => setShowInviteModal(false)}
@@ -671,12 +659,11 @@ const MeetingRoomPage = () => {
         title="회의 초대"
       />
 
-      {/* 초대 링크 복사 Toast */}
       <Snackbar
         open={inviteToastOpen}
         autoHideDuration={2000}
         onClose={() => setInviteToastOpen(false)}
-        message="초대 링크가 복사되었습니다!"
+        message="초대 링크가 복사되었습니다."
         anchorOrigin={{ vertical: "bottom", horizontal: "center" }}
       />
     </Box>
