@@ -39,17 +39,23 @@ public class CurrentMeetingParticipantRepository {
         return Objects.equals(getUserCurrentMeetingId(userId), meetingId);
     }
 
-    public String getMeetingParticipantInfo(Long meetingId, Long userId, String field) {
-        String meetingUserKey = getMeetingUserKey(meetingId, userId);
-        return (String) redisOperator.hGet(meetingUserKey, field);
-    }
-
     public boolean existsUserCurrentMeetingKey(Long userId) {
         String userCurrentMeetingKey = getUserCurrentMeetingKey(userId);
         return redisOperator.containsKey(userCurrentMeetingKey);
     }
 
-    // 특정 미팅의 참여자 정보 리스트 조회
+    public String getMeetingParticipantInfo(Long meetingId, Long userId, String field) {
+        String meetingUserKey = getMeetingUserKey(meetingId, userId);
+        return (String) redisOperator.hGet(meetingUserKey, field);
+    }
+
+    // 특정 미팅의 특정 참여자 조회
+    public MeetingInfoDto.ParticipantInfo getMeetingParticipant(Long meetingId, Long userId) {
+        String meetingUserKey = getMeetingUserKey(meetingId, userId);
+        return (MeetingInfoDto.ParticipantInfo)redisOperator.hEntries(meetingUserKey);
+    }
+
+    // 특정 미팅의 모든 참여자 조회
     public List<MeetingInfoDto.ParticipantInfo> getMeetingParticipants(Long meetingId) {
         String meetingParticipantsKey = getMeetingParticipantsKey(meetingId);
         List<Object> range = redisOperator.lRange(meetingParticipantsKey, 0, -1);
@@ -58,6 +64,21 @@ public class CurrentMeetingParticipantRepository {
             String meetingUserKey = getMeetingUserKey(meetingId, Long.valueOf(userId.toString()));
             return (MeetingInfoDto.ParticipantInfo)redisOperator.hEntries(meetingUserKey);
         }).toList();
+    }
+
+    public void deleteUserCurrentMeeting(Long userId) {
+        String userCurrentMeetingKey = getUserCurrentMeetingKey(userId);
+        redisOperator.delete(userCurrentMeetingKey);
+    }
+
+    public void deleteMeetingUser(Long meetingId, Long userId) {
+        String meetingUserKey = getMeetingUserKey(meetingId, userId);
+        redisOperator.hDeleteAll(meetingUserKey);
+    }
+
+    public void deleteMeetingParticipants(Long meetingId, Long userId) {
+        String meetingParticipantsKey = getMeetingParticipantsKey(meetingId);
+        redisOperator.remove(meetingParticipantsKey,userId);
     }
 }
 

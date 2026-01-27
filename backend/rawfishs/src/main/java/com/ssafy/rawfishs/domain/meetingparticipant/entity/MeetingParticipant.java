@@ -22,6 +22,9 @@ public class MeetingParticipant extends BaseTimeEntity {
     @Enumerated(EnumType.STRING)
     private ParticipantType role;
 
+    @Column(nullable = false)
+    private String nickname;
+
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "user_id", nullable = false)
     private User user;
@@ -29,9 +32,6 @@ public class MeetingParticipant extends BaseTimeEntity {
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "meeting_id", nullable = false)
     private Meeting meeting;
-
-    @Column(nullable = false)
-    private String nickname;
 
     @Builder
     private MeetingParticipant(ParticipantType role, User user, Meeting meeting, String nickname) {
