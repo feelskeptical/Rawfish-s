@@ -39,6 +39,6 @@ public class AgendaController implements AgendaApi {
             @AuthenticationPrincipal CustomUserDetails userDetails
     ) {
         Long userId = userDetails.getUserId();
-        return ResponseEntity.ok(SuccessResponse.from(agendaService.getAgendasFromDb(meetingId, userId)));
+        return ResponseEntity.ok(SuccessResponse.from(agendaService.getAgendas(meetingId, userId)));
     }
 }

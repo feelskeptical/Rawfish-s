@@ -108,7 +108,7 @@ public class AgendaService {
         return CreateAgendasDto.Response.of(agendas);
     }
 
-    public AgendasDto.Response getAgendasFromDb(Long meetingId, Long userId) {
+    public AgendasDto.Response getAgendas(Long meetingId, Long userId) {
         if (!meetingParticipantRepository.existsByUserIdAndMeetingId(userId, meetingId)) {
             throw new BusinessException(ErrorType.MEETING_ACCESS_DENIED);
         }
