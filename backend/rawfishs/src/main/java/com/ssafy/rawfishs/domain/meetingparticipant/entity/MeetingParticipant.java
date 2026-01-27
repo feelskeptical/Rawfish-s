@@ -2,7 +2,7 @@ package com.ssafy.rawfishs.domain.meetingparticipant.entity;
 
 import com.ssafy.rawfishs.domain.common.BaseTimeEntity;
 import com.ssafy.rawfishs.domain.meeting.entity.Meeting;
-import com.ssafy.rawfishs.domain.meetingparticipant.type.Role;
+import com.ssafy.rawfishs.domain.meetingparticipant.type.ParticipantType;
 import com.ssafy.rawfishs.domain.user.entity.User;
 import jakarta.persistence.*;
 import lombok.AccessLevel;
@@ -20,7 +20,7 @@ public class MeetingParticipant extends BaseTimeEntity {
     private Long id;
 
     @Enumerated(EnumType.STRING)
-    private Role role;
+    private ParticipantType role;
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "user_id", nullable = false)
@@ -30,10 +30,14 @@ public class MeetingParticipant extends BaseTimeEntity {
     @JoinColumn(name = "meeting_id", nullable = false)
     private Meeting meeting;
 
+    @Column(nullable = false)
+    private String nickname;
+
     @Builder
-    private MeetingParticipant(Role role, User user, Meeting meeting) {
+    private MeetingParticipant(ParticipantType role, User user, Meeting meeting, String nickname) {
         this.role = role;
         this.user = user;
         this.meeting = meeting;
+        this.nickname = nickname;
     }
 }

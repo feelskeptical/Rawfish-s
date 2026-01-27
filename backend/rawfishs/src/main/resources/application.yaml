@@ -28,8 +28,7 @@ jwt:
 livekit:
   api:
     key: ${LIVEKIT_API_KEY:devkey}
-    secret: ${LIVEKIT_API_SECRET:devsecret}
-  room-url-prefix: ${LIVEKIT_ROOM_URL_PREFIX:ws://localhost:7880}
+    secret: ${LIVEKIT_API_SECRET:secret}
 
 was:
   cors-allow-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:3000}

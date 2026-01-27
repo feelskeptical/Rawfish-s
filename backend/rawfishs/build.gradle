@@ -38,8 +38,8 @@ dependencies {
 	implementation("io.swagger.core.v3:swagger-annotations:2.2.41")
 
 	// dotenv
-	implementation(platform("me.paulschwarz:spring-dotenv-bom:5.1.0"))
-	developmentOnly("me.paulschwarz:springboot4-dotenv")
+	implementation(platform("me.paulschwarz:spring-dotenv-bom:5.0.1"))
+	implementation("me.paulschwarz:springboot4-dotenv")
 
 	// mysql
 	runtimeOnly 'com.mysql:mysql-connector-j'
@@ -63,6 +63,7 @@ dependencies {
 
 	// websocket
 	implementation 'org.springframework.boot:spring-boot-starter-websocket'
+	implementation 'org.springframework.security:spring-security-messaging'
 
 	// livekit
 	implementation 'io.livekit:livekit-server:0.6.0'

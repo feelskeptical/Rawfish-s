@@ -1,0 +1,231 @@
+import { useEffect, useRef } from 'react';
+import { Box, Typography, Chip, useTheme, alpha } from '@mui/material';
+import { Mic, MicOff, VideoOff } from 'lucide-react';
+import { Track } from 'livekit-client';
+import livekitService from '../../services/livekitService';
+
+/**
+ * ParticipantVideoCard - Renders video/audio for LiveKit participant
+ *
+ * Supports both legacy OpenVidu (streamManager) and new LiveKit (SID-based lookup)
+ */
+const ParticipantVideoCard = ({ participant, compact = false }) => {
+  const theme = useTheme();
+  const videoRef = useRef(null);
+  const audioRef = useRef(null);
+
+  // Attach LiveKit or OpenVidu stream to video element
+  useEffect(() => {
+    if (!participant) return;
+
+    // ✅ LiveKit mode - lookup participant by SID from livekitService
+    const livekitParticipant = livekitService.getParticipantBySid(participant.id);
+
+    if (livekitParticipant) {
+      const videoElement = videoRef.current;
+      const audioElement = audioRef.current;
+
+      if (!videoElement) return;
+
+      console.log(`🎥 [${participant.name}] Attaching video:`, {
+        hasVideoTracks: !!livekitParticipant.videoTracks,
+        videoTracksCount: livekitParticipant.videoTracks?.size,
+        isCameraOn: participant.isCameraOn,
+        isLocal: participant.isLocal,
+      });
+
+      // Get video track (check if videoTracks exists)
+      if (livekitParticipant.videoTracks) {
+        const videoPublication = Array.from(livekitParticipant.videoTracks.values())[0];
+        console.log(`📹 [${participant.name}] Video publication:`, {
+          hasPublication: !!videoPublication,
+          hasTrack: !!videoPublication?.track,
+          isCameraOn: participant.isCameraOn,
+        });
+
+        if (videoPublication && videoPublication.track && participant.isCameraOn) {
+          const videoTrack = videoPublication.track;
+          console.log(`✅ [${participant.name}] Attaching video track`);
+          videoTrack.attach(videoElement);
+        } else if (videoPublication && videoPublication.track && !participant.isCameraOn) {
+          console.warn(`⚠️ [${participant.name}] Video track exists but isCameraOn is false!`);
+        }
+      }
+
+      // Get audio track (for remote participants only)
+      if (!participant.isLocal && audioElement && livekitParticipant.audioTracks) {
+        const audioPublication = Array.from(livekitParticipant.audioTracks.values())[0];
+        if (audioPublication && audioPublication.track) {
+          const audioTrack = audioPublication.track;
+          audioTrack.attach(audioElement);
+        }
+      }
+
+      return () => {
+        // Cleanup: detach tracks
+        if (videoElement.srcObject) {
+          const tracks = videoElement.srcObject.getTracks();
+          tracks.forEach((track) => track.stop());
+          videoElement.srcObject = null;
+        }
+        if (audioElement && audioElement.srcObject) {
+          const tracks = audioElement.srcObject.getTracks();
+          tracks.forEach((track) => track.stop());
+          audioElement.srcObject = null;
+        }
+      };
+    }
+
+    // ⚠️ Legacy OpenVidu mode - participant.streamManager exists
+    else if (participant.streamManager) {
+      if (participant.streamManager && videoRef.current && participant.isCameraOn) {
+        participant.streamManager.addVideoElement(videoRef.current);
+      }
+
+      return () => {
+        if (videoRef.current) {
+          videoRef.current.srcObject = null;
+        }
+      };
+    }
+  }, [participant, participant.id, participant.isCameraOn]);
+
+  return (
+    <Box
+      sx={{
+        position: 'relative',
+        bgcolor: theme.palette.background.card,
+        borderRadius: compact ? '12px' : '16px',
+        overflow: 'hidden',
+        border: participant.isSpeaking
+          ? `3px solid ${theme.palette.primary.main}`
+          : '2px solid transparent',
+        boxShadow: participant.isSpeaking
+          ? `0 0 32px ${alpha(theme.palette.primary.main, 0.4)}`
+          : '0 2px 8px rgba(0, 0, 0, 0.3)',
+        transition: 'all 0.3s ease',
+        aspectRatio: compact ? '16 / 9' : '4 / 3',
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'center',
+        background: participant.isCameraOn
+          ? 'linear-gradient(135deg, #1e293b 0%, #334155 100%)'
+          : theme.palette.background.card,
+      }}
+    >
+      {/* Video element */}
+      <video
+        ref={videoRef}
+        autoPlay
+        playsInline
+        muted={participant.isLocal} // Mute local video to prevent echo
+        style={{
+          width: '100%',
+          height: '100%',
+          objectFit: 'cover',
+          display: participant.isCameraOn ? 'block' : 'none',
+        }}
+      />
+
+      {/* Audio element (for remote participants only) */}
+      {!participant.isLocal && (
+        <audio ref={audioRef} autoPlay playsInline />
+      )}
+
+      {/* Camera off placeholder */}
+      {!participant.isCameraOn && (
+        <Box
+          sx={{
+            display: 'flex',
+            flexDirection: 'column',
+            alignItems: 'center',
+            gap: compact ? 1 : 2,
+          }}
+        >
+          <VideoOff
+            size={compact ? 32 : 48}
+            color={theme.palette.text.secondary}
+          />
+          <Typography
+            variant={compact ? 'caption' : 'body2'}
+            color="text.secondary"
+          >
+            카메라 꺼짐
+          </Typography>
+        </Box>
+      )}
+
+      {/* Participant name */}
+      <Box
+        sx={{
+          position: 'absolute',
+          bottom: compact ? 8 : 12,
+          left: compact ? 8 : 12,
+          right: compact ? 8 : 12,
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          gap: 1,
+        }}
+      >
+        <Chip
+          label={participant.name}
+          size="small"
+          sx={{
+            bgcolor: alpha(theme.palette.background.default, 0.9),
+            color: theme.palette.text.primary,
+            fontWeight: 500,
+            fontSize: compact ? '0.7rem' : '0.75rem',
+            height: compact ? 20 : 24,
+            backdropFilter: 'blur(8px)',
+          }}
+        />
+
+        {/* Microphone indicator */}
+        <Box
+          sx={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            width: compact ? 20 : 24,
+            height: compact ? 20 : 24,
+            borderRadius: '50%',
+            bgcolor: participant.isMicOn
+              ? alpha(theme.palette.success.main, 0.2)
+              : alpha(theme.palette.error.main, 0.2),
+            border: `1.5px solid ${
+              participant.isMicOn
+                ? theme.palette.success.main
+                : theme.palette.error.main
+            }`,
+          }}
+        >
+          {participant.isMicOn ? (
+            <Mic size={compact ? 10 : 12} color={theme.palette.success.main} />
+          ) : (
+            <MicOff size={compact ? 10 : 12} color={theme.palette.error.main} />
+          )}
+        </Box>
+      </Box>
+
+      {/* Local indicator */}
+      {participant.isLocal && (
+        <Chip
+          label="나"
+          size="small"
+          color="primary"
+          sx={{
+            position: 'absolute',
+            top: compact ? 8 : 12,
+            right: compact ? 8 : 12,
+            fontSize: compact ? '0.65rem' : '0.7rem',
+            height: compact ? 18 : 20,
+            fontWeight: 600,
+          }}
+        />
+      )}
+    </Box>
+  );
+};
+
+export default ParticipantVideoCard;
