@@ -53,14 +53,25 @@ export const useLiveKit = () => {
       audioMonitorsRef.current.delete(participantId);
     }
 
+    let lastSpeakingState = false;
+    let lastUpdateTime = 0;
+    const THROTTLE_MS = 100; // 100ms마다만 상태 업데이트
+
     const stopMonitoring = livekitService.monitorAudioLevel(track, (volume) => {
       const isSpeaking = volume > 15;
+      const now = Date.now();
 
-      queueMicrotask(() => {
-        setParticipants((prev) =>
-          prev.map((p) => (p.id === participantId ? { ...p, isSpeaking } : p))
-        );
-      });
+      // 상태가 변경되었거나, 마지막 업데이트로부터 100ms 이상 지났을 때만 업데이트
+      if (isSpeaking !== lastSpeakingState || now - lastUpdateTime > THROTTLE_MS) {
+        lastSpeakingState = isSpeaking;
+        lastUpdateTime = now;
+
+        queueMicrotask(() => {
+          setParticipants((prev) =>
+            prev.map((p) => (p.id === participantId ? { ...p, isSpeaking } : p))
+          );
+        });
+      }
     });
 
     audioMonitorsRef.current.set(participantId, stopMonitoring);
@@ -172,6 +183,15 @@ export const useLiveKit = () => {
     (publication) => {
       console.log('Local track published:', publication.kind);
 
+      // Start audio monitoring for local audio track
+      if (publication.kind === Track.Kind.Audio && publication.track) {
+        const localParticipant = livekitService.getLocalParticipant();
+        if (localParticipant) {
+          console.log('🎤 Starting audio monitoring for local participant');
+          startAudioMonitoring(publication.track, localParticipant.sid);
+        }
+      }
+
       setParticipants((prev) =>
         prev.map((p) => {
           if (p.isLocal) {
@@ -185,7 +205,7 @@ export const useLiveKit = () => {
         })
       );
     },
-    [setParticipants]
+    [setParticipants, startAudioMonitoring]
   );
 
   /**
@@ -237,6 +257,13 @@ export const useLiveKit = () => {
       try {
         console.log('Connecting to LiveKit room...');
 
+        // Update media device state with initial values
+        setMediaDevice((prev) => ({
+          ...prev,
+          audioEnabled,
+          videoEnabled,
+        }));
+
         // Connect to room
         const room = await livekitService.connectToRoom(LIVEKIT_SERVER_URL, token);
 
@@ -259,8 +286,11 @@ export const useLiveKit = () => {
           mediaDevice.selectedVideoDevice
         );
 
-        // Add local participant
+        // Add local participant with correct initial state
         const localParticipant = parseParticipant(room.localParticipant, true);
+        // Override with actual enabled states (parseParticipant might return false before tracks are published)
+        localParticipant.isMicOn = audioEnabled;
+        localParticipant.isCameraOn = videoEnabled;
         setParticipants([localParticipant]);
 
         // Add existing remote participants
@@ -347,6 +377,8 @@ export const useLiveKit = () => {
   const joinSession = useCallback(
     async (meetingCode, nickname, videoEnabled, audioEnabled, existingToken) => {
       try {
+        console.log('🔍 useLiveKit.joinSession received:', { meetingCode, nickname, videoEnabled, audioEnabled, existingToken });
+
         if (MOCK_MODE) {
           return await joinSessionMock(meetingCode, nickname, videoEnabled, audioEnabled);
         }
@@ -354,8 +386,11 @@ export const useLiveKit = () => {
         let token = existingToken;
         let joinCode = meetingCode;
 
+        console.log('🔍 useLiveKit.joinSession - token value:', token);
+
         // If no token provided, this is external participant joining
         if (!token) {
+          console.error('❌ No token provided!');
           throw new Error('외부 참가자 입장 기능은 아직 구현되지 않았습니다. 회의를 생성한 후 입장해주세요.');
 
           // TODO: Implement /meetings/join API
@@ -427,6 +462,8 @@ export const useLiveKit = () => {
   const toggleMicrophone = useCallback(
     async (enabled) => {
       try {
+        console.log('🎤 toggleMicrophone called:', enabled);
+
         if (MOCK_MODE) {
           setParticipants((prev) =>
             prev.map((p) => (p.isLocal ? { ...p, isMicOn: enabled } : p))
@@ -436,6 +473,7 @@ export const useLiveKit = () => {
         }
 
         await livekitService.toggleMicrophone(enabled, mediaDevice.selectedAudioDevice);
+        console.log('✅ Microphone toggled successfully');
 
         setParticipants((prev) =>
           prev.map((p) => (p.isLocal ? { ...p, isMicOn: enabled } : p))
@@ -443,7 +481,7 @@ export const useLiveKit = () => {
 
         setMediaDevice((prev) => ({ ...prev, audioEnabled: enabled }));
       } catch (error) {
-        console.error('Error toggling microphone:', error);
+        console.error('❌ Error toggling microphone:', error);
         throw error;
       }
     },
@@ -456,6 +494,8 @@ export const useLiveKit = () => {
   const toggleCamera = useCallback(
     async (enabled) => {
       try {
+        console.log('📹 toggleCamera called:', enabled);
+
         if (MOCK_MODE) {
           setParticipants((prev) =>
             prev.map((p) => (p.isLocal ? { ...p, isCameraOn: enabled } : p))
@@ -465,6 +505,7 @@ export const useLiveKit = () => {
         }
 
         await livekitService.toggleCamera(enabled, mediaDevice.selectedVideoDevice);
+        console.log('✅ Camera toggled successfully');
 
         setParticipants((prev) =>
           prev.map((p) => (p.isLocal ? { ...p, isCameraOn: enabled } : p))
@@ -472,7 +513,7 @@ export const useLiveKit = () => {
 
         setMediaDevice((prev) => ({ ...prev, videoEnabled: enabled }));
       } catch (error) {
-        console.error('Error toggling camera:', error);
+        console.error('❌ Error toggling camera:', error);
         throw error;
       }
     },

@@ -34,6 +34,24 @@ export const useMeetingSocket = ({
   const serviceRef = useRef(null);
   const refreshInFlightRef = useRef(null);
 
+  // ⚠️ WebSocket 비활성화 시 early return
+  if (!enabled) {
+    return {
+      isConnected: false,
+      error: null,
+      queueUsers: [],
+      agendas: [],
+      enqueue: () => {},
+      getQueue: () => {},
+      agendaSync: () => {},
+      agendaAdd: () => {},
+      agendaUpdate: () => {},
+      agendaRemove: () => {},
+      agendaCheck: () => {},
+      agendaReorder: () => {},
+    };
+  }
+
   // ✅ client 생성(또는 wsBaseUrl 변경 시 교체)
   const handleAuthError = useCallback(
     async (authError) => {

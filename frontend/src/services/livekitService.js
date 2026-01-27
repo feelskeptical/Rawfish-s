@@ -81,6 +81,8 @@ class LiveKitService {
     videoDeviceId = undefined
   ) {
     try {
+      console.log('🎥 createAndPublishLocalTracks called:', { audioEnabled, videoEnabled, audioDeviceId, videoDeviceId });
+
       if (!this.room) {
         throw new Error('Room not connected');
       }
@@ -89,29 +91,42 @@ class LiveKitService {
 
       // Create video track
       if (videoEnabled) {
-        const videoTrack = await createLocalVideoTrack({
-          deviceId: videoDeviceId,
-          resolution: VideoPresets.h720.resolution,
-        });
-        this.localVideoTrack = videoTrack;
-        tracks.push(videoTrack);
+        console.log('📹 Creating video track...');
+        try {
+          const videoTrack = await createLocalVideoTrack({
+            deviceId: videoDeviceId,
+            resolution: VideoPresets.h720.resolution,
+          });
+          this.localVideoTrack = videoTrack;
+          tracks.push(videoTrack);
+          console.log('✅ Video track created:', videoTrack);
+        } catch (videoError) {
+          console.error('❌ Failed to create video track:', videoError);
+          // Continue without video
+        }
       }
 
       // Create audio track
       if (audioEnabled) {
-        const audioTrack = await createLocalAudioTrack({
-          deviceId: audioDeviceId,
-        });
-        this.localAudioTrack = audioTrack;
-        tracks.push(audioTrack);
+        console.log('🎤 Creating audio track...');
+        try {
+          const audioTrack = await createLocalAudioTrack({
+            deviceId: audioDeviceId,
+          });
+          this.localAudioTrack = audioTrack;
+          tracks.push(audioTrack);
+          console.log('✅ Audio track created:', audioTrack);
+        } catch (audioError) {
+          console.error('❌ Failed to create audio track:', audioError);
+          // Continue without audio
+        }
       }
 
       // Publish tracks
-      if (tracks.length > 0) {
-        await this.room.localParticipant.publishTrack(tracks[0]);
-        if (tracks.length > 1) {
-          await this.room.localParticipant.publishTrack(tracks[1]);
-        }
+      console.log(`📤 Publishing ${tracks.length} track(s)...`);
+      for (const track of tracks) {
+        await this.room.localParticipant.publishTrack(track);
+        console.log(`✅ Published ${track.kind} track`);
       }
 
       return {
