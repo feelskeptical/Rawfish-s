@@ -1,6 +1,9 @@
 package com.ssafy.rawfishs.common.auth.jwt;
 
+import com.ssafy.rawfishs.common.auth.security.userdetails.GuestDetailsServiceImpl;
+import com.ssafy.rawfishs.common.auth.security.userdetails.UserDetailsServiceImpl;
 import com.ssafy.rawfishs.common.response.error.ErrorType;
+import com.ssafy.rawfishs.domain.user.type.UserType;
 import io.jsonwebtoken.ExpiredJwtException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -13,13 +16,15 @@ import org.springframework.stereotype.Component;
 import org.springframework.util.StringUtils;
 
 import static com.ssafy.rawfishs.common.auth.jwt.JwtConstants.ACCESS_TOKEN_HEADER_PREFIX;
+import static com.ssafy.rawfishs.domain.user.type.UserType.GUEST;
 
 @Slf4j
 @RequiredArgsConstructor
 @Component
 public class JwtTokenAuthenticator {
     private final JwtProvider jwtProvider;
-    private final UserDetailsService userDetailsService;
+    private final UserDetailsServiceImpl userDetailsService;
+    private final GuestDetailsServiceImpl guestDetailsService;
 
     public Authentication attemptAuthentication(String authHeader){
         if (isNotValidAuthHeader(authHeader)) {
@@ -51,7 +56,12 @@ public class JwtTokenAuthenticator {
 
     private Authentication authenticate(String accessToken) {
         String userId = String.valueOf(jwtProvider.getUserId(accessToken));
-        UserDetails userDetails = userDetailsService.loadUserByUsername(userId);
+        String userType = String.valueOf(jwtProvider.getUserType(accessToken));
+
+        UserDetails userDetails = GUEST.name().equals(userType) ?
+                guestDetailsService.loadUserByUsername(userId)
+                : userDetailsService.loadUserByUsername(userId);
+
         return new UsernamePasswordAuthenticationToken(userDetails, null, userDetails.getAuthorities());
     }
 }
