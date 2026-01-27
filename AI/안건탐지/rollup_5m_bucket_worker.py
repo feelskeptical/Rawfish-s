@@ -1,10 +1,16 @@
 # rollup_5m_bucket_worker.py
 import asyncio
 import time
+import os
+import httpx
 from dataclasses import dataclass
 from typing import List, Tuple, Optional
+from dotenv import load_dotenv
 
 from redis.asyncio import Redis
+
+# .env 파일 로드
+load_dotenv()
 
 
 @dataclass
@@ -58,6 +64,7 @@ async def summarize_text_stub(text: str) -> Tuple[str, List[str]]:
         api_key = os.getenv('GMS_KEY')
         if not api_key:
             raise ValueError("GMS_KEY not found in environment variables")
+        print("api호출!!!")
         
         url = "https://gms.ssafy.io/gmsapi/api.openai.com/v1/chat/completions"
         headers = {
@@ -94,8 +101,14 @@ async def summarize_text_stub(text: str) -> Tuple[str, List[str]]:
 
             if "**Keywords:**" in content:
                 summary_part, keywords_part = content.split("**Keywords:**", 1)
+
                 summary = summary_part.strip()
-                keywords = keywords_part.strip()
+
+                # 1. 줄바꿈 제거
+                keywords_text = keywords_part.replace("\n", " ")
+
+                # 2. 콤마 기준 분리 → 리스트
+                keywords = [k.strip() for k in keywords_text.split(",") if k.strip()]
             else:
                 summary = content.strip()
                 keywords = ""
@@ -240,7 +253,8 @@ class Rollup5mBucketWorker:
         if not context.strip():
             self._last_finalized_bucket_start = just_finished_bucket_start
             return
-
+        
+        print(f"요약전 원본: {context}")  # 디버그용 출력
         summary, keywords = await summarize_text_stub(context)
 
         await self._write_rollup(
