@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from "react";
+﻿import { useState, useEffect, useCallback } from "react";
 import { useNavigate } from "react-router-dom";
 import {
   Box,
@@ -28,7 +28,7 @@ const STEPS = [
   {
     id: "agendas",
     title: "안건 설정",
-    description: "논의할 안건 추가",
+    description: "회의 안건 추가",
   },
   {
     id: "media-setup",
@@ -45,9 +45,15 @@ const CreateMeetingFlowPage = () => {
   const [currentStep, setCurrentStep] = useState(1);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
-  const [mediaLoading, setMediaLoading] = useState(true);
 
-  // Form data
+  const [mediaLoading, setMediaLoading] = useState(true);
+  const [mediaStatus, setMediaStatus] = useState({
+    permissionDenied: false,
+    hasAnyDevices: true,
+    canUseMedia: false,
+    loading: true,
+  });
+
   const [formData, setFormData] = useState({
     title: "",
     description: "",
@@ -60,25 +66,22 @@ const CreateMeetingFlowPage = () => {
 
   const [errors, setErrors] = useState({});
 
-  // Media settings
   const [mediaSettings, setMediaSettings] = useState({
     videoEnabled: true,
     audioEnabled: true,
   });
 
-  // Get nickname from localStorage if logged in
   useEffect(() => {
     const user = localStorage.getItem("user");
-    if (user) {
-      try {
-        const parsedUser = JSON.parse(user);
-        setFormData((prev) => ({
-          ...prev,
-          nickname: parsedUser.username || parsedUser.name || "",
-        }));
-      } catch (e) {
-        console.error("Failed to parse user from local storage", e);
-      }
+    if (!user) return;
+    try {
+      const parsedUser = JSON.parse(user);
+      setFormData((prev) => ({
+        ...prev,
+        nickname: parsedUser.username || parsedUser.name || "",
+      }));
+    } catch (e) {
+      console.error("Failed to parse user from local storage", e);
     }
   }, []);
 
@@ -114,10 +117,12 @@ const CreateMeetingFlowPage = () => {
   };
 
   const handleSetAgendas = (newAgendas) => {
-    setAgendas(newAgendas.map((agenda, index) => ({
-      ...agenda,
-      id: Date.now() + index, // 고유 ID 생성
-    })));
+    setAgendas(
+      newAgendas.map((agenda, index) => ({
+        ...agenda,
+        id: Date.now() + index,
+      })),
+    );
   };
 
   const handleMediaChange = useCallback((videoEnabled, audioEnabled) => {
@@ -128,6 +133,10 @@ const CreateMeetingFlowPage = () => {
     setMediaLoading(isLoading);
   }, []);
 
+  const handleMediaStatusChange = useCallback((status) => {
+    setMediaStatus(status);
+  }, []);
+
   const validateStep = (step) => {
     const newErrors = {};
 
@@ -135,8 +144,6 @@ const CreateMeetingFlowPage = () => {
       if (!formData.title.trim()) {
         newErrors.title = "회의 제목을 입력해주세요.";
       }
-    } else if (step === 2) {
-      // 안건 validation 제거 - 비어있는 안건은 필터링됨
     } else if (step === 3) {
       if (!formData.nickname.trim()) {
         newErrors.nickname = "닉네임을 입력해주세요.";
@@ -170,11 +177,15 @@ const CreateMeetingFlowPage = () => {
       return;
     }
 
+    if (currentStep === 3 && (!mediaStatus.canUseMedia || mediaLoading)) {
+      setError("카메라/마이크 권한 또는 장치를 확인한 뒤 다시 시도해주세요.");
+      return;
+    }
+
     setLoading(true);
     setError("");
 
     try {
-      // Create meeting
       const meetingData = await meetingService.createMeeting({
         title: formData.title,
         description: formData.description,
@@ -182,7 +193,6 @@ const CreateMeetingFlowPage = () => {
         nickname: formData.nickname,
       });
 
-      // Navigate to meeting room with token from backend
       const { joinCode, token, roomUrl } = meetingData.data || {};
       const meetingCode = joinCode || meetingData.roomId;
 
@@ -192,9 +202,9 @@ const CreateMeetingFlowPage = () => {
           videoEnabled: mediaSettings.videoEnabled,
           audioEnabled: mediaSettings.audioEnabled,
           isHost: true,
-          isFirstJoin: true, // ✅ 호스트 최초 입장 플래그
-          token, // ✅ 백엔드에서 받은 토큰 전달
-          roomUrl, // ✅ 백엔드에서 받은 roomUrl 전달
+          isFirstJoin: true,
+          token,
+          roomUrl,
         },
       });
     } catch (err) {
@@ -266,6 +276,7 @@ const CreateMeetingFlowPage = () => {
               errors={errors}
               onMediaChange={handleMediaChange}
               onLoadingChange={handleMediaLoadingChange}
+              onMediaStatusChange={handleMediaStatusChange}
             />
           </motion.div>
         );
@@ -273,6 +284,8 @@ const CreateMeetingFlowPage = () => {
         return null;
     }
   };
+
+  const submitDisabled = currentStep === 3 && (!mediaStatus.canUseMedia || mediaLoading);
 
   return (
     <Box
@@ -283,7 +296,6 @@ const CreateMeetingFlowPage = () => {
         flexDirection: "column",
       }}
     >
-      {/* Header */}
       <AppHeader
         isAuthenticated={true}
         username={username}
@@ -291,10 +303,8 @@ const CreateMeetingFlowPage = () => {
         variant="menu"
       />
 
-      {/* Step Indicator */}
       <StepIndicatorHorizontal steps={STEPS} currentStep={currentStep} />
 
-      {/* Main Content */}
       <Box
         sx={{
           flex: 1,
@@ -324,7 +334,6 @@ const CreateMeetingFlowPage = () => {
             <CardContent sx={{ p: { xs: 3, sm: 4, md: 6 } }}>
               <AnimatePresence mode="wait">{renderStep()}</AnimatePresence>
 
-              {/* Action Buttons */}
               <StepActionButtons
                 currentStep={currentStep}
                 totalSteps={STEPS.length}
@@ -332,6 +341,7 @@ const CreateMeetingFlowPage = () => {
                 onNext={handleNext}
                 onSubmit={handleSubmit}
                 loading={loading || (currentStep === 3 && mediaLoading)}
+                submitDisabled={submitDisabled}
                 submitIcon={Check}
                 submitLabel="회의 생성"
               />
