@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import {
   Box,
@@ -46,6 +46,7 @@ const JoinMeetingFlowPage = () => {
   const [currentStep, setCurrentStep] = useState(1);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+  const [mediaLoading, setMediaLoading] = useState(true);
 
   const [meetingCode, setMeetingCode] = useState(
     searchParams.get("code") || "",
@@ -146,9 +147,13 @@ const JoinMeetingFlowPage = () => {
     }
   };
 
-  const handleMediaChange = (videoEnabled, audioEnabled) => {
+  const handleMediaChange = useCallback((videoEnabled, audioEnabled) => {
     setMediaSettings({ videoEnabled, audioEnabled });
-  };
+  }, []);
+
+  const handleMediaLoadingChange = useCallback((isLoading) => {
+    setMediaLoading(isLoading);
+  }, []);
 
   const handleSubmit = async () => {
     if (!validateStep(currentStep)) {
@@ -237,6 +242,7 @@ const JoinMeetingFlowPage = () => {
               onNicknameChange={handleChange}
               errors={errors}
               onMediaChange={handleMediaChange}
+              onLoadingChange={handleMediaLoadingChange}
             />
           </motion.div>
         );
@@ -302,7 +308,7 @@ const JoinMeetingFlowPage = () => {
                 onBack={handleBack}
                 onNext={handleNext}
                 onSubmit={handleSubmit}
-                loading={loading}
+                loading={loading || (currentStep === 3 && mediaLoading)}
                 nextLoading={meetingInfoLoading && currentStep === 1}
                 submitIcon={LogIn}
                 submitLabel="회의 참가"
