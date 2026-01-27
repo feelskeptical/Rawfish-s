@@ -15,7 +15,8 @@ import FloatingTimer from "../components/meeting/FloatingTimer";
 import InviteCodeModal from "../components/create/InviteCodeModal";
 
 import DeviceSettingsDialog from "../components/meeting/DeviceSettingsDialog";
-import { useOpenVidu } from "../hooks/useOpenVidu";
+// import { useOpenVidu } from "../hooks/useOpenVidu"; // ⚠️ Legacy OpenVidu 2.x
+import { useLiveKit as useOpenVidu } from "../hooks/useLiveKit"; // ✅ LiveKit (OpenVidu 3.x compatible)
 import { useMeetingSocket } from "../hooks/useMeetingSocket";
 
 const wsBaseUrl = import.meta.env.VITE_WS_BASE_URL;

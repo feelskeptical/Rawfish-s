@@ -77,10 +77,17 @@ const CreateMeetingPage = () => {
         ...meetingData,
         agendas: filteredAgendas,
       });
+
+      // Extract token and joinCode from response
+      const { token, joinCode, roomUrl } = response.data || {};
+      const meetingCode = joinCode || response.roomId;
+
       // Navigate to media setup first, then to meeting room
       navigate("/media-setup", {
         state: {
-          meetingCode: response.roomId,
+          meetingCode,
+          token, // ✅ LiveKit 토큰 전달
+          roomUrl,
           nickname: localStorage.getItem("user")
             ? JSON.parse(localStorage.getItem("user")).username
             : "호스트",
