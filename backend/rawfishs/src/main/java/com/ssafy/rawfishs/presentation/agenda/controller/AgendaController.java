@@ -33,7 +33,7 @@ public class AgendaController implements AgendaApi {
         return ResponseEntity.ok(SuccessResponse.from(response));
     }
 
-    @GetMapping("/{meetingId}")
+    @GetMapping
     public ResponseEntity<?> getAgendas(
             @PathVariable Long meetingId,
             @AuthenticationPrincipal CustomUserDetails userDetails
