@@ -39,8 +39,8 @@ const RecentMeetings = ({ meetings }) => {
         </Typography>
         <Box
           sx={{
-            display: "grid",
-            gridTemplateColumns: { xs: "1fr", lg: "repeat(3, 1fr)" },
+            display: "flex",
+            flexDirection: "column",
             gap: 2,
           }}
         >
@@ -63,49 +63,66 @@ const RecentMeetings = ({ meetings }) => {
                 }}
                 onClick={() => navigate(`/summary/${meeting.id}`)}
               >
-                <CardContent sx={{ p: 3 }}>
-                  <Typography
-                    variant="h6"
-                    sx={{
-                      mb: 2,
-                      fontWeight: 600,
-                      fontSize: { xs: "1rem", sm: "1.125rem" },
-                    }}
-                  >
-                    {meeting.title}
-                  </Typography>
+                <CardContent sx={{ p: 2.5, "&:last-child": { pb: 2.5 } }}>
                   <Box
                     sx={{
                       display: "flex",
-                      flexWrap: "wrap",
-                      gap: 1,
-                      mb: 2,
+                      alignItems: "center",
+                      justifyContent: "space-between",
+                      gap: 2,
                     }}
                   >
-                    <Chip
-                      icon={<Clock size={14} />}
-                      label={meeting.duration}
-                      size="small"
+                    <Typography
+                      variant="h6"
                       sx={{
-                        bgcolor: alpha(theme.palette.primary.main, 0.1),
-                        color: theme.palette.primary.main,
+                        fontWeight: 600,
+                        fontSize: { xs: "0.95rem", sm: "1.05rem" },
+                        flex: 1,
+                        minWidth: 0,
+                        overflow: "hidden",
+                        textOverflow: "ellipsis",
+                        whiteSpace: "nowrap",
                       }}
-                    />
-                    <Chip
-                      label={`${meeting.participants}명 참가`}
-                      size="small"
+                    >
+                      {meeting.title}
+                    </Typography>
+                    <Box
                       sx={{
-                        bgcolor: alpha(theme.palette.text.secondary, 0.1),
-                        color: theme.palette.text.secondary,
+                        display: "flex",
+                        gap: 1,
+                        flexShrink: 0,
                       }}
-                    />
+                    >
+                      <Chip
+                        icon={<Clock size={14} />}
+                        label={meeting.duration}
+                        size="small"
+                        sx={{
+                          bgcolor: alpha(theme.palette.primary.main, 0.1),
+                          color: theme.palette.primary.main,
+                        }}
+                      />
+                      <Chip
+                        label={`${meeting.participants}명 참가`}
+                        size="small"
+                        sx={{
+                          bgcolor: alpha(theme.palette.text.secondary, 0.1),
+                          color: theme.palette.text.secondary,
+                        }}
+                      />
+                    </Box>
+                    <Typography
+                      variant="body2"
+                      sx={{ 
+                        color: theme.palette.text.disabled,
+                        flexShrink: 0,
+                        minWidth: "80px",
+                        textAlign: "right",
+                      }}
+                    >
+                      {meeting.date}
+                    </Typography>
                   </Box>
-                  <Typography
-                    variant="body2"
-                    sx={{ color: theme.palette.text.disabled }}
-                  >
-                    {meeting.date}
-                  </Typography>
                 </CardContent>
               </Card>
             </motion.div>
