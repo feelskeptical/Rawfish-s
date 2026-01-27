@@ -46,8 +46,8 @@ const MediaSetupPage = () => {
   const [error, setError] = useState('');
   const [audioLevel, setAudioLevel] = useState(0);
 
-  // URL에서 meetingCode, nickname, isHost, isFirstJoin 가져오기
-  const { meetingCode, nickname, isHost, isFirstJoin } = location.state || {};
+  // URL에서 meetingCode, nickname, token, roomUrl, isHost, isFirstJoin 가져오기
+  const { meetingCode, nickname, token, roomUrl, isHost, isFirstJoin } = location.state || {};
 
   useEffect(() => {
     initializeMedia();
@@ -241,7 +241,15 @@ const MediaSetupPage = () => {
 
     // Navigate to meeting room
     navigate(`/meeting/${meetingCode}`, {
-      state: { nickname, videoEnabled, audioEnabled, isHost, isFirstJoin },
+      state: {
+        nickname,
+        videoEnabled,
+        audioEnabled,
+        token, // ✅ LiveKit 토큰 전달
+        roomUrl,
+        isHost,
+        isFirstJoin,
+      },
     });
   };
 

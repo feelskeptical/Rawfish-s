@@ -22,19 +22,19 @@ public class Meeting extends BaseTimeEntity {
 
     private String title;
 
-    private boolean isActive;
+    private String description;
 
-    private String roomUrl;
+    private boolean isActive;
 
     private String joinCode;
 
     private LocalDateTime endedAt;
 
     @Builder
-    private Meeting(String title, boolean isActive, String roomUrl, String joinCode, LocalDateTime endedAt) {
+    private Meeting(String title, String description, boolean isActive, String joinCode, LocalDateTime endedAt) {
         this.title = title;
+        this.description = description;
         this.isActive = isActive;
-        this.roomUrl = roomUrl;
         this.joinCode = joinCode;
         this.endedAt = endedAt;
     }

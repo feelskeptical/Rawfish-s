@@ -1,5 +1,6 @@
 package com.ssafy.rawfishs.infrastructure.redis.service;
 
+import com.ssafy.rawfishs.presentation.websocket.util.JsonConverter;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.redis.connection.Message;
@@ -12,8 +13,6 @@ import org.springframework.stereotype.Service;
 @RequiredArgsConstructor
 @Service
 public class RedisPubSubService implements MessageListener {
-    public static final String TOPIC_PATTERN = "/topic/test";
-
     private final RedisTemplate redisTemplate;
     private final SimpMessageSendingOperations messageTemplate;
 
@@ -24,6 +23,9 @@ public class RedisPubSubService implements MessageListener {
     @Override
     public void onMessage(Message message, byte[] pattern) { // 서버 -> 클라이언트
         String payload = new String(message.getBody());
-        messageTemplate.convertAndSend(TOPIC_PATTERN, payload);
+        String channel = new String(message.getChannel());
+
+        log.info("[info] channel={}, payload={}", channel, payload);
+        messageTemplate.convertAndSend("/topic"+channel, payload);
     }
 }

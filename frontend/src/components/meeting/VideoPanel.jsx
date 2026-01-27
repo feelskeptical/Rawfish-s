@@ -3,12 +3,11 @@ import {
   Box,
   Stack,
   Typography,
-  Avatar,
-  IconButton,
   Chip,
 } from "@mui/material";
 import { useTheme, alpha } from "@mui/material/styles";
-import { Mic, MicOff, Video, MonitorUp } from "lucide-react";
+import { MonitorUp } from "lucide-react";
+import ParticipantVideoCard from "./ParticipantVideoCard";
 
 const VideoPanel = ({
   participants,
@@ -112,7 +111,7 @@ const VideoPanel = ({
           }}
         >
           {participants.map((participant) => (
-            <ParticipantThumbnail
+            <ParticipantVideoCard
               key={participant.id}
               participant={participant}
               compact
@@ -168,188 +167,12 @@ const VideoPanel = ({
         }}
       >
         {participants.map((participant) => (
-          <ParticipantThumbnail
+          <ParticipantVideoCard
             key={participant.id}
             participant={participant}
           />
         ))}
       </Box>
-    </Box>
-  );
-};
-
-// 참가자 썸네일 컴포넌트
-const ParticipantThumbnail = ({ participant, compact = false }) => {
-  const theme = useTheme();
-  const videoRef = useRef(null);
-
-  // Attach OpenVidu stream to video element
-  useEffect(() => {
-    if (participant.streamManager && videoRef.current && participant.isCameraOn) {
-      participant.streamManager.addVideoElement(videoRef.current);
-    }
-
-    return () => {
-      if (videoRef.current) {
-        videoRef.current.srcObject = null;
-      }
-    };
-  }, [participant.streamManager, participant.isCameraOn]);
-
-  return (
-    <Box
-      sx={{
-        position: "relative",
-        bgcolor: theme.palette.background.card,
-        borderRadius: compact ? "12px" : "16px",
-        overflow: "hidden",
-        border: participant.isSpeaking
-          ? `3px solid ${theme.palette.primary.main}`
-          : "2px solid transparent",
-        boxShadow: participant.isSpeaking
-          ? `0 0 32px ${alpha(theme.palette.primary.main, 0.4)}`
-          : "0 2px 8px rgba(0, 0, 0, 0.3)",
-        transition: "all 0.3s ease",
-        aspectRatio: compact ? "16 / 9" : "4 / 3",
-        display: "flex",
-        alignItems: "center",
-        justifyContent: "center",
-        background: participant.isCameraOn
-          ? "linear-gradient(135deg, #1e293b 0%, #334155 100%)"
-          : theme.palette.background.card,
-        flexShrink: 0,
-      }}
-    >
-      {/* 비디오 영역 */}
-      {participant.isCameraOn ? (
-        <video
-          ref={videoRef}
-          autoPlay
-          playsInline
-          muted={participant.isLocal}
-          style={{
-            width: "100%",
-            height: "100%",
-            objectFit: "cover",
-            transform: participant.isLocal ? "scaleX(-1)" : "none",
-          }}
-        />
-      ) : (
-        <Stack alignItems="center" spacing={compact ? 1 : 2}>
-          <Avatar
-            sx={{
-              width: compact ? 48 : 80,
-              height: compact ? 48 : 80,
-              background: `linear-gradient(135deg, ${theme.palette.primary.main} 10%, #fffdb7 100%)`,
-              fontSize: compact ? "20px" : "32px",
-              fontWeight: 700,
-            }}
-          >
-            {participant.name[0]}
-          </Avatar>
-          {!compact && (
-            <Typography
-              sx={{ fontSize: "14px", color: theme.palette.text.hint }}
-            >
-              카메라 꺼짐
-            </Typography>
-          )}
-        </Stack>
-      )}
-
-      {/* 하단 정보 오버레이 */}
-      <Box
-        sx={{
-          position: "absolute",
-          bottom: 0,
-          left: 0,
-          right: 0,
-          p: compact ? 1.5 : 2,
-          background:
-            "linear-gradient(to top, rgba(0, 0, 0, 0.85) 0%, transparent 100%)",
-          display: "flex",
-          justifyContent: "space-between",
-          alignItems: "flex-end",
-        }}
-      >
-        <Stack spacing={0.25}>
-          <Typography
-            sx={{
-              fontSize: compact ? "13px" : "16px",
-              fontWeight: 700,
-              color: "white",
-              textShadow: "0 2px 4px rgba(0, 0, 0, 0.5)",
-            }}
-          >
-            {participant.name}
-          </Typography>
-        </Stack>
-
-        <IconButton
-          size="small"
-          sx={{
-            width: compact ? 32 : 40,
-            height: compact ? 32 : 40,
-            bgcolor: participant.isMicOn
-              ? alpha(theme.palette.success.main, 0.2)
-              : alpha(theme.palette.error.main, 0.3),
-            backdropFilter: "blur(8px)",
-            "&:hover": {
-              bgcolor: participant.isMicOn
-                ? alpha(theme.palette.success.main, 0.3)
-                : alpha(theme.palette.error.main, 0.4),
-            },
-          }}
-        >
-          {participant.isMicOn ? (
-            <Mic size={compact ? 14 : 18} color={theme.palette.success.main} />
-          ) : (
-            <MicOff size={compact ? 14 : 18} color={theme.palette.error.main} />
-          )}
-        </IconButton>
-      </Box>
-
-      {/* 발언 중 배지 */}
-      {participant.isSpeaking && !compact && (
-        <Box
-          sx={{
-            position: "absolute",
-            top: 16,
-            left: 16,
-            px: 2,
-            py: 1,
-            bgcolor: alpha(theme.palette.primary.main, 0.95),
-            borderRadius: "20px",
-            display: "flex",
-            alignItems: "center",
-            gap: 1,
-            backdropFilter: "blur(8px)",
-          }}
-        >
-          <Box
-            sx={{
-              width: 8,
-              height: 8,
-              borderRadius: "50%",
-              bgcolor: "white",
-              animation: "pulse 1.5s ease-in-out infinite",
-              "@keyframes pulse": {
-                "0%, 100%": { opacity: 1 },
-                "50%": { opacity: 0.4 },
-              },
-            }}
-          />
-          <Typography
-            sx={{
-              fontSize: "13px",
-              fontWeight: 600,
-              color: "white",
-            }}
-          >
-            발언 중
-          </Typography>
-        </Box>
-      )}
     </Box>
   );
 };

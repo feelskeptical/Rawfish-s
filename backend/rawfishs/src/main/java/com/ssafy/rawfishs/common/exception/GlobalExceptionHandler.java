@@ -62,4 +62,3 @@ public class GlobalExceptionHandler {
         return ResponseEntity.status(error.getStatus()).body(ErrorResponse.from(error));
     }
 }
-
