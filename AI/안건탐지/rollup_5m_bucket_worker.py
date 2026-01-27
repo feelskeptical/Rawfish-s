@@ -1,10 +1,15 @@
-# rollup_5m_bucket_worker.py
+﻿# rollup_5m_bucket_worker.py
 import asyncio
+import os
 import time
 from dataclasses import dataclass
-from typing import List, Tuple, Optional
+from typing import List, Tuple
 
+import httpx
+from dotenv import load_dotenv
 from redis.asyncio import Redis
+
+load_dotenv()
 
 
 @dataclass
@@ -31,7 +36,7 @@ def _to_int(x, default=0) -> int:
 
 def build_context_window_text(segs: List[FinalSeg], max_chars: int = 6000) -> str:
     """
-    5분 구간의 텍스트를 너무 길지 않게 자르기(LLM 토큰 폭발 방지).
+    5분 구간 텍스트를 길이 제한(max_chars) 내에서 구성한다.
     """
     buf: List[str] = []
     total = 0
@@ -55,42 +60,38 @@ async def summarize_text_stub(text: str) -> Tuple[str, List[str]]:
         return "", []
 
     try:
-        api_key = os.getenv('GMS_KEY')
+        api_key = os.getenv("GMS_KEY")
         if not api_key:
             raise ValueError("GMS_KEY not found in environment variables")
-        
+
         url = "https://gms.ssafy.io/gmsapi/api.openai.com/v1/chat/completions"
         headers = {
             "Content-Type": "application/json",
-            "Authorization": f"Bearer {api_key}"
+            "Authorization": f"Bearer {api_key}",
         }
         data = {
-                    "model": "gpt-4o-mini",
-                    "messages": [
-                        {
-                            "role": "developer",
-                            "content": (
-                                "You must follow the output format exactly.\n\n"
-                                "Output format:\n"
-                                "SUMMARY:\n"
-                                "<2-3 sentence summary>\n\n"
-                                "**Keywords:** <comma-separated list of 8-12 keywords>\n\n"
-                                "Do not add any extra text."
-                            )
-                        },
-                        {
-                            "role": "user",
-                            "content": text
-                        }
-                    ]
-                }
+            "model": "gpt-4o-mini",
+            "messages": [
+                {
+                    "role": "developer",
+                    "content": (
+                        "출력 형식을 반드시 지켜라.\n\n"
+                        "출력 형식:\n"
+                        "SUMMARY:\n"
+                        "<2~3문장 요약>\n\n"
+                        "**Keywords:** <쉼표로 구분된 8~12개 키워드>\n\n"
+                        "추가 텍스트는 출력하지 마라."
+                    ),
+                },
+                {"role": "user", "content": text},
+            ],
+        }
 
-        
         async with httpx.AsyncClient() as client:
             response = await client.post(url, headers=headers, json=data, timeout=30.0)
             response.raise_for_status()
             result = response.json()
-            content = result['choices'][0]['message']['content']
+            content = result["choices"][0]["message"]["content"]
 
             if "**Keywords:**" in content:
                 summary_part, keywords_part = content.split("**Keywords:**", 1)
@@ -99,14 +100,14 @@ async def summarize_text_stub(text: str) -> Tuple[str, List[str]]:
             else:
                 summary = content.strip()
                 keywords = ""
-                
+
             print(f"result: {result}")
             print(f"summary: {summary}")
 
             return summary, keywords
     except Exception as e:
         print(f"[summarize_text_stub] API error: {repr(e)}")
-        # 에러 시 원본 테스트에서 기본 키워드 추출
+        # 오류 시 간단한 요약/키워드 추출
         lines = [ln.strip() for ln in text.splitlines() if ln.strip()]
         summary = " / ".join(lines[:4])[:500]
         words = []
@@ -121,8 +122,8 @@ async def summarize_text_stub(text: str) -> Tuple[str, List[str]]:
 
 class Rollup5mBucketWorker:
     """
-    - 5분 버킷(정각 기준)을 만들고
-    - 버킷 종료 + finalize_delay_sec(5초) 후에 그 버킷을 요약 확정해서 저장
+    - 5분 버킷(회의 시간 기준)을 만들고 요약한다.
+    - 버킷 종료 후 finalize_delay_sec 동안 추가 유입이 없으면 요약을 확정한다.
     """
 
     def __init__(
@@ -146,30 +147,50 @@ class Rollup5mBucketWorker:
         self.final_stream_key = f"stt:{meeting_id}:final:stream"
         self.rollup_5m_key = f"meeting:{meeting_id}:mem:rollup:5m"
 
-        # 마지막으로 "확정 저장한 버킷 시작 시각"
-        self._last_finalized_bucket_start: int = 0
+        # 마지막으로 확정된 버킷 시작 시각(회의 시간, 초)
+        # 최초 버킷(0~bucket_sec)을 건너뛰지 않도록 음수로 초기화
+        self._last_finalized_bucket_start: int = -self.bucket_sec
 
-    def _bucket_start(self, ts: int) -> int:
-        return (ts // self.bucket_sec) * self.bucket_sec
+    def _bucket_start(self, ts_sec: int) -> int:
+        return (ts_sec // self.bucket_sec) * self.bucket_sec
+
+    def _audio_sec_from_fields(self, fields) -> int:
+        start_raw = fields.get(b"start_cs") if b"start_cs" in fields else fields.get("start_cs")
+        end_raw = fields.get(b"end_cs") if b"end_cs" in fields else fields.get("end_cs")
+        start_cs = _to_int(_decode(start_raw), 0)
+        end_cs = _to_int(_decode(end_raw), 0)
+        audio_cs = end_cs if end_cs > 0 else start_cs
+        if audio_cs <= 0:
+            return 0
+        return int(audio_cs // 100)
+
+    async def _get_latest_audio_and_ingest_ts(self) -> Tuple[int, int]:
+        items = await self.redis.xrevrange(self.final_stream_key, max="+", min="-", count=1)
+        if not items:
+            return 0, 0
+        _id, fields = items[0]
+        ts_raw = fields.get(b"ts") if b"ts" in fields else fields.get("ts")
+        ingest_ts = _to_int(_decode(ts_raw), 0)
+        audio_sec = self._audio_sec_from_fields(fields)
+        return audio_sec, ingest_ts
 
     async def _fetch_bucket_segs(self, bucket_start: int, bucket_end: int) -> List[FinalSeg]:
         """
-        bucket_start <= ts < bucket_end 범위의 final 세그먼트만 수집.
-        - XREVRANGE로 최근부터 읽고 ts가 bucket_start보다 작아지면 break.
+        bucket_start <= audio_sec < bucket_end 범위의 final 세그먼트만 수집.
+        - XREVRANGE로 최신부터 훑고, audio_sec가 bucket_start보다 작아지면 중단.
         """
         entries = await self.redis.xrevrange(self.final_stream_key, max="+", min="-", count=self.max_read)
 
         segs: List[FinalSeg] = []
         for _id, fields in entries:
-            ts_raw = fields.get(b"ts") if b"ts" in fields else fields.get("ts")
-            ts = _to_int(_decode(ts_raw), 0)
-            if ts == 0:
+            audio_sec = self._audio_sec_from_fields(fields)
+            if audio_sec == 0:
                 continue
 
-            if ts < bucket_start:
-                break  # 더 과거는 필요 없음
-            if ts >= bucket_end:
-                continue  # 아직 버킷보다 미래(현재 버킷 이후)의 것은 스킵
+            if audio_sec < bucket_start:
+                break
+            if audio_sec >= bucket_end:
+                continue
 
             speaker_raw = fields.get(b"speaker") if b"speaker" in fields else fields.get("speaker")
             start_raw = fields.get(b"start_cs") if b"start_cs" in fields else fields.get("start_cs")
@@ -182,7 +203,7 @@ class Rollup5mBucketWorker:
 
             segs.append(
                 FinalSeg(
-                    ts=ts,
+                    ts=audio_sec,
                     speaker=_to_int(_decode(speaker_raw), -1),
                     start_cs=_to_int(_decode(start_raw), 0),
                     end_cs=_to_int(_decode(end_raw), 0),
@@ -195,9 +216,8 @@ class Rollup5mBucketWorker:
 
     async def _already_finalized(self, bucket_start: int) -> bool:
         """
-        중복 저장 방지: 가장 안전한 방식은 Redis에 'bucket' 필드로 저장하고 조회하는 것.
-        MVP에선 in-memory로도 충분하지만, 멀티 인스턴스면 Redis로 체크해야 함.
-        여기서는 간단히 in-memory만 사용.
+        중복 요약 방지: 마지막 확정 버킷 시작 시각만 in-memory로 저장.
+        멀티 인스턴스 환경이면 Redis 상태로 확장 필요.
         """
         return bucket_start <= self._last_finalized_bucket_start
 
@@ -214,15 +234,20 @@ class Rollup5mBucketWorker:
     async def tick_once(self):
         now_ts = int(time.time())
 
-        # "방금 끝난 버킷"을 확정하고 싶다.
-        # 예: 현재가 13:10:03이면, 13:05~13:10 버킷을 확정할 타이밍 아님(아직 +5초 안 지남)
-        # 확정 가능한 시점: bucket_end + finalize_delay_sec <= now
-        current_bucket_start = self._bucket_start(now_ts)
-        just_finished_bucket_end = current_bucket_start  # 현재 버킷 시작 시각 = 직전 버킷의 끝
+        # 최신 세그먼트의 오디오 시간 기준으로 버킷을 계산한다.
+        latest_audio_sec, latest_ingest_ts = await self._get_latest_audio_and_ingest_ts()
+        if latest_audio_sec <= 0:
+            return
+
+        current_bucket_end = self._bucket_start(latest_audio_sec)
+        if current_bucket_end <= 0:
+            return
+
+        just_finished_bucket_end = current_bucket_end
         just_finished_bucket_start = just_finished_bucket_end - self.bucket_sec
 
-        # 아직 지연 시간이 안 지났으면 확정하지 않는다.
-        if now_ts < just_finished_bucket_end + self.finalize_delay_sec:
+        # 최근 유입 이후 일정 시간이 지나야 확정
+        if latest_ingest_ts and now_ts < latest_ingest_ts + self.finalize_delay_sec:
             return
 
         # 중복 방지
@@ -231,8 +256,7 @@ class Rollup5mBucketWorker:
 
         segs = await self._fetch_bucket_segs(just_finished_bucket_start, just_finished_bucket_end)
         if not segs:
-            # 빈 버킷이면 저장 안 할지, 빈 요약이라도 저장할지 선택.
-            # 여기선 저장 안 하고 finalized만 진행(중복 방지 위해)
+            # 빈 버킷이면 확정만 하고 종료
             self._last_finalized_bucket_start = just_finished_bucket_start
             return
 
