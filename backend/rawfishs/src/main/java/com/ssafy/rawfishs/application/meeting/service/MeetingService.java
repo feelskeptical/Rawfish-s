@@ -122,7 +122,7 @@ public class MeetingService {
         String userKey = String.format(MEETING_USER_REDIS_KEY, meetingId, user.getId());
         String userMeetingKey = String.format(USER_CURRENT_MEETING_KEY, user.getId());
 
-        redisOperator.set(participantsKey, String.valueOf(user.getId()));
+        redisOperator.lRightPush(participantsKey, String.valueOf(user.getId()));
         redisOperator.hPutAll(userKey, Map.of(
                 "userId", String.valueOf(user.getId()),
                 "nickname", nickname,

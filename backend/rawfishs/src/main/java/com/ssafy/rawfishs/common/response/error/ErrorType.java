@@ -28,12 +28,15 @@ public enum ErrorType implements BaseErrorType {
     MALFORMED_ACCESS_TOKEN(UNAUTHORIZED, "AUTH_006", "잘못된 형식의 토큰입니다"),
     UNKNOWN_TOKEN_ERROR(UNAUTHORIZED,"AUTH_007","알 수 없는 JWT 토큰 에러입니다."),
 
+    // MEETING
+    MEETING_NOT_FOUND(NOT_FOUND, "MEETING_001", "해당 회의가 존재하지 않습니다."),
+
     // MEETING QUEUE
     ALREADY_JOINED_QUEUE(CONFLICT, "MEETING_QUEUE_001", "이미 발언 대기열에 등록된 사용자입니다."),
     MEETING_QUEUE_USER_NOT_FOUND(NOT_FOUND, "MEETING_QUEUE_002","발언 대기열에 등록되지 않은 사용자입니다."),
 
     // MEETING_PARTICIPANT
-    MEETING_ACCESS_DENIED(UNAUTHORIZED, "MEETING_PARTICIPANT_001", "해당 미팅에 접근 권한이 없습니다."),
+    MEETING_ACCESS_DENIED(UNAUTHORIZED, "MEETING_PARTICIPANT_001", "해당 회의 접근 권한이 없습니다."),
     ;
 
     private final HttpStatus status;

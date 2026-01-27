@@ -42,6 +42,14 @@ public class RedisOperator {
     }
 
 
+    public void lRightPush(String key, String value) {
+        redisTemplate.opsForList().rightPush(key, value);
+    }
+
+    public List<Object> lRange(String key, long start, long end) {
+        return redisTemplate.opsForList().range(key, start, end);
+    }
+
     public void zAdd(String key, String value, Double score) {
         redisTemplate.opsForZSet().add(key, value, score);
     }
@@ -73,6 +81,10 @@ public class RedisOperator {
 
     public Object hGet(String key, String field) {
         return redisTemplate.opsForHash().get(key, field);
+    }
+
+    public Object hEntries(String key) {
+        return redisTemplate.opsForHash().entries(key);
     }
 
     public void hSet(String key, String field, Object value) {
