@@ -31,11 +31,10 @@ const JoinMeetingPage = () => {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [isLoggedIn, setIsLoggedIn] = useState(false);
-  const isFormValid = !!formData.meetingCode.trim() && !!formData.nickname.trim();
 
   useEffect(() => {
     // Check if user is logged in
-    const token = sessionStorage.getItem('accessToken');
+    const token = localStorage.getItem('accessToken');
     const user = localStorage.getItem('user');
     if (token && user) {
       setIsLoggedIn(true);
@@ -229,7 +228,6 @@ const JoinMeetingPage = () => {
                     variant="contained"
                     size="large"
                     loading={loading}
-                    disabled={loading || !isFormValid}
                     onClick={handleJoinMeeting}
                     sx={{
                       py: 1.75,

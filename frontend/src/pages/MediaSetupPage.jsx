@@ -1,4 +1,4 @@
-﻿import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef } from "react";
 import { useNavigate, useLocation } from "react-router-dom";
 import {
   Box,
@@ -55,20 +55,11 @@ const MediaSetupPage = () => {
   const canJoinMeeting = !permissionDenied && hasAnyDevices;
 
   // Read meeting context passed via navigation state
-  const {
-    meetingCode,
-    nickname,
-    token,
-    roomUrl,
-    isHost,
-    isFirstJoin,
-    meetingId,
-  } =
+  const { meetingCode, nickname, token, roomUrl, isHost, isFirstJoin } =
     location.state || {};
 
   console.log("🔍 MediaSetupPage received:", {
     meetingCode,
-    meetingId,
     nickname,
     token,
     roomUrl,
@@ -441,7 +432,7 @@ const MediaSetupPage = () => {
         );
         return;
       }
-      setError("장치 변경에 실패했습니다.");
+      setError("?μ튂 蹂寃쎌뿉 ?ㅽ뙣?덉뒿?덈떎.");
     }
   };
 
@@ -485,7 +476,6 @@ const MediaSetupPage = () => {
         roomUrl,
         isHost,
         isFirstJoin,
-        meetingId,
       },
     });
   };

@@ -1,0 +1,59 @@
+version: '3.8'
+
+services:
+  # ✅ Redis 컨테이너 추가
+  redis:
+    image: redis:7-alpine
+    container_name: redis
+    ports:
+      - "6379:6379"   # (선택) 호스트에서 redis-cli로 확인하려면 필요
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - redis_data:/data
+
+  whisper-server:
+    build: .  # 현재 폴더의 Dockerfile을 사용해 빌드
+    image: wlk-dev-image
+    container_name: wlk-dev-container-v2
+
+    # ✅ redis가 먼저 떠야 함
+    depends_on:
+      - redis
+
+    # [핵심 1] 볼륨 마운트
+    volumes:
+      - .:/app
+      - ./models:/root/.cache/huggingface
+
+    # [핵심 2] GPU 사용 설정
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]
+
+    # 포트 연결 (호스트:컨테이너)
+    ports:
+      - "8000:8000"
+
+    # ✅ STT 코드에서 이 ENV를 읽어서 RedisClient(host=...)로 써라
+    environment:
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+
+    # [핵심 3] 실행 명령어
+    command: >
+      python -m whisperlivekit.basic_server
+      --model large-v3-turbo
+      --language ko
+      --min-chunk-size 2.0
+      --audio-min-len 0.5
+      --frame-threshold 150
+      --beams 3
+      --host 0.0.0.0
+      --port 8000
+
+volumes:
+  redis_data:
