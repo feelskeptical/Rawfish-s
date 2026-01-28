@@ -204,3 +204,4 @@ class STTStreamPublisher:
             ensure_ascii=False,
         )
         await self.redis.hset(self.final_latest_key, field, value)
+
