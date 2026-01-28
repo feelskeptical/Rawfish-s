@@ -23,7 +23,6 @@ const AppRouter = () => {
       <Route path="/meeting/:roomId" element={<MeetingRoomPage />} />
       <Route path="/meeting/:roomId/end" element={<MeetingEndPage />} />
       <Route path="/summary" element={<MeetingSummaryPage />} />
-      <Route path="/summary/:roomId" element={<MeetingSummaryPage />} />
     </Routes>
   );
 };
