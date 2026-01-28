@@ -5,6 +5,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 
 import static org.springframework.http.HttpStatus.*;
+import static org.springframework.http.HttpStatus.INTERNAL_SERVER_ERROR;
 
 @Getter
 @RequiredArgsConstructor
@@ -37,6 +38,10 @@ public enum ErrorType implements BaseErrorType {
 
     // MEETING_PARTICIPANT
     MEETING_ACCESS_DENIED(UNAUTHORIZED, "MEETING_PARTICIPANT_001", "해당 회의 접근 권한이 없습니다."),
+    MEETING_HOST_REQUIRED(FORBIDDEN, "MEETING_PARTICIPANT_002", "회의 호스트 권한이 필요합니다."),
+
+    // S3
+    FILE_UPLOAD_FAILED(HttpStatus.INTERNAL_SERVER_ERROR, "FILE_001", "파일 업로드에 실패했습니다."),
     ;
 
     private final HttpStatus status;

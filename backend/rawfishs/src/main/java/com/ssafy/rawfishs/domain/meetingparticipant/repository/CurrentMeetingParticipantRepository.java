@@ -80,6 +80,11 @@ public class CurrentMeetingParticipantRepository {
         String meetingParticipantsKey = getMeetingParticipantsKey(meetingId);
         redisOperator.remove(meetingParticipantsKey,userId);
     }
+
+    public void deleteMeetingParticipantsInBatch(Long meetingId) {
+        String meetingParticipantsKey = getMeetingParticipantsKey(meetingId);
+        redisOperator.delete(meetingParticipantsKey);
+    }
 }
 
 
