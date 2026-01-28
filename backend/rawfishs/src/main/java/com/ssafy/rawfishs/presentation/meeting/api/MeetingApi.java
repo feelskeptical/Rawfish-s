@@ -13,6 +13,7 @@ import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestParam;
 
 @Tag(name = "Meeting", description = "Meeting API")
 public interface MeetingApi {
@@ -37,6 +38,7 @@ public interface MeetingApi {
     )
     ResponseEntity<?> joinMeeting(
             @AuthenticationPrincipal CustomUserDetails userDetails,
+            @RequestParam("code") String joinCode,
             @RequestBody @Valid MeetingJoinDto.Request request
     );
 }

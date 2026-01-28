@@ -14,6 +14,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.bind.annotation.RequestParam;
 
 @RestController
 @RequestMapping("/api/v1/meetings")
@@ -39,12 +40,14 @@ public class MeetingApiController implements MeetingApi {
     @PostMapping("/join")
     public ResponseEntity<?> joinMeeting(
             @AuthenticationPrincipal CustomUserDetails userDetails,
+            @RequestParam("code") String joinCode,
             @RequestBody @Valid MeetingJoinDto.Request request
     ) {
         boolean isGuest = userDetails == null;
         Long userId = isGuest ? null : userDetails.getUserId();
         MeetingJoinDto.Response response = meetingService.joinMeeting(
-                request,
+                joinCode,
+                request.nickname(),
                 userId,
                 isGuest
         );

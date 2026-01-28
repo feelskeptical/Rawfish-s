@@ -86,8 +86,8 @@ public class MeetingService {
     }
 
     @Transactional
-    public MeetingJoinDto.Response joinMeeting(MeetingJoinDto.Request request, Long userId, boolean isGuest) {
-        String joinCodeKey = String.format(MEETING_JOIN_CODE_REDIS_KEY, request.joinCode());
+    public MeetingJoinDto.Response joinMeeting(String joinCode, String nickname, Long userId, boolean isGuest) {
+        String joinCodeKey = String.format(MEETING_JOIN_CODE_REDIS_KEY, joinCode);
         Object meetingIdValue = redisOperator.get(joinCodeKey);
         if (meetingIdValue == null) {
             throw new BusinessException(ErrorType.MEETING_NOT_FOUND);
@@ -104,7 +104,7 @@ public class MeetingService {
         Long participantUserId;
         if (isGuest) {
             participantUserId = generateGuestUserId();
-            saveGuestParticipantCache(meetingId, participantUserId, request.nickname());
+            saveGuestParticipantCache(meetingId, participantUserId, nickname);
         } else {
             User participantUser = userRepository.findById(userId)
                     .orElseThrow(() -> new BusinessException(ErrorType.USER_NOT_FOUND));
@@ -113,25 +113,20 @@ public class MeetingService {
                         .role(ParticipantType.PARTICIPANT)
                         .user(participantUser)
                         .meeting(meeting)
-                        .nickname(request.nickname())
+                        .nickname(nickname)
                         .build();
                 meetingParticipantRepository.save(participant);
             }
-            saveParticipantCacheForJoin(meetingId, participantUser, request.nickname(), false);
+            saveParticipantCacheForJoin(meetingId, participantUser, nickname, false);
             participantUserId = participantUser.getId();
         }
 
-        String token = createToken(meeting.getTitle(), request.nickname());
+        String token = createToken(meeting.getTitle(), nickname);
 
         return new MeetingJoinDto.Response(
                 meeting.getId(),
-                participantUserId,
-                meeting.getJoinCode(),
                 token,
-                meeting.getTitle(),
-                meeting.getDescription(),
-                request.nickname(),
-                isGuest
+                participantUserId
         );
     }
 
