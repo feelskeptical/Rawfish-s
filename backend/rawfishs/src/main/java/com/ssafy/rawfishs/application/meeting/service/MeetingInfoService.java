@@ -3,6 +3,7 @@ package com.ssafy.rawfishs.application.meeting.service;
 import com.ssafy.rawfishs.application.agenda.dto.AgendasDto;
 import com.ssafy.rawfishs.application.meeting.dto.MeetingInfoDto;
 import com.ssafy.rawfishs.application.meeting.dto.MeetingLeaveDto;
+import com.ssafy.rawfishs.application.meeting.dto.MeetingParticipantsDto;
 import com.ssafy.rawfishs.application.meeting.dto.MeetingQueueDto;
 import com.ssafy.rawfishs.common.exception.BusinessException;
 import com.ssafy.rawfishs.common.response.error.ErrorType;
@@ -19,6 +20,7 @@ import com.ssafy.rawfishs.infrastructure.redis.service.RedisPubSubService;
 import com.ssafy.rawfishs.presentation.websocket.meeting.dto.MeetingDto;
 import com.ssafy.rawfishs.presentation.websocket.util.JsonConverter;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.messaging.simp.SimpMessageSendingOperations;
 import org.springframework.stereotype.Service;
 
@@ -29,6 +31,7 @@ import static com.ssafy.rawfishs.domain.user.type.UserType.USER;
 import static com.ssafy.rawfishs.presentation.websocket.constants.WebSocketConstants.MEETING_PRIVATE_CHANNEL;
 import static com.ssafy.rawfishs.presentation.websocket.constants.WebSocketConstants.MEETING_PUBLIC_CHANNEL;
 
+@Slf4j
 @RequiredArgsConstructor
 @Service
 public class MeetingInfoService {
@@ -95,5 +98,16 @@ public class MeetingInfoService {
         MeetingLeaveDto.Response payload = MeetingLeaveDto.Response.of(meetingParticipants, meetingQueueUsers);
         MeetingDto.Response response = MeetingDto.Response.of(request.eventType(), payload);
         pubSubService.publish(MEETING_PUBLIC_CHANNEL + meetingId, jsonConverter.serialize(response));
+    }
+
+    public void syncMeetingParticipants(Long meetingId, MeetingDto.Request request, String username) {
+        List<MeetingInfoDto.ParticipantInfo> meetingParticipants = currentMeetingParticipantRepository.getMeetingParticipants(meetingId);
+
+        MeetingParticipantsDto.Response payload = MeetingParticipantsDto.Response.of(meetingParticipants);
+        MeetingDto.Response response = MeetingDto.Response.of(request.eventType(), payload);
+
+        log.info("payload={}", payload);
+
+        messageTemplate.convertAndSendToUser(username, "/queue" + MEETING_PRIVATE_CHANNEL, response);
     }
 }
