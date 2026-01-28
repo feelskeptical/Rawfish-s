@@ -33,6 +33,9 @@ public class MeetingController {
             case MEETING_INFO_SYNC:
                 meetingInfoService.syncMeetingInfo(meetingId, request, principal.getName());
                 break;
+            case MEETING_LEAVE:
+                meetingInfoService.leaveMeeting(meetingId, request,userId);
+                break;
 
             case QUEUE_ADD:
                 meetingQueueService.addQueue(request, meetingId, userId);

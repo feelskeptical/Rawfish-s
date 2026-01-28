@@ -50,6 +50,10 @@ public class RedisOperator {
         return redisTemplate.opsForList().range(key, start, end);
     }
 
+    public void remove(String key, Object value) {
+        redisTemplate.opsForList().remove(key, 0, value);
+    }
+
     public void zAdd(String key, String value, Double score) {
         redisTemplate.opsForZSet().add(key, value, score);
     }
