@@ -1,4 +1,4 @@
-/* eslint-disable react-hooks/set-state-in-effect */
+﻿/* eslint-disable react-hooks/set-state-in-effect */
 /* eslint-disable no-unused-vars */
 // MeetingRoomPage.jsx
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -44,16 +44,6 @@ const MeetingRoomPage = () => {
     isFirstJoin: false,
   };
 
-  console.log("[MeetingRoomPage] received:", {
-    nickname,
-    videoEnabled,
-    audioEnabled,
-    token,
-    roomUrl,
-    isHost,
-    isFirstJoin,
-  });
-
   // OpenVidu hook
   const {
     participants,
@@ -97,10 +87,8 @@ const MeetingRoomPage = () => {
   const localParticipantId = participants.find((p) => p.isLocal)?.id || null;
 
   const isMeetingWsEnabled = useMemo(() => {
-    return false;
-
-    // return Boolean(wsBaseUrl && meetingCode && sessionState.isConnected);
-  }, []);
+    return Boolean(wsBaseUrl && meetingCode && sessionState.isConnected);
+  }, [wsBaseUrl, meetingCode, sessionState.isConnected]);
 
   const {
     isConnected: isMeetingWsConnected,
@@ -117,8 +105,7 @@ const MeetingRoomPage = () => {
     agendaReorder,
   } = useMeetingSocket({
     wsBaseUrl,
-    joinCode: meetingCode, // joinCode placeholder
-    meetingId: meetingCode, // meetingId placeholder
+    meetingId: meetingCode,
     enabled: isMeetingWsEnabled, // avoid sending before ready
   });
 
@@ -299,9 +286,6 @@ const MeetingRoomPage = () => {
   /**
    */
   const guardMeetingWs = useCallback(() => {
-    const isMockMode = import.meta.env.VITE_MOCK_MODE === "true";
-    if (isMockMode) return true;
-
     if (!isMeetingWsConnected) {
       console.warn("[MeetingRoomPage] Meeting WS not connected yet");
       return false;
@@ -484,7 +468,7 @@ const MeetingRoomPage = () => {
         <Box sx={{ px: 2, pt: 1 }}>
           <Alert severity="warning">
             Meeting WS Error:{" "}
-            {meetingWsError?.message || "미팅 소켓 오류가 발생했습니다."}
+            {meetingWsError?.message || "미팅 WebSocket 오류가 발생했습니다."}
           </Alert>
         </Box>
       )}
@@ -613,3 +597,4 @@ const MeetingRoomPage = () => {
 };
 
 export default MeetingRoomPage;
+
