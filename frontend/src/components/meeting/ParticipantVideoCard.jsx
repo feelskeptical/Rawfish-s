@@ -15,7 +15,6 @@ const ParticipantVideoCard = ({ participant, compact = false }) => {
   const audioRef = useRef(null);
 
   // Attach LiveKit or OpenVidu stream to video element
-  // ⚠️ Only re-run when participant ID or camera state changes (NOT when isSpeaking changes)
   useEffect(() => {
     if (!participant) return;
 
@@ -35,37 +34,29 @@ const ParticipantVideoCard = ({ participant, compact = false }) => {
         isLocal: participant.isLocal,
       });
 
-      // ✅ For local participant, use direct track reference from livekitService
-      if (participant.isLocal && participant.isCameraOn) {
-        const localVideoTrack = livekitService.localVideoTrack;
-        if (localVideoTrack) {
-          console.log(`✅ [${participant.name}] Attaching LOCAL video track`);
-          localVideoTrack.attach(videoElement);
-        } else {
-          console.warn(`⚠️ [${participant.name}] Local video track not found in service`);
-        }
-      }
-      // ✅ For remote participants, use videoTracks from participant
-      else if (!participant.isLocal && livekitParticipant.videoTracks && participant.isCameraOn) {
+      // Get video track (check if videoTracks exists)
+      if (livekitParticipant.videoTracks) {
         const videoPublication = Array.from(livekitParticipant.videoTracks.values())[0];
         console.log(`📹 [${participant.name}] Video publication:`, {
           hasPublication: !!videoPublication,
           hasTrack: !!videoPublication?.track,
+          isCameraOn: participant.isCameraOn,
         });
 
-        if (videoPublication && videoPublication.track) {
+        if (videoPublication && videoPublication.track && participant.isCameraOn) {
           const videoTrack = videoPublication.track;
-          console.log(`✅ [${participant.name}] Attaching REMOTE video track`);
+          console.log(`✅ [${participant.name}] Attaching video track`);
           videoTrack.attach(videoElement);
+        } else if (videoPublication && videoPublication.track && !participant.isCameraOn) {
+          console.warn(`⚠️ [${participant.name}] Video track exists but isCameraOn is false!`);
         }
       }
 
-      // Get audio track (for remote participants only - local audio causes echo)
+      // Get audio track (for remote participants only)
       if (!participant.isLocal && audioElement && livekitParticipant.audioTracks) {
         const audioPublication = Array.from(livekitParticipant.audioTracks.values())[0];
         if (audioPublication && audioPublication.track) {
           const audioTrack = audioPublication.track;
-          console.log(`✅ [${participant.name}] Attaching REMOTE audio track`);
           audioTrack.attach(audioElement);
         }
       }
@@ -97,7 +88,7 @@ const ParticipantVideoCard = ({ participant, compact = false }) => {
         }
       };
     }
-  }, [participant?.id, participant?.isCameraOn, participant?.isLocal]); // ✅ Only re-run when these specific props change
+  }, [participant, participant.id, participant.isCameraOn]);
 
   return (
     <Box

@@ -1,5 +1,5 @@
-import { Box, Typography, useTheme } from "@mui/material";
-import { Check } from "lucide-react";
+import { Box, Typography, useTheme } from '@mui/material';
+import { Check } from 'lucide-react';
 
 const StepIndicatorHorizontal = ({ steps, currentStep }) => {
   const theme = useTheme();
@@ -7,22 +7,21 @@ const StepIndicatorHorizontal = ({ steps, currentStep }) => {
   return (
     <Box
       sx={{
-        display: "flex",
-        justifyContent: "center",
-        alignItems: "center",
-        pt: { xs: 4, sm: 5 },
-        pb: { xs: 2, sm: 0 },
+        display: 'flex',
+        justifyContent: 'center',
+        alignItems: 'center',
+        py: { xs: 4, sm: 5 },
         px: 2,
         bgcolor: theme.palette.background.default,
       }}
     >
       <Box
         sx={{
-          display: "flex",
-          alignItems: "center",
-          maxWidth: "800px",
-          width: "100%",
-          justifyContent: "space-between",
+          display: 'flex',
+          alignItems: 'center',
+          maxWidth: '800px',
+          width: '100%',
+          justifyContent: 'space-between',
         }}
       >
         {steps.map((step, index) => {
@@ -34,23 +33,23 @@ const StepIndicatorHorizontal = ({ steps, currentStep }) => {
             <Box
               key={step.id}
               sx={{
-                display: "flex",
-                alignItems: "flex-start",
+                display: 'flex',
+                alignItems: 'flex-start',
                 flex: 1,
-                position: "relative",
-                "&:last-child": {
-                  flex: "0 0 auto",
+                position: 'relative',
+                '&:last-child': {
+                  flex: '0 0 auto',
                 },
               }}
             >
               {/* Step Circle and Label */}
               <Box
                 sx={{
-                  display: "flex",
-                  flexDirection: "column",
-                  alignItems: "center",
+                  display: 'flex',
+                  flexDirection: 'column',
+                  alignItems: 'center',
                   gap: 1.5,
-                  position: "relative",
+                  position: 'relative',
                   zIndex: 2,
                 }}
               >
@@ -59,30 +58,26 @@ const StepIndicatorHorizontal = ({ steps, currentStep }) => {
                   sx={{
                     width: { xs: 40, sm: 48 },
                     height: { xs: 40, sm: 48 },
-                    borderRadius: "50%",
-                    display: "flex",
-                    alignItems: "center",
-                    justifyContent: "center",
+                    borderRadius: '50%',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
                     flexShrink: 0,
-                    bgcolor:
-                      isCompleted || isActive
-                        ? theme.palette.primary.main
-                        : theme.palette.background.paper,
+                    bgcolor: isCompleted || isActive
+                      ? theme.palette.primary.main
+                      : theme.palette.background.paper,
                     border: `3px solid ${
                       isCompleted || isActive
                         ? theme.palette.primary.main
                         : theme.palette.border.primary
                     }`,
-                    color:
-                      isCompleted || isActive
-                        ? "#fff"
-                        : theme.palette.text.disabled,
+                    color: isCompleted || isActive ? '#fff' : theme.palette.text.disabled,
                     fontWeight: 700,
-                    fontSize: { xs: "1rem", sm: "1.125rem" },
-                    transition: "all 0.3s ease-in-out",
+                    fontSize: { xs: '1rem', sm: '1.125rem' },
+                    transition: 'all 0.3s ease-in-out',
                     boxShadow: isActive
                       ? `0 0 0 4px rgba(91, 110, 245, 0.15), 0 4px 12px rgba(91, 110, 245, 0.3)`
-                      : "none",
+                      : 'none',
                   }}
                 >
                   {isCompleted ? (
@@ -93,7 +88,7 @@ const StepIndicatorHorizontal = ({ steps, currentStep }) => {
                 </Box>
 
                 {/* Step Label */}
-                <Box sx={{ textAlign: "center" }}>
+                <Box sx={{ textAlign: 'center' }}>
                   <Typography
                     variant="subtitle2"
                     sx={{
@@ -101,11 +96,11 @@ const StepIndicatorHorizontal = ({ steps, currentStep }) => {
                       color: isActive
                         ? theme.palette.primary.main
                         : isCompleted
-                          ? theme.palette.text.primary
-                          : theme.palette.text.secondary,
-                      fontSize: { xs: "0.75rem", sm: "0.875rem" },
-                      transition: "color 0.3s",
-                      whiteSpace: "nowrap",
+                        ? theme.palette.text.primary
+                        : theme.palette.text.secondary,
+                      fontSize: { xs: '0.75rem', sm: '0.875rem' },
+                      transition: 'color 0.3s',
+                      whiteSpace: 'nowrap',
                     }}
                   >
                     {step.title}
@@ -113,9 +108,9 @@ const StepIndicatorHorizontal = ({ steps, currentStep }) => {
                   <Typography
                     variant="caption"
                     sx={{
-                      display: { xs: "none", sm: "block" },
+                      display: { xs: 'none', sm: 'block' },
                       color: theme.palette.text.hint,
-                      fontSize: "0.75rem",
+                      fontSize: '0.75rem',
                       mt: 0.5,
                     }}
                   >
@@ -130,15 +125,14 @@ const StepIndicatorHorizontal = ({ steps, currentStep }) => {
                   sx={{
                     flex: 1,
                     height: 3,
-                    bgcolor:
-                      currentStep > stepNumber
-                        ? theme.palette.primary.main
-                        : theme.palette.border.primary,
+                    bgcolor: currentStep > stepNumber
+                      ? theme.palette.primary.main
+                      : theme.palette.border.primary,
                     mx: { xs: 1, sm: 2 },
                     mt: { xs: 2.5, sm: 3 },
                     borderRadius: 1.5,
-                    transition: "background-color 0.3s ease-in-out",
-                    position: "relative",
+                    transition: 'background-color 0.3s ease-in-out',
+                    position: 'relative',
                     zIndex: 1,
                   }}
                 />
