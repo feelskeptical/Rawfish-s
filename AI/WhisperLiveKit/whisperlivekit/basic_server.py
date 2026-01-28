@@ -8,6 +8,21 @@ from fastapi.responses import HTMLResponse
 
 from whisperlivekit import (AudioProcessor, TranscriptionEngine,
                             get_inline_ui_html, parse_args)
+import os
+import redis.asyncio as redis
+from whisperlivekit.redis_client import RedisClient
+from whisperlivekit.stt_stream_publisher import STTStreamPublisher
+
+redis_client = RedisClient(
+    host=os.getenv("REDIS_HOST", "localhost"),
+    port=int(os.getenv("REDIS_PORT", "6379")),
+)
+
+# 외부 레디스 연결
+# redis_client = redis.from_url(
+#     os.environ["REDIS_URL"],
+#     decode_responses=True
+# )
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s - %(levelname)s - %(message)s")
 logging.getLogger().setLevel(logging.WARNING)
@@ -62,6 +77,15 @@ async def websocket_endpoint(websocket: WebSocket):
     await websocket.accept()
     logger.info("WebSocket connection opened.")
 
+    meeting_id = "dev-meeting"  #[수정] TODO: 실제론 쿼리/첫 메시지로 받아라
+
+    publisher = STTStreamPublisher(
+        redis_client=redis_client,
+        meeting_id=meeting_id,
+        maxlen=20000,
+    )
+
+    audio_processor = AudioProcessor(stream_publisher=publisher)
     try:
         await websocket.send_json({"type": "config", "useAudioWorklet": bool(args.pcm_input)})
     except Exception as e:
