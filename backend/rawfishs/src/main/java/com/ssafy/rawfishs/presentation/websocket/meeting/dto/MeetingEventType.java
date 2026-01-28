@@ -9,6 +9,9 @@ public enum MeetingEventType {
     MEETING_LEAVE("회의 나가기"),
     MEETING_INFO_SYNC("회의 정보 조회"),
 
+    // 회의 참석자
+    MEETING_PARTICIPANTS_SYNC("회의 참석자 정보 조회"),
+
     // 발언 대기열
     QUEUE_ADD("발언 대기열 추가"),
     QUEUE_REMOVE("발언 대기열 삭제"),
