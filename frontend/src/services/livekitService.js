@@ -402,6 +402,22 @@ class LiveKitService {
   }
 
   /**
+   * Get local audio track
+   * @returns {LocalAudioTrack|null}
+   */
+  getLocalAudioTrack() {
+    return this.localAudioTrack;
+  }
+
+  /**
+   * Get local video track
+   * @returns {LocalVideoTrack|null}
+   */
+  getLocalVideoTrack() {
+    return this.localVideoTrack;
+  }
+
+  /**
    * Register room event handlers
    * @param {Object} eventHandlers - Event handler callbacks
    */

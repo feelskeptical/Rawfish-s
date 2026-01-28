@@ -18,6 +18,8 @@ import DeviceSettingsDialog from "../components/meeting/DeviceSettingsDialog";
 // import { useOpenVidu } from "../hooks/useOpenVidu"; // ⚠️ Legacy OpenVidu 2.x
 import { useLiveKit as useOpenVidu } from "../hooks/useLiveKit"; // ✅ LiveKit (OpenVidu 3.x compatible)
 import { useMeetingSocket } from "../hooks/useMeetingSocket";
+import { useAiTranscription } from "../hooks/useAiTranscription";
+import livekitService from "../services/livekitService";
 
 const wsBaseUrl = import.meta.env.VITE_WS_BASE_URL;
 
@@ -88,6 +90,35 @@ const MeetingRoomPage = () => {
 
   const localParticipantId = participants.find((p) => p.isLocal)?.id || null;
 
+  // ✅ 로컬 참가자 정보 추출 (AI 전사용)
+  const localParticipant = useMemo(() => {
+    return participants.find((p) => p.isLocal);
+  }, [participants]);
+
+  const localUserId = localParticipant?.userId || localParticipant?.id;
+
+  // ✅ AI 전사 활성화 조건: 회의 연결됨 + 마이크 켜짐
+  const isAiTranscriptionEnabled = useMemo(() => {
+    return sessionState.isConnected && mediaDevice.audioEnabled;
+  }, [sessionState.isConnected, mediaDevice.audioEnabled]);
+
+  // ✅ Livekit 오디오 트랙 가져오기
+  const localAudioTrack = useMemo(() => {
+    return livekitService.getLocalAudioTrack();
+  }, [sessionState.isConnected, mediaDevice.audioEnabled]);
+
+  // ✅ AI 전사 Hook 사용
+  const {
+    isConnected: isAiConnected,
+    error: aiError
+  } = useAiTranscription({
+    aiServerUrl: import.meta.env.VITE_AI_SERVER_URL,
+    meetingId: meetingCode,
+    userId: localUserId,
+    audioTrack: localAudioTrack,
+    enabled: isAiTranscriptionEnabled
+  });
+
   const isMeetingWsEnabled = useMemo(() => {
     // ⚠️ TEMPORARILY DISABLED - WebSocket 백엔드 문제 해결 전까지 비활성화
     return false;
@@ -124,6 +155,17 @@ const MeetingRoomPage = () => {
     getQueue?.();
     agendaSync?.();
   }, [isMeetingWsConnected, getQueue, agendaSync]);
+
+  // ✅ AI 전사 연결 상태 로깅
+  useEffect(() => {
+    console.log('[MeetingRoom] AI Transcription:', {
+      enabled: isAiTranscriptionEnabled,
+      connected: isAiConnected,
+      audioTrack: !!localAudioTrack,
+      userId: localUserId,
+      meetingCode
+    });
+  }, [isAiTranscriptionEnabled, isAiConnected, localAudioTrack, localUserId, meetingCode]);
 
   /**
    * ✅ 나가기 핸들러
@@ -485,6 +527,15 @@ const MeetingRoomPage = () => {
           <Alert severity="warning">
             Meeting WS Error:{" "}
             {meetingWsError?.message || "웹소켓 오류가 발생했습니다."}
+          </Alert>
+        </Box>
+      )}
+
+      {/* ✅ AI 전사 에러 표시 */}
+      {aiError && (
+        <Box sx={{ px: 2, pt: 1 }}>
+          <Alert severity="warning">
+            AI 전사 오류: {aiError.message || "AI 전사 연결 오류가 발생했습니다."}
           </Alert>
         </Box>
       )}
