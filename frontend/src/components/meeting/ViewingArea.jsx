@@ -49,7 +49,7 @@ const ViewingArea = ({
     switch (status) {
       case "focus":
         return {
-          icon: "🎯",
+          icon: "🟢",
           text: "집중",
           color: theme.palette.status.focus.color,
           bgColor: theme.palette.status.focus.bg,
@@ -57,7 +57,7 @@ const ViewingArea = ({
         };
       case "caution":
         return {
-          icon: "⚠️",
+          icon: "🟡",
           text: "주의",
           color: theme.palette.status.caution.color,
           bgColor: theme.palette.status.caution.bg,
@@ -65,7 +65,7 @@ const ViewingArea = ({
         };
       case "off-track":
         return {
-          icon: "🧭",
+          icon: "🔴",
           text: "안건 이탈",
           color: theme.palette.status.offTrack.color,
           bgColor: theme.palette.status.offTrack.bg,
@@ -73,7 +73,7 @@ const ViewingArea = ({
         };
       default:
         return {
-          icon: "·",
+          icon: "⚪",
           text: "대기",
           color: theme.palette.text.hint,
           bgColor: alpha(theme.palette.text.hint, 0.1),
@@ -207,7 +207,11 @@ const ViewingArea = ({
           <Clock size={18} color={theme.palette.primary.main} />
           <Stack>
             <Typography
-              sx={{ fontSize: "11px", color: theme.palette.text.hint, lineHeight: 1 }}
+              sx={{
+                fontSize: "11px",
+                color: theme.palette.text.hint,
+                lineHeight: 1,
+              }}
             >
               안건
             </Typography>
@@ -225,13 +229,23 @@ const ViewingArea = ({
           </Stack>
         </Stack>
 
-        <Box sx={{ width: "1px", height: "40px", bgcolor: theme.palette.border.primary }} />
+        <Box
+          sx={{
+            width: "1px",
+            height: "40px",
+            bgcolor: theme.palette.border.primary,
+          }}
+        />
 
         <Stack direction="row" spacing={1} alignItems="center">
           <Clock size={18} color={theme.palette.text.hint} />
           <Stack>
             <Typography
-              sx={{ fontSize: "11px", color: theme.palette.text.hint, lineHeight: 1 }}
+              sx={{
+                fontSize: "11px",
+                color: theme.palette.text.hint,
+                lineHeight: 1,
+              }}
             >
               전체
             </Typography>
