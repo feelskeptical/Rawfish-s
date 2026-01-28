@@ -2,7 +2,7 @@ import asyncio
 import logging
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI, WebSocket, WebSocketDisconnect
+from fastapi import FastAPI, WebSocket, WebSocketDisconnect, Query
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import HTMLResponse
 
@@ -69,23 +69,33 @@ async def handle_websocket_results(websocket, results_generator):
 
 
 @app.websocket("/asr")
-async def websocket_endpoint(websocket: WebSocket):
+async def websocket_endpoint(
+    websocket: WebSocket,
+    meetingId: str = Query(None, description="Meeting ID (optional, defaults to 'dev-meeting')"),
+    userId: str = Query(None, description="User ID (optional, defaults to 'anonymous')")
+):
     global transcription_engine
-    audio_processor = AudioProcessor(
-        transcription_engine=transcription_engine,
-    )
+
     await websocket.accept()
-    logger.info("WebSocket connection opened.")
 
-    meeting_id = "dev-meeting"  #[수정] TODO: 실제론 쿼리/첫 메시지로 받아라
+    # 쿼리 파라미터가 없으면 기본값 사용 (웹 인터페이스 호환)
+    meeting_id = meetingId if meetingId else "dev-meeting"
+    user_id = userId if userId else "anonymous"
 
+    logger.info(f"WebSocket connection opened: meetingId={meeting_id}, userId={user_id}")
+
+    # Redis Stream Publisher 초기화
     publisher = STTStreamPublisher(
         redis_client=redis_client,
         meeting_id=meeting_id,
         maxlen=20000,
     )
 
-    audio_processor = AudioProcessor(stream_publisher=publisher)
+    # AudioProcessor 초기화
+    audio_processor = AudioProcessor(
+        transcription_engine=transcription_engine,
+        stream_publisher=publisher
+    )
     try:
         await websocket.send_json({"type": "config", "useAudioWorklet": bool(args.pcm_input)})
     except Exception as e:
