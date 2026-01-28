@@ -40,7 +40,7 @@ const STEPS = [
 const CreateMeetingFlowPage = () => {
   const theme = useTheme();
   const navigate = useNavigate();
-  const { username, logout } = useAuth();
+  const { isAuthenticated, username, logout } = useAuth();
 
   const [currentStep, setCurrentStep] = useState(1);
   const [loading, setLoading] = useState(false);
@@ -285,7 +285,7 @@ const CreateMeetingFlowPage = () => {
     >
       {/* Header */}
       <AppHeader
-        isAuthenticated={true}
+        isAuthenticated={isAuthenticated}
         username={username}
         onLogout={logout}
         variant="menu"

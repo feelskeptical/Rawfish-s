@@ -16,6 +16,19 @@ pipeline {
             }
         }
 
+        stage('Create Env') {
+            steps {
+                dir('frontend') {
+                    sh '''
+                        echo "VITE_API_BASE_URL=http://192.168.100.156:8080/api/v1" > .env
+                        echo "VITE_OPENVIDU_SERVER_URL=ws://192.168.100.156:7880" >> .env
+                        echo "VITE_MOCK_MODE=false" >> .env
+                        echo "VITE_WS_BASE_URL=ws://192.168.100.156:8080" >> .env
+                    '''
+                }
+            }
+        }
+
         stage('Build Docker Image') {
             steps {
                 sh '''
