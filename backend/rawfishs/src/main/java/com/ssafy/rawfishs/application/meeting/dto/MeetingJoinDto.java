@@ -4,13 +4,13 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.NotBlank;
 
 public class MeetingJoinDto {
-    @Schema(name = "MeetingJoinDto.Request", description = "Join meeting request")
+    @Schema(name = "MeetingJoinDto.Request", description = "미팅 참여 요청")
     public record Request(
             @Schema(description = "Join code", example = "AB12CD34")
             @NotBlank
             String joinCode,
 
-            @Schema(description = "Participant nickname", example = "GuestUser")
+            @Schema(description = "Participant nickname", example = "닉네임")
             @NotBlank
             String nickname,
 
@@ -19,7 +19,7 @@ public class MeetingJoinDto {
     ) {
     }
 
-    @Schema(name = "MeetingJoinDto.Response", description = "Join meeting response")
+    @Schema(name = "MeetingJoinDto.Response", description = "미팅 참여 요청")
     public record Response(
             @Schema(description = "Meeting id", example = "1")
             Long meetingId,
@@ -33,13 +33,13 @@ public class MeetingJoinDto {
             @Schema(description = "Participant token", example = "eyJhbGciOiJIUzI1NiJ9...")
             String token,
 
-            @Schema(description = "title", example = "Team Sync")
+            @Schema(description = "title", example = "미팅 제목")
             String title,
 
-            @Schema(description = "description", example = "Weekly alignment and planning")
+            @Schema(description = "description", example = "미팅 설명")
             String description,
 
-            @Schema(description = "nickname", example = "GuestUser")
+            @Schema(description = "nickname", example = "미팅 닉네임")
             String nickname,
 
             @Schema(description = "Guest join flag", example = "true")

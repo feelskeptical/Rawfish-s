@@ -76,6 +76,7 @@ public class MeetingService {
 
         return new MeetingCreateDto.Response(
                 savedMeeting.getId(),
+                hostUser.getId(),
                 joinCode,
                 token,
                 request.title(),
