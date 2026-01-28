@@ -1,6 +1,5 @@
 package com.ssafy.rawfishs.common.auth.security.userdetails;
 
-import com.ssafy.rawfishs.domain.user.entity.User;
 import lombok.Getter;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.core.GrantedAuthority;
@@ -13,10 +12,6 @@ public class CustomUserDetails implements UserDetails {
     @Getter
     private final Long userId;
     private final String username;
-
-    public static CustomUserDetails from(User user) {
-        return new CustomUserDetails(user.getId(), user.getUsername());
-    }
 
     public static CustomUserDetails of(Long userId, String username) {
         return new CustomUserDetails(userId, username);

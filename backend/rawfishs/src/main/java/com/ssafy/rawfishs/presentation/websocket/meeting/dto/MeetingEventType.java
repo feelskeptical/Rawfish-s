@@ -6,6 +6,9 @@ import lombok.RequiredArgsConstructor;
 @Getter
 @RequiredArgsConstructor
 public enum MeetingEventType {
+    MEETING_LEAVE("회의 나가기"),
+    MEETING_INFO_SYNC("회의 정보 조회"),
+
     // 발언 대기열
     QUEUE_ADD("발언 대기열 추가"),
     QUEUE_REMOVE("발언 대기열 삭제"),
@@ -18,10 +21,10 @@ public enum MeetingEventType {
     AGENDA_REMOVE("안건 삭제"),
     AGENDA_CHECK("안건 체크"),
 
-    // STT
+    // STT,
     STT_LIVE("실시간 STT 스크립트"),
     STT_SYNC("STT 히스토리 조회"),
-    MEETING_INFO_SYNC("회의 정보 조회");
+    ;
 
     private final String description;
 }
