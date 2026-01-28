@@ -85,6 +85,51 @@ public class MeetingService {
 
     @Transactional(readOnly = true)
     public MeetingJoinDto.Response getMeetingJoinInfo(String joinCode) {
+        Meeting meeting = getActiveMeetingByJoinCode(joinCode);
+        Long meetingId = meeting.getId();
+
+        String hostNickname = findHostNicknameFromCache(meetingId);
+
+        return new MeetingJoinDto.Response(
+                hostNickname,
+                meeting.getDescription(),
+                meeting.getTitle()
+        );
+    }
+
+    @Transactional
+    public MeetingJoinDto.JoinResponse joinMeeting(MeetingJoinDto.Request request, Long userId, boolean isGuest) {
+        Meeting meeting = getActiveMeetingByJoinCode(request.joinCode());
+        Long meetingId = meeting.getId();
+
+        Long joinUserId = userId;
+        if (isGuest) {
+            joinUserId = generateGuestUserId();
+            saveGuestParticipantCache(meetingId, joinUserId, request.nickname());
+        } else {
+            User user = userRepository.findById(userId)
+                    .orElseThrow(() -> new BusinessException(ErrorType.USER_NOT_FOUND));
+            saveParticipantCacheForJoin(meetingId, user, request.nickname(), false);
+        }
+
+        String token = createToken(meeting.getTitle(), request.nickname());
+
+        return new MeetingJoinDto.JoinResponse(
+                meetingId,
+                joinUserId,
+                token
+        );
+    }
+
+    private String createToken(String roomName, String participantName) {
+        AccessToken token = new AccessToken(liveKitApiKey, liveKitApiSecret);
+        token.setName(participantName);
+        token.setIdentity(participantName);
+        token.addGrants(new RoomJoin(true), new RoomName(roomName));
+        return token.toJwt();
+    }
+
+    private Meeting getActiveMeetingByJoinCode(String joinCode) {
         String joinCodeKey = String.format(MEETING_JOIN_CODE_REDIS_KEY, joinCode);
         Object meetingIdValue = redisOperator.get(joinCodeKey);
         if (meetingIdValue == null) {
@@ -98,22 +143,7 @@ public class MeetingService {
         if (!meeting.isActive() || meeting.getEndedAt() != null) {
             throw new BusinessException(ErrorType.MEETING_ACCESS_DENIED);
         }
-
-        String hostNickname = findHostNicknameFromCache(meetingId);
-
-        return new MeetingJoinDto.Response(
-                hostNickname,
-                meeting.getDescription(),
-                meeting.getTitle()
-        );
-    }
-
-    private String createToken(String roomName, String participantName) {
-        AccessToken token = new AccessToken(liveKitApiKey, liveKitApiSecret);
-        token.setName(participantName);
-        token.setIdentity(participantName);
-        token.addGrants(new RoomJoin(true), new RoomName(roomName));
-        return token.toJwt();
+        return meeting;
     }
 
     private String generateUniqueJoinCode() {
