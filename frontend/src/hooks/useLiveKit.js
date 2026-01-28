@@ -13,7 +13,7 @@ import {
 } from '../store/openViduState';
 
 const LIVEKIT_SERVER_URL = import.meta.env.VITE_OPENVIDU_SERVER_URL || 'ws://localhost:7880';
-const MOCK_MODE = import.meta.env.VITE_MOCK_MODE === 'true';
+const MOCK_MODE = false;
 
 export const useLiveKit = () => {
   const [session, setSession] = useRecoilState(openViduSessionState);

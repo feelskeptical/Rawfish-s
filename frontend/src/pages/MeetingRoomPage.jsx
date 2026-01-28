@@ -1,4 +1,4 @@
-/* eslint-disable react-hooks/set-state-in-effect */
+﻿/* eslint-disable react-hooks/set-state-in-effect */
 /* eslint-disable no-unused-vars */
 // MeetingRoomPage.jsx
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -51,7 +51,6 @@ const MeetingRoomPage = () => {
   };
 
   console.log('🔍 MeetingRoomPage received:', { nickname, videoEnabled, audioEnabled, token, roomUrl, isHost, isFirstJoin, meetingId, userId });
-
   // OpenVidu hook
   const {
     participants,
@@ -144,7 +143,7 @@ const MeetingRoomPage = () => {
     wsBaseUrl,
     joinCode: meetingCode,
     meetingId: meetingId || meetingCode, // POST 응답으로 받은 meetingId 사용
-    enabled: isMeetingWsEnabled, // ✅ 핵심: 준비 전에는 연결 시도 자체를 하지 않음
+    enabled: isMeetingWsEnabled,
   });
 
   useEffect(() => {
@@ -336,9 +335,6 @@ const MeetingRoomPage = () => {
   /**
    */
   const guardMeetingWs = useCallback(() => {
-    const isMockMode = import.meta.env.VITE_MOCK_MODE === "true";
-    if (isMockMode) return true;
-
     if (!isMeetingWsConnected) {
       console.warn("[MeetingRoomPage] Meeting WS not connected yet");
       return false;
@@ -521,7 +517,7 @@ const MeetingRoomPage = () => {
         <Box sx={{ px: 2, pt: 1 }}>
           <Alert severity="warning">
             Meeting WS Error:{" "}
-            {meetingWsError?.message || "미팅 소켓 오류가 발생했습니다."}
+            {meetingWsError?.message || "미팅 WebSocket 오류가 발생했습니다."}
           </Alert>
         </Box>
       )}
@@ -660,3 +656,4 @@ const MeetingRoomPage = () => {
 };
 
 export default MeetingRoomPage;
+
