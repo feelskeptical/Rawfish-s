@@ -5,6 +5,9 @@ export const MEETING_EVENT = {
   QUEUE_ADD: "QUEUE_ADD",
   QUEUE_SYNC: "QUEUE_SYNC",
   QUEUE_REMOVE: "QUEUE_REMOVE",
+  ENQUEUE: "ENQUEUE",
+  GET_QUEUE: "GET_QUEUE",
+  DEQUEUE: "DEQUEUE",
 
   // agenda
   AGENDA_SYNC: "AGENDA_SYNC",
@@ -59,18 +62,21 @@ class MeetingWsService {
       next.public = this.client.subscribe(this._publicTopic, (msg) =>
         this._handleMessage(msg),
       );
+      console.info("[MeetingWsService] subscribed:", this._publicTopic);
     }
 
     if (!next.private) {
       next.private = this.client.subscribe(this._privateTopic, (msg) =>
         this._handleMessage(msg),
       );
+      console.info("[MeetingWsService] subscribed:", this._privateTopic);
     }
 
     if (!next.error) {
       next.error = this.client.subscribe(this._errorTopic, (msg) =>
         this._handleErrorMessage(msg),
       );
+      console.info("[MeetingWsService] subscribed:", this._errorTopic);
     }
 
     this._subscriptions = next;
@@ -110,6 +116,10 @@ class MeetingWsService {
 
   getQueue() {
     this.sendEvent(MEETING_EVENT.QUEUE_SYNC, null);
+  }
+
+  dequeue() {
+    this.sendEvent(MEETING_EVENT.QUEUE_REMOVE, null);
   }
 
   // agenda
@@ -168,11 +178,17 @@ class MeetingWsService {
     switch (eventType) {
       case MEETING_EVENT.QUEUE_ADD:
       case MEETING_EVENT.QUEUE_SYNC:
-      case MEETING_EVENT.QUEUE_REMOVE: {
+      case MEETING_EVENT.QUEUE_REMOVE:
+      case MEETING_EVENT.ENQUEUE:
+      case MEETING_EVENT.GET_QUEUE:
+      case MEETING_EVENT.DEQUEUE: {
         const list =
           message.queueUsers ||
           message.queue ||
           message.users ||
+          payload?.queueUsers ||
+          payload?.queue ||
+          payload?.users ||
           (Array.isArray(payload) ? payload : null);
         if (Array.isArray(list)) this.onQueue?.(list);
         break;

@@ -34,6 +34,7 @@ const MeetingRoomPage = () => {
     roomUrl,
     isHost,
     isFirstJoin,
+    meetingId,
   } = location.state || {
     nickname: "Guest",
     videoEnabled: true,
@@ -42,6 +43,7 @@ const MeetingRoomPage = () => {
     roomUrl: null,
     isHost: false,
     isFirstJoin: false,
+    meetingId: null,
   };
 
   // OpenVidu hook
@@ -86,9 +88,11 @@ const MeetingRoomPage = () => {
 
   const localParticipantId = participants.find((p) => p.isLocal)?.id || null;
 
+  const meetingWsId = meetingId ?? meetingCode;
+
   const isMeetingWsEnabled = useMemo(() => {
-    return Boolean(wsBaseUrl && meetingCode && sessionState.isConnected);
-  }, [wsBaseUrl, meetingCode, sessionState.isConnected]);
+    return Boolean(wsBaseUrl && meetingWsId && sessionState.isConnected);
+  }, [wsBaseUrl, meetingWsId, sessionState.isConnected]);
 
   const {
     isConnected: isMeetingWsConnected,
@@ -97,6 +101,7 @@ const MeetingRoomPage = () => {
     agendas,
     enqueue,
     getQueue,
+    dequeue,
     agendaSync,
     agendaAdd,
     agendaUpdate,
@@ -105,7 +110,7 @@ const MeetingRoomPage = () => {
     agendaReorder,
   } = useMeetingSocket({
     wsBaseUrl,
-    meetingId: meetingCode,
+    meetingId: meetingWsId,
     enabled: isMeetingWsEnabled, // avoid sending before ready
   });
 
@@ -271,6 +276,10 @@ const MeetingRoomPage = () => {
     }));
   }, [queueUsers]);
 
+  const isUserInQueue = useMemo(() => {
+    return (queueUsers || []).some((u) => u?.name === nickname);
+  }, [queueUsers, nickname]);
+
   const agendasForAgendaPanel = useMemo(() => {
     return (agendas || []).map((a) => ({
       id: a.id,
@@ -349,10 +358,13 @@ const MeetingRoomPage = () => {
 
   const handleSpeakRequest = useCallback(() => {
     if (!guardMeetingWs()) return;
-
-    enqueue?.();
+    if (isUserInQueue) {
+      dequeue?.();
+    } else {
+      enqueue?.();
+    }
     getQueue?.();
-  }, [guardMeetingWs, enqueue, getQueue]);
+  }, [guardMeetingWs, isUserInQueue, dequeue, enqueue, getQueue]);
 
   // Handle media toggle
   const handleMicToggle = () => {
@@ -436,6 +448,7 @@ const MeetingRoomPage = () => {
   }
 
   const meetingDataForDialog = {
+    meetingId: meetingId ?? meetingWsId,
     title: `Meeting (${meetingCode})`,
     currentAgenda: currentAgendaTitle,
     focusStatus: "focus",
@@ -531,6 +544,7 @@ const MeetingRoomPage = () => {
           isMicOn={mediaDevice.audioEnabled}
           isCameraOn={mediaDevice.videoEnabled}
           isScreenSharing={isScreenSharing}
+          isHandRaised={isUserInQueue}
           onMicToggle={handleMicToggle}
           onCameraToggle={handleCameraToggle}
           onScreenShareToggle={() => setIsScreenSharing(!isScreenSharing)}

@@ -169,12 +169,17 @@ const JoinMeetingFlowPage = () => {
         localStorage.setItem("guestNickname", nickname);
       }
 
+      const meetingId = meetingInfo?.meetingId ?? meetingInfo?.id;
+      const resolvedMeetingCode =
+        meetingInfo?.joinCode || meetingInfo?.code || meetingCode;
+
       // Navigate to meeting room
-      navigate(`/meeting/${meetingCode}`, {
+      navigate(`/meeting/${resolvedMeetingCode}`, {
         state: {
           nickname,
           videoEnabled: mediaSettings.videoEnabled,
           audioEnabled: mediaSettings.audioEnabled,
+          meetingId,
         },
       });
     } catch (err) {
