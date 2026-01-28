@@ -1,0 +1,624 @@
+[33mcommit 8d776b60f987fdff01999fdba72f2104f8e47d38[m[33m ([m[1;36mHEAD[m[33m -> [m[1;32mnew-branch[m[33m, [m[1;31morigin/ai-hyebin[m[33m, [m[1;32mai-hyebin[m[33m)[m
+Author: hyebinle <qnd1215@naver.com>
+Date:   Wed Jan 21 17:50:47 2026 +0900
+
+    feat: redis 연결 우. 안됨
+
+[33mcommit ba0b8f107ad8a2f47861bcf3b294b496424cb75f[m
+Author: hyebinle <qnd1215@naver.com>
+Date:   Wed Jan 21 10:40:17 2026 +0900
+
+    wlk 분석, 주석 달기
+
+[33mcommit 19ee84aa99beabc1ca91e52bdc6530217144b59d[m[33m ([m[1;31morigin/ai-hyebin2[m[33m, [m[1;32mai-hyebin2[m[33m, [m[1;32mai[m[33m)[m
+Author: DESKTOP-6OO0P6F\SSAFY <flipped0412@naver.com>
+Date:   Tue Jan 20 13:50:59 2026 +0900
+
+    ai wlk
+
+[33mcommit 0115ce15aa77eba0c8b6dfce78c3bd471bf5e050[m[33m ([m[1;32mmaster[m[33m)[m
+Merge: bdb7eef 439505c
+Author: 신영옥 <duddhrdl2727@naver.com>
+Date:   Tue Jan 20 12:36:02 2026 +0900
+
+    Merge branch 'chore/#10-websocket-config' into 'master'
+    
+    Chore: Websocket 설정
+    
+    Closes #10
+    
+    See merge request s14-webmobile1-sub1/S14P11D207!14
+
+[33mcommit 439505c9542f4e1f862f36730c42541e7b842dfd[m
+Author: chaechaepower <cy6kimm@gmail.com>
+Date:   Tue Jan 20 12:24:26 2026 +0900
+
+    [BE] chore: 웹소켓 설정 및 인증 인터셉터 추가
+
+[33mcommit 4caa6183276d5f4164e65c4fe9382336f2c3d115[m
+Author: chaechaepower <cy6kimm@gmail.com>
+Date:   Tue Jan 20 12:23:54 2026 +0900
+
+    [BE] refactor: jwt 인증 로직 분리
+
+[33mcommit bdb7eef2d7e05b775a4fe50762a9eb234e02a413[m
+Author: DESKTOP-6OO0P6F\SSAFY <flipped0412@naver.com>
+Date:   Tue Jan 20 09:06:32 2026 +0900
+
+    20260119
+
+[33mcommit 284294a9e86bfe49ded95193d6cbba47c591bff6[m
+Author: 신영옥 <duddhrdl2727@naver.com>
+Date:   Mon Jan 19 23:39:08 2026 +0900
+
+    260119 신영옥
+
+[33mcommit b4964535b86617da0bc5f7169ccb2320df156a2d[m
+Merge: a6620a7 ce09e63
+Author: 김채윤 <cy6kimm@gmail.com>
+Date:   Mon Jan 19 19:26:42 2026 +0900
+
+    Merge branch 'feat/#12-check-username-duplicate' into 'master'
+    
+    [BE] feat: 사용자 아이디 중복 확인 API
+    
+    Closes #12
+    
+    See merge request s14-webmobile1-sub1/S14P11D207!13
+
+[33mcommit ce09e634f4d3c9052b4210ff9f9a92b1d5dd0f4b[m
+Author: chaechaepower <cy6kimm@gmail.com>
+Date:   Mon Jan 19 17:54:22 2026 +0900
+
+    [BE] feat: 사용자 아이디 중복 확인 API
+
+[33mcommit a6620a7361dbc128a1e403aacaa4515233e97f46[m
+Merge: a2ec29c 20d724b
+Author: kth5352 <kth5352@gmail.com>
+Date:   Mon Jan 19 18:01:06 2026 +0900
+
+    Merge branch 'master' of https://lab.ssafy.com/s14-webmobile1-sub1/S14P11D207
+
+[33mcommit a2ec29c166d2ce2a7cf566e4a2ecc2373fc5eaf8[m
+Author: kth5352 <kth5352@gmail.com>
+Date:   Mon Jan 19 18:01:01 2026 +0900
+
+    2026.01.19 김태현
+
+[33mcommit 20d724b915ed5b8010b30dfc3120dc0c9c1553bc[m
+Merge: cfd3682 5e39c3d
+Author: UIYEON <time5454@naver.com>
+Date:   Mon Jan 19 18:00:22 2026 +0900
+
+    Merge branch 'master' of https://lab.ssafy.com/s14-webmobile1-sub1/S14P11D207
+
+[33mcommit cfd36829c44e7901a2c25c9e68e88435f3c4696d[m
+Author: UIYEON <time5454@naver.com>
+Date:   Mon Jan 19 18:00:05 2026 +0900
+
+    김의연 20260119
+
+[33mcommit 5e39c3d6d378a673cf36c7d658d38b3c23dcb68a[m
+Author: 이혜빈 <qnd1215@naver.com>
+Date:   Mon Jan 19 17:50:35 2026 +0900
+
+    260119 혜빈
+
+[33mcommit 0e65762038b4725ad8ce9d02d761991a2166c9f8[m
+Author: 이상헌 <shkm1420@naver.com>
+Date:   Mon Jan 19 17:36:10 2026 +0900
+
+    260119 이상헌
+
+[33mcommit cfac2b8eff8a88f09663a2edee6038ab7c92290a[m
+Merge: bef28b3 7b6924f
+Author: 이상헌 <shkm1420@naver.com>
+Date:   Mon Jan 19 16:29:32 2026 +0900
+
+    Merge branch 'FEdevleop' into 'master'
+    
+    Merge FEDevelop into master(Sync Branch)
+    
+    See merge request s14-webmobile1-sub1/S14P11D207!11
+
+[33mcommit bef28b3351bb8cb9edc079057d071d30e6ce34ae[m
+Merge: 000f8ec 3ecc110
+Author: 이상헌 <shkm1420@naver.com>
+Date:   Mon Jan 19 16:14:49 2026 +0900
+
+    Merge branch 'FE_ui' into 'master'
+    
+    [FE] design : add MeetingRoomPage.jsx
+    
+    See merge request s14-webmobile1-sub1/S14P11D207!10
+
+[33mcommit 3ecc1104703b8e2d4f39f49aeceb9eb28f8f2be0[m
+Author: 이상헌 <shkm1420@naver.com>
+Date:   Mon Jan 19 16:13:04 2026 +0900
+
+    [FE] design : add MeetingRoomPage.jsx
+
+[33mcommit 7b6924f056ff46f39848ced3587af4a38b4908e7[m
+Author: kth5352 <kth5352@gmail.com>
+Date:   Mon Jan 19 14:13:54 2026 +0900
+
+    [FE] main.jsx StrictMode delete
+
+[33mcommit edc9f54d1bca4e52743018a89f182349f468f2ea[m
+Author: kth5352 <kth5352@gmail.com>
+Date:   Mon Jan 19 13:42:10 2026 +0900
+
+    [FE] 디렉토리 추가
+
+[33mcommit 000f8ec8a63f4546da6cb8aee08d9d27ccd2f8db[m
+Author: kth5352 <kth5352@gmail.com>
+Date:   Mon Jan 19 10:10:10 2026 +0900
+
+    [FE] add tailwind dependency
+
+[33mcommit 4cedeba6f8bbe409367330b8287f01cec63136cb[m
+Author: kth5352 <kth5352@gmail.com>
+Date:   Mon Jan 19 10:03:00 2026 +0900
+
+    [FE] add styled-components dependency
+
+[33mcommit 3c0cac02742dd0146d487d865edb88b73980a0d7[m
+Merge: bc045fc 4923257
+Author: kth5352 <kth5352@gmail.com>
+Date:   Mon Jan 19 09:52:02 2026 +0900
+
+    Merge branch 'master' of https://lab.ssafy.com/s14-webmobile1-sub1/S14P11D207
+
+[33mcommit bc045fc76829749acc8753ec2b12bad7f1803a64[m
+Author: kth5352 <kth5352@gmail.com>
+Date:   Mon Jan 19 09:51:57 2026 +0900
+
+    [FE] create react project, add dependency
+
+[33mcommit 492325714d1f66f09523e6dcb827979114d82705[m
+Author: 김채윤 <cy6kimm@gmail.com>
+Date:   Mon Jan 19 02:07:32 2026 +0900
+
+    260118 김채윤
+
+[33mcommit 2302ecc076031b2b76e3946bee86901c6600c376[m
+Merge: 2b77ad6 2509351
+Author: 김채윤 <cy6kimm@gmail.com>
+Date:   Sun Jan 18 18:30:49 2026 +0900
+
+    Merge branch 'feat/#9-security' into 'master'
+    
+    [BE] Feat: 시큐리티 설정
+    
+    Closes #9
+    
+    See merge request s14-webmobile1-sub1/S14P11D207!8
+
+[33mcommit 2509351e335fe888c613be612dc9081e3d0d2457[m
+Author: Chaeyoon Kim <cy6kimm@gmail.com>
+Date:   Sun Jan 18 18:23:01 2026 +0900
+
+    [BE] feat: 시큐리티 설정
+
+[33mcommit 2b77ad6f840f659f0781844a457a63bb873dd183[m
+Merge: b585422 5df0251
+Author: 김채윤 <cy6kimm@gmail.com>
+Date:   Sun Jan 18 17:42:16 2026 +0900
+
+    Merge branch 'feat/#6-auth' into 'master'
+    
+    [BE] Feat: 인증 API
+    
+    Closes #6
+    
+    See merge request s14-webmobile1-sub1/S14P11D207!7
+
+[33mcommit 5df025163be789f50d374a98a817fb2da23a8eb1[m
+Author: Chaeyoon Kim <cy6kimm@gmail.com>
+Date:   Sun Jan 18 17:37:36 2026 +0900
+
+    [BE] feat: 로그아웃 API
+
+[33mcommit a0235aafef0d6e26b55827dedf9620d9913b33d8[m
+Author: Chaeyoon Kim <cy6kimm@gmail.com>
+Date:   Sun Jan 18 17:35:19 2026 +0900
+
+    [BE] feat: 토큰 재발급 API
+
+[33mcommit d2af0319924731e17b447caa7c63582a3d918c31[m
+Author: Chaeyoon Kim <cy6kimm@gmail.com>
+Date:   Sun Jan 18 17:30:47 2026 +0900
+
+    [BE] feat: 로그인 API
+
+[33mcommit 4854054b1c8b7f64392110831cce412fbaceb45c[m
+Author: Chaeyoon Kim <cy6kimm@gmail.com>
+Date:   Sun Jan 18 17:30:38 2026 +0900
+
+    [BE] feat: jwt 토큰 설정
+
+[33mcommit ed50e958c9b710de31cdfd70467d2a79530bfc4c[m
+Author: Chaeyoon Kim <cy6kimm@gmail.com>
+Date:   Sun Jan 18 16:56:35 2026 +0900
+
+    [BE] chore: jpa auditing 설정
+
+[33mcommit f0728b9b13f04f84ca7ff43674e411565d66c811[m
+Author: Chaeyoon Kim <cy6kimm@gmail.com>
+Date:   Sun Jan 18 16:56:11 2026 +0900
+
+    [BE] feat: 회원가입 API
+
+[33mcommit 2dc7f950a702f60d6c1834208edd6dc463567fcc[m
+Author: Chaeyoon Kim <cy6kimm@gmail.com>
+Date:   Sun Jan 18 15:44:17 2026 +0900
+
+    [BE] chore: redis 연결 설정 및 redisTemplate 메서드 추상화
+
+[33mcommit ed10e138e366620b18884a52c31e7dea0bd091f9[m
+Author: Chaeyoon Kim <cy6kimm@gmail.com>
+Date:   Sun Jan 18 15:34:36 2026 +0900
+
+    [BE] chore: redis, jwt 의존성 추가
+
+[33mcommit b585422a393820ba9d9bf2cd590866651eeacb8f[m
+Author: 김채윤 <cy6kimm@gmail.com>
+Date:   Sun Jan 18 02:52:24 2026 +0900
+
+    260117 김채윤
+
+[33mcommit 955b4cfa2a5fd61974546da9dcb3add84ff2b7cd[m
+Merge: 1d7d3c0 0b3ad4c
+Author: 김채윤 <cy6kimm@gmail.com>
+Date:   Sat Jan 17 20:15:50 2026 +0900
+
+    Merge branch 'chore/#5-env' into 'master'
+    
+    [BE] Chore: 환경변수 설정
+    
+    Closes #5
+    
+    See merge request s14-webmobile1-sub1/S14P11D207!6
+
+[33mcommit 0b3ad4c7e7b913aa4ba8eeb0e3afdf590f1da731[m
+Author: Chaeyoon Kim <cy6kimm@gmail.com>
+Date:   Sat Jan 17 20:12:37 2026 +0900
+
+    [BE] chore: 환경변수 설정
+
+[33mcommit 1d7d3c0c9727e388c5798bc02d4e5d9985aee3df[m
+Merge: bcbef84 9b0f1db
+Author: 김채윤 <cy6kimm@gmail.com>
+Date:   Sat Jan 17 16:21:01 2026 +0900
+
+    Merge branch 'feat/#4-entity' into 'master'
+    
+    [BE] Feat: Entity 생성
+    
+    Closes #4
+    
+    See merge request s14-webmobile1-sub1/S14P11D207!5
+
+[33mcommit 9b0f1dbcfe60d948e255efd3977b6cc7122ab945[m
+Author: chaechaepower <cy6kimm@gmail.com>
+Date:   Sat Jan 17 16:16:26 2026 +0900
+
+    [BE] feat: 엔티티 클래스 생성
+
+[33mcommit 52c5114d4271b9d3fa565463ae921e96c9dfb8a8[m
+Author: chaechaepower <cy6kimm@gmail.com>
+Date:   Sat Jan 17 15:52:15 2026 +0900
+
+    [BE] fix: swagger 설정에서 modelResolver 빈 등록 삭제
+
+[33mcommit bcbef84b919935bbc1467d2d8e173c83cbe03bd5[m
+Merge: 2bec989 a5656cf
+Author: 김채윤 <cy6kimm@gmail.com>
+Date:   Sat Jan 17 15:29:51 2026 +0900
+
+    Merge branch 'docs/#3-swagger' into 'master'
+    
+    [BE] Docs: Swagger 설정
+    
+    Closes #3
+    
+    See merge request s14-webmobile1-sub1/S14P11D207!4
+
+[33mcommit a5656cf89656dfd91dff6c650e1deedd98d219eb[m
+Author: chaechaepower <cy6kimm@gmail.com>
+Date:   Sat Jan 17 15:27:56 2026 +0900
+
+    [BE] docs: swagger 설정 추가
+
+[33mcommit 2bec989800a3c400de7493c7e0bdc33e764381ba[m
+Author: chaechaepower <cy6kimm@gmail.com>
+Date:   Sat Jan 17 14:39:34 2026 +0900
+
+    [BE] chore: 의존성 정리 및 db 의존성 주석 처리
+
+[33mcommit 86f0cdc8604ef185ed433f386222108c2131b5d2[m
+Author: chaechaepower <cy6kimm@gmail.com>
+Date:   Sat Jan 17 14:39:02 2026 +0900
+
+    [BE] feat: 공통 응답 및 예외 처리
+
+[33mcommit 63400587aa5410a745ad985cec071f81bc12beb5[m
+Author: chaechaepower <cy6kimm@gmail.com>
+Date:   Sat Jan 17 13:42:34 2026 +0900
+
+    [BE] chore: 패키지 설정
+
+[33mcommit 3a0d8891e531cd6423d9386b941c5ca7cd111834[m
+Author: chaechaepower <cy6kimm@gmail.com>
+Date:   Sat Jan 17 13:39:48 2026 +0900
+
+    [BE] chore: 프로젝트 초기화
+
+[33mcommit aa67ad76d7f6ebda79005b92b712510cabfd13a8[m
+Author: chaechaepower <cy6kimm@gmail.com>
+Date:   Sat Jan 17 13:18:11 2026 +0900
+
+    [BE] docs: issue, pr template 작성
+
+[33mcommit 44425d6c9a71d73f718e33bf827b117d765deebc[m
+Author: 김채윤 <cy6kimm@gmail.com>
+Date:   Sat Jan 17 12:44:12 2026 +0900
+
+    260116 김채윤
+
+[33mcommit f181e6a7465824c7073238f811671ee330f75eef[m
+Author: 김채윤 <cy6kimm@gmail.com>
+Date:   Sat Jan 17 01:42:01 2026 +0900
+
+    260117 김채윤
+
+[33mcommit bb65cdb995a422662079a4a80753600610e6218a[m
+Author: 신영옥 <duddhrdl2727@naver.com>
+Date:   Fri Jan 16 23:02:27 2026 +0900
+
+    260116 신영옥
+
+[33mcommit 1f9068d428507223b8a4903e25cc6293ee317a6d[m
+Merge: 6dc5bf5 be39e0b
+Author: kth5352 <kth5352@gmail.com>
+Date:   Fri Jan 16 18:00:29 2026 +0900
+
+    Merge branch 'master' of https://lab.ssafy.com/s14-webmobile1-sub1/S14P11D207
+
+[33mcommit 6dc5bf50f80325323128375809fce5710ad3c297[m
+Author: kth5352 <kth5352@gmail.com>
+Date:   Fri Jan 16 18:00:24 2026 +0900
+
+    2026.01.16 김태현
+
+[33mcommit be39e0bd474bba3391d7f0d8e0ef90dcd4035dc5[m
+Merge: a8a44a6 eebdb06
+Author: UIYEON <time5454@naver.com>
+Date:   Fri Jan 16 17:49:30 2026 +0900
+
+    Merge branch 'master' of https://lab.ssafy.com/s14-webmobile1-sub1/S14P11D207
+
+[33mcommit eebdb0698464a1b365b933a95ff0639b5da5142e[m
+Author: 이상헌 <shkm1420@naver.com>
+Date:   Fri Jan 16 17:49:24 2026 +0900
+
+    Edit 260116
+
+[33mcommit a8a44a6ff3ccbc50d3ed713b25d6182268157afd[m
+Merge: bebe04a 37ef6eb
+Author: UIYEON <time5454@naver.com>
+Date:   Fri Jan 16 17:49:19 2026 +0900
+
+    Merge branch 'master' of https://lab.ssafy.com/s14-webmobile1-sub1/S14P11D207
+
+[33mcommit 37ef6eb6d0ec60de8859c3ae238c1eaa20307eea[m
+Author: 이상헌 <shkm1420@naver.com>
+Date:   Fri Jan 16 17:49:02 2026 +0900
+
+    260116 이상헌
+
+[33mcommit bebe04a4fb96e896086bc6f60dbac9d0c2bf9588[m
+Author: UIYEON <time5454@naver.com>
+Date:   Fri Jan 16 17:48:37 2026 +0900
+
+    r
+
+[33mcommit 8609e20791a314b8f326c1b7c8a47f5375808717[m
+Author: kth5352 <kth5352@gmail.com>
+Date:   Fri Jan 16 13:38:09 2026 +0900
+
+    2026.01.15
+
+[33mcommit 2aa7e27ec5edf634ccccd4e75f1f066be0e46105[m
+Merge: 72ba242 76191d9
+Author: UIYEON <time5454@naver.com>
+Date:   Fri Jan 16 11:13:50 2026 +0900
+
+    Merge branch 'master' of https://lab.ssafy.com/s14-webmobile1-sub1/S14P11D207
+
+[33mcommit 72ba24219a3d3022ffdfc15742572f7c57a3cbfd[m
+Author: UIYEON <time5454@naver.com>
+Date:   Fri Jan 16 11:11:32 2026 +0900
+
+    new
+
+[33mcommit 76191d9b8cd69dcf529c12985a2b24078d111ddb[m
+Author: 이혜빈 <qnd1215@naver.com>
+Date:   Fri Jan 16 09:18:18 2026 +0900
+
+    Edit 260115.md
+
+[33mcommit bfcd16777c8ca0773258592a4c440804bb16c9cc[m
+Author: 김채윤 <cy6kimm@gmail.com>
+Date:   Fri Jan 16 09:17:05 2026 +0900
+
+    260115 김채윤
+
+[33mcommit 2f9b646d649a30d29e22ba266c6d2ed6fa742a0b[m
+Author: 김채윤 <cy6kimm@gmail.com>
+Date:   Fri Jan 16 09:16:41 2026 +0900
+
+    260115 김채윤
+
+[33mcommit 6c8e6b8bc48696b20cc63d68b931b515de27615a[m
+Author: 김채윤 <cy6kimm@gmail.com>
+Date:   Fri Jan 16 09:16:26 2026 +0900
+
+    260114 김채윤
+
+[33mcommit bae4c0333e6d393a967066ab3991ad4e8196fc04[m
+Author: 김채윤 <cy6kimm@gmail.com>
+Date:   Fri Jan 16 09:16:07 2026 +0900
+
+    260114 김채윤
+
+[33mcommit 94e6c8c37149ba37c210932dfa5a055b786ca47c[m
+Author: 김채윤 <cy6kimm@gmail.com>
+Date:   Fri Jan 16 09:15:35 2026 +0900
+
+    260113 김채윤
+
+[33mcommit aa7fb29b1376ebf80cb7d6aaf022866fdaa2da56[m
+Author: 김채윤 <cy6kimm@gmail.com>
+Date:   Fri Jan 16 09:15:16 2026 +0900
+
+    260116 김채윤
+
+[33mcommit 7188540a6bbcf01f658b27bc9dfbeedb50b1607c[m
+Author: 이혜빈 <qnd1215@naver.com>
+Date:   Fri Jan 16 09:13:30 2026 +0900
+
+    Edit 260114_hyebinle
+
+[33mcommit 5dbc99aa60a07270eafb88c1ad5da4ed14ec8677[m
+Author: 신영옥 <duddhrdl2727@naver.com>
+Date:   Thu Jan 15 23:49:08 2026 +0900
+
+    260115 신영옥
+
+[33mcommit addb83326954686a381d65283bb5fc6bad7958ab[m
+Author: 이상헌 <shkm1420@naver.com>
+Date:   Thu Jan 15 17:53:17 2026 +0900
+
+    Edit 260115.md
+
+[33mcommit 575234e6fd3855dddc996b30a2ad660dee9d9413[m
+Author: 이상헌 <shkm1420@naver.com>
+Date:   Thu Jan 15 17:52:14 2026 +0900
+
+    260115 이상헌
+
+[33mcommit 671ff6392532958571d60e071c1e7867548edcf5[m
+Author: DESKTOP-6OO0P6F\SSAFY <flipped0412@naver.com>
+Date:   Thu Jan 15 17:50:54 2026 +0900
+
+    20260115 박준영
+
+[33mcommit 3357a30af00ec8df5d46ac009c0c900488ab363c[m
+Author: 이혜빈 <qnd1215@naver.com>
+Date:   Thu Jan 15 17:47:31 2026 +0900
+
+    Add new file
+
+[33mcommit 24199fe92e3ac7b0f54ab47ab8e0301a34c3230a[m
+Author: UIYEON <time5454@naver.com>
+Date:   Thu Jan 15 17:38:02 2026 +0900
+
+    0115
+
+[33mcommit 0c67293e98e8c9e047c736743d1f076556e656eb[m
+Author: 신영옥 <duddhrdl2727@naver.com>
+Date:   Wed Jan 14 21:59:11 2026 +0900
+
+    260114 신영옥
+
+[33mcommit 21050bb5f91c504fe52c95a0f06a001aedac0184[m
+Author: chaechaepower <cy6kimm@gmail.com>
+Date:   Wed Jan 14 20:31:57 2026 +0900
+
+    260114.md
+
+[33mcommit 91101ded172e8c65d839c7563d223542d8088065[m
+Merge: 10904d3 dc112bb
+Author: DESKTOP-6OO0P6F\SSAFY <flipped0412@naver.com>
+Date:   Wed Jan 14 17:58:03 2026 +0900
+
+    Merge branch 'master' of https://lab.ssafy.com/s14-webmobile1-sub1/S14P11D207
+
+[33mcommit 10904d3d30847105168b8732c85ee36c6b91a550[m
+Author: DESKTOP-6OO0P6F\SSAFY <flipped0412@naver.com>
+Date:   Wed Jan 14 17:57:43 2026 +0900
+
+    2026.01.14 박준영
+
+[33mcommit dc112bb78b9c1f560054aa317201122ed76027b5[m
+Author: 이상헌 <shkm1420@naver.com>
+Date:   Wed Jan 14 17:55:26 2026 +0900
+
+    260114 이상헌
+
+[33mcommit ceb03729accf8d1643bd74ee1900f8a938afd860[m
+Author: 이혜빈 <qnd1215@naver.com>
+Date:   Wed Jan 14 17:54:27 2026 +0900
+
+    Add new file
+
+[33mcommit 777965e691b5abdce10040893b87ff48a0fa9aea[m
+Author: 김채윤 <cy6kimm@gmail.com>
+Date:   Tue Jan 13 23:49:24 2026 +0900
+
+    260113 김채윤
+
+[33mcommit adfec4eda649e3450da67984f5e04d51074c9d35[m
+Author: 김채윤 <cy6kimm@gmail.com>
+Date:   Tue Jan 13 23:47:01 2026 +0900
+
+    260113 김채윤
+
+[33mcommit ed1bb6de4ffcac78c597a52ce2687613fbf3962a[m
+Author: 신영옥 <duddhrdl2727@naver.com>
+Date:   Tue Jan 13 22:33:46 2026 +0900
+
+    260113 신영옥
+
+[33mcommit 60f17bf672bbe405864bd9a1e5c8b20200e7a869[m
+Author: UIYEON <time5454@naver.com>
+Date:   Tue Jan 13 17:55:21 2026 +0900
+
+    r
+
+[33mcommit c0e5252b8bba36776446f5347412fb0cb8472902[m
+Author: hyebinle <qnd1215@naver.com>
+Date:   Tue Jan 13 17:47:49 2026 +0900
+
+    hyebin 261013 til
+
+[33mcommit 4f39e031612b4f6c4444ed15ffe26cdc4c646bdb[m
+Author: 이상헌 <shkm1420@naver.com>
+Date:   Tue Jan 13 17:43:50 2026 +0900
+
+    260113 이상헌
+
+[33mcommit 755cd4f8b9b97f0f7676fd277defd8ccacd44ccf[m
+Author: 이상헌 <shkm1420@naver.com>
+Date:   Tue Jan 13 17:29:54 2026 +0900
+
+    [TIL :: change files]
+
+[33mcommit 4ec32ddcf757f38cbe7b57c7522ce0429e88baa2[m
+Author: chaechaepower <cy6kimm@gmail.com>
+Date:   Tue Jan 13 16:59:59 2026 +0900
+
+    move til folder
+
+[33mcommit 8c70e0391b7e717b578d936c0090dfeb8fb6d55d[m
+Author: DESKTOP-6OO0P6F\SSAFY <flipped0412@naver.com>
+Date:   Tue Jan 13 16:50:14 2026 +0900
+
+    test
+
+[33mcommit 8a3474af95b1be9d1801074a4ffe92cf5917c079[m
+Author: DESKTOP-6OO0P6F\SSAFY <flipped0412@naver.com>
+Date:   Tue Jan 13 16:43:15 2026 +0900
+
+    TIL
