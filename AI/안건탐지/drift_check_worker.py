@@ -205,7 +205,7 @@ class DriftCheckWorker:
     주기적으로 안건 이탈 여부를 확인한다:
     - 안건/체크리스트 컨텍스트 로드
     - 5분 요약 + 최근 raw 발화 로드
-    - 간단한 게이트 점수 -> 필요 시 LLM 판단
+    - LLM으로 바로 판단
     - 상태 업데이트 및 이벤트 발행
     """
 
@@ -242,22 +242,8 @@ class DriftCheckWorker:
         self.state_key = f"meeting:{meeting_id}:drift:state"
         self.events_channel = f"meeting:{meeting_id}:events"
         self.events_stream_key = f"meeting:{meeting_id}:drift:events:stream"
+        self.offtopic_stream_key = f"meeting:{meeting_id}:drift:offtopic:stream"
         self.lock_key = f"meeting:{meeting_id}:drift:lock"
-
-        # 기본 임계값 (아래 민감도 설정으로 덮어씀)
-        self.enter_suspect_score = 0.35  # 게이트 점수 낮으면 suspect
-        self.enter_off_count = 2         # 의심 연속 횟수 -> 모델 호출
-        self.exit_on_high_count = 2      # 높은 점수 연속 시 복귀
-
-        sensitivity_cfg = {
-            "LOW": {"enter_suspect_score": 0.2, "enter_off_count": 3, "exit_on_high_count": 2},
-            "MEDIUM": {"enter_suspect_score": 0.35, "enter_off_count": 2, "exit_on_high_count": 2},
-            "HIGH": {"enter_suspect_score": 0.5, "enter_off_count": 1, "exit_on_high_count": 1},
-        }
-        cfg = sensitivity_cfg.get(self.sensitivity, sensitivity_cfg["MEDIUM"])
-        self.enter_suspect_score = cfg["enter_suspect_score"]
-        self.enter_off_count = cfg["enter_off_count"]
-        self.exit_on_high_count = cfg["exit_on_high_count"]
 
     # ---------- 레디스 읽기 ----------
     async def _get_current_agenda(self) -> Tuple[str, int, str, str]:
@@ -347,7 +333,7 @@ class DriftCheckWorker:
         _id, fields = items[0]
         return self._audio_sec_from_fields(fields)
 
-    async def _get_recent_final_raw_lines(self, cutoff_audio_sec: int) -> List[str]:
+    async def _get_recent_final_raw_lines(self, cutoff_audio_sec: int) -> Tuple[List[str], int, int]:
         """
         cutoff_audio_sec 이후의 final_stream 텍스트만 수집한다.
         entry에 start_cs/end_cs가 있다고 가정한다.
@@ -355,103 +341,24 @@ class DriftCheckWorker:
         entries = await self.redis.xrevrange(self.final_stream_key, max="+", min="-", count=self.max_read_final)
 
         lines: List[str] = []
+        min_sec: Optional[int] = None
+        max_sec: Optional[int] = None
         for _id, fields in entries:
             audio_sec = self._audio_sec_from_fields(fields)
             if audio_sec == 0:
                 continue
             if audio_sec < cutoff_audio_sec:
                 break
+            if max_sec is None:
+                max_sec = audio_sec
+            min_sec = audio_sec
 
             text = _decode(fields.get(b"text") if b"text" in fields else fields.get("text")).strip()
             if text:
                 lines.append(text)
 
         lines.reverse()  # 시간순
-        return lines
-
-    # ---------- 게이트 ----------
-    def _cheap_gate_score(self, agenda_items: List[str], summaries: List[str], raw: str) -> float:
-        """
-        간단한 어휘 겹침 기반 게이트 점수 (0..1).
-        """
-        # 안건 체크리스트에서 키워드 집합 구성
-        base = " ".join(agenda_items).strip()
-        if not base:
-            return 0.0
-
-        def words(s: str) -> set:
-            # 매우 단순한 토크나이징
-            s = s.replace(",", " ").replace(".", " ").replace(":", " ").replace("/", " ")
-            return {w.strip() for w in s.split() if len(w.strip()) >= 2}
-
-        a = words(base)
-        summaries_text = " ".join(summaries)
-        b = words(f"{summaries_text}\n{raw}")
-        if not a or not b:
-            return 0.0
-
-        inter = len(a & b)
-        # 안건 키워드 대비 겹침 비율
-        return min(1.0, inter / max(1, len(a)))
-
-    # ---------- 상태 전이 ----------
-    def _transition(
-        self,
-        prev_state: str,
-        low_count: int,
-        high_count: int,
-        gate_score: float,
-        llm_status: Optional[str],
-    ) -> Tuple[str, int, int, bool]:
-        """
-        반환: (new_state, new_low_count, new_high_count, need_llm_now?)
-        """
-        state = prev_state or "ON_TRACK"
-        if state not in {"ON_TRACK", "SUSPECT", "OFF_TRACK"}:
-            state = "ON_TRACK"
-        need_llm = False
-
-        # 1) 게이트 점수 -> 낮음/높음 연속 카운트 갱신
-        if gate_score < self.enter_suspect_score:
-            low_count += 1
-            high_count = 0
-        else:
-            high_count += 1
-            low_count = 0
-
-        # 2) 상태 전이
-        if state == "ON_TRACK":
-            if low_count >= 1:
-                state = "SUSPECT"
-                # 의심 상태 진입: 낮은 점수 연속일 때만 모델 호출
-        elif state == "SUSPECT":
-            if low_count >= self.enter_off_count:
-                # 낮은 점수 연속이 충분하면 모델로 확정
-                need_llm = True
-            if high_count >= 1:
-                # 점수 회복 시 빠른 복귀
-                state = "ON_TRACK"
-                low_count = 0
-                high_count = 0
-        elif state == "OFF_TRACK":
-            # 이탈 상태는 높은 점수 연속일 때 복귀
-            if high_count >= self.exit_on_high_count:
-                state = "ON_TRACK"
-                low_count = 0
-                high_count = 0
-
-        # 3) 모델 결과로 최종 확정
-        if llm_status is not None:
-            if llm_status == "OFF_TOPIC":
-                state = "OFF_TRACK"
-                low_count = 0
-                high_count = 0
-            else:
-                state = "ON_TRACK"
-                low_count = 0
-                high_count = 0
-
-        return state, low_count, high_count, need_llm
+        return lines, (min_sec or 0), (max_sec or 0)
 
     # ---------- 이벤트 ----------
     async def _publish_event(self, payload: Dict):
@@ -464,7 +371,6 @@ class DriftCheckWorker:
             "agendaId": str(payload.get("agendaId", "")),
             "state": str(payload.get("state", "")),
             "prevState": str(payload.get("prevState", "")),
-            "gateScore": str(payload.get("gateScore", "")),
             "ts": str(payload.get("ts", "")),
             "sensitivity": str(payload.get("sensitivity", "")),
             "summaryCount": str(payload.get("summaryCount", "")),
@@ -482,6 +388,21 @@ class DriftCheckWorker:
                 }
             )
         await self.redis.xadd(self.events_stream_key, event, maxlen=2000, approximate=True)
+
+    async def _record_offtopic_window(self, start_sec: int, end_sec: int, payload: Dict):
+        if start_sec <= 0 or end_sec <= 0 or end_sec < start_sec:
+            return
+        event = {
+            "meetingId": str(payload.get("meetingId", "")),
+            "start_sec": str(start_sec),
+            "end_sec": str(end_sec),
+            "ts": str(payload.get("ts", "")),
+            "status": str(payload.get("status", "")),
+            "riskScore": str(payload.get("riskScore", "")),
+            "confidence": str(payload.get("confidence", "")),
+            "summaryCount": str(payload.get("summaryCount", "")),
+        }
+        await self.redis.xadd(self.offtopic_stream_key, event, maxlen=5000, approximate=True)
 
     # ---------- 락 ----------
     async def _acquire_lock(self) -> bool:
@@ -511,15 +432,15 @@ class DriftCheckWorker:
         # 이전 상태 로드
         st = await self._get_state()
         prev_state = st.get("state", "ON_TRACK")
-        low_count = _to_int(st.get("low_count", "0"), 0)
-        high_count = _to_int(st.get("high_count", "0"), 0)
+        if prev_state == "SUSPECT":
+            prev_state = "ON_TRACK"
+        if prev_state not in {"ON_TRACK", "OFF_TRACK"}:
+            prev_state = "ON_TRACK"
         agenda_seen = _to_int(st.get("agenda_version_seen", "0"), 0)
 
         # 안건 버전 변경 시 상태 초기화
         if agenda_ver != 0 and agenda_seen != agenda_ver:
             prev_state = "ON_TRACK"
-            low_count = 0
-            high_count = 0
 
         # 5분 요약 전체 + 마지막 요약 이후 원문
         mem_5m, last_bucket_end = await self._get_all_rollup_5m()
@@ -527,60 +448,43 @@ class DriftCheckWorker:
         if latest_audio_sec <= 0:
             return
         cutoff_audio_sec = last_bucket_end if last_bucket_end else max(0, latest_audio_sec - self.lookback_raw_sec)
-        raw_lines = await self._get_recent_final_raw_lines(cutoff_audio_sec)
+        raw_lines, raw_min_sec, raw_max_sec = await self._get_recent_final_raw_lines(cutoff_audio_sec)
         evidence_raw = build_context_window_text(raw_lines, max_chars=2500)
 
-        # 게이트 점수
-        gate_score = self._cheap_gate_score(self.agenda_checklist, mem_5m, evidence_raw)
-
-        new_state, new_low, new_high, need_llm = self._transition(
-            prev_state=prev_state,
-            low_count=low_count,
-            high_count=high_count,
-            gate_score=gate_score,
-            llm_status=None,
+        llm_res = await call_llm_judge(
+            agenda_checklist=self.agenda_checklist,
+            summaries_5m=mem_5m,
+            recent_raw=evidence_raw,
+            sensitivity=self.sensitivity,
         )
-
-        llm_res: Optional[LLMJudgeResult] = None
-
-        # 모델 호출 조건:
-        # - 의심 상태에서 낮은 점수 연속 횟수 충족
-        # - (선택) 게이트 점수가 매우 낮을 때
-        if need_llm:
-            llm_res = await call_llm_judge(
-                agenda_checklist=self.agenda_checklist,
-                summaries_5m=mem_5m,
-                recent_raw=evidence_raw,
-                sensitivity=self.sensitivity,
-            )
-            # 대형 언어 모델 결과 반영
-            new_state, new_low, new_high, _ = self._transition(
-                prev_state=new_state,
-                low_count=new_low,
-                high_count=new_high,
-                gate_score=gate_score,
-                llm_status=llm_res.status,
+        new_state = "OFF_TRACK" if llm_res.status == "OFF_TOPIC" else "ON_TRACK"
+        if llm_res.status == "OFF_TOPIC" and raw_min_sec and raw_max_sec:
+            await self._record_offtopic_window(
+                raw_min_sec,
+                raw_max_sec,
+                {
+                    "meetingId": self.meeting_id,
+                    "ts": now_ts,
+                    "status": llm_res.status,
+                    "riskScore": llm_res.risk_score,
+                    "confidence": llm_res.confidence,
+                    "summaryCount": len(mem_5m),
+                },
             )
 
         # 상태 저장
+        if any(k in st for k in ("low_count", "high_count", "gate_score")):
+            await self.redis.hdel(self.state_key, "low_count", "high_count", "gate_score")
         state_updates = {
             "state": new_state,
-            "low_count": str(new_low),
-            "high_count": str(new_high),
             "last_checked_ts": str(now_ts),
             "agenda_version_seen": str(agenda_ver),
-            "gate_score": f"{gate_score:.3f}",
             "sensitivity": self.sensitivity,
             "summary_count": str(len(mem_5m)),
+            "last_llm_status": llm_res.status,
+            "last_llm_risk": str(llm_res.risk_score),
+            "last_llm_confidence": f"{llm_res.confidence:.3f}",
         }
-        if llm_res:
-            state_updates.update(
-                {
-                    "last_llm_status": llm_res.status,
-                    "last_llm_risk": str(llm_res.risk_score),
-                    "last_llm_confidence": f"{llm_res.confidence:.3f}",
-                }
-            )
         await self._set_state(state_updates)
 
         # 상태가 바뀐 경우에만 이벤트 발행
@@ -591,24 +495,18 @@ class DriftCheckWorker:
                 "agendaId": agenda_id,
                 "state": new_state,
                 "prevState": prev_state,
-                "gateScore": gate_score,
                 "ts": now_ts,
                 "sensitivity": self.sensitivity,
                 "summaryCount": len(mem_5m),
+                "status": llm_res.status,
+                "riskScore": llm_res.risk_score,
+                "confidence": llm_res.confidence,
+                "reason": llm_res.reason,
+                "message": llm_res.message,
+                "currentTopic": llm_res.current_topic,
+                "recoverySuggestion": llm_res.recovery_suggestion,
+                "offTopic": llm_res.status == "OFF_TOPIC",
             }
-            if llm_res:
-                payload.update(
-                    {
-                        "status": llm_res.status,
-                        "riskScore": llm_res.risk_score,
-                        "confidence": llm_res.confidence,
-                        "reason": llm_res.reason,
-                        "message": llm_res.message,
-                        "currentTopic": llm_res.current_topic,
-                        "recoverySuggestion": llm_res.recovery_suggestion,
-                        "offTopic": llm_res.status == "OFF_TOPIC",
-                    }
-                )
             await self._publish_event(payload)
             if new_state == "OFF_TRACK" or prev_state == "OFF_TRACK":
                 await self._record_transition_event(payload)

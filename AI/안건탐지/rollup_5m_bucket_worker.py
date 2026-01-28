@@ -146,6 +146,7 @@ class Rollup5mBucketWorker:
 
         self.final_stream_key = f"stt:{meeting_id}:final:stream"
         self.rollup_5m_key = f"meeting:{meeting_id}:mem:rollup:5m"
+        self.offtopic_stream_key = f"meeting:{meeting_id}:drift:offtopic:stream"
 
         # 마지막으로 확정된 버킷 시작 시각(회의 시간, 초)
         # 최초 버킷(0~bucket_sec)을 건너뛰지 않도록 음수로 초기화
@@ -174,7 +175,48 @@ class Rollup5mBucketWorker:
         audio_sec = self._audio_sec_from_fields(fields)
         return audio_sec, ingest_ts
 
-    async def _fetch_bucket_segs(self, bucket_start: int, bucket_end: int) -> List[FinalSeg]:
+    def _merge_intervals(self, intervals: List[Tuple[int, int]]) -> List[Tuple[int, int]]:
+        if not intervals:
+            return []
+        intervals.sort(key=lambda x: x[0])
+        merged: List[Tuple[int, int]] = []
+        cur_start, cur_end = intervals[0]
+        for start, end in intervals[1:]:
+            if start <= cur_end:
+                cur_end = max(cur_end, end)
+            else:
+                merged.append((cur_start, cur_end))
+                cur_start, cur_end = start, end
+        merged.append((cur_start, cur_end))
+        return merged
+
+    async def _get_offtopic_intervals(self, bucket_start: int, bucket_end: int) -> List[Tuple[int, int]]:
+        items = await self.redis.xrevrange(self.offtopic_stream_key, max="+", min="-", count=2000)
+        intervals: List[Tuple[int, int]] = []
+        for _id, fields in items:
+            start_raw = fields.get(b"start_sec") if b"start_sec" in fields else fields.get("start_sec")
+            end_raw = fields.get(b"end_sec") if b"end_sec" in fields else fields.get("end_sec")
+            start_sec = _to_int(_decode(start_raw), 0)
+            end_sec = _to_int(_decode(end_raw), 0)
+            if start_sec <= 0 or end_sec <= 0:
+                continue
+            if end_sec <= bucket_start or start_sec >= bucket_end:
+                continue
+            intervals.append((start_sec, end_sec))
+        return self._merge_intervals(intervals)
+
+    def _is_offtopic(self, audio_sec: int, intervals: List[Tuple[int, int]]) -> bool:
+        for start, end in intervals:
+            if start <= audio_sec <= end:
+                return True
+        return False
+
+    async def _fetch_bucket_segs(
+        self,
+        bucket_start: int,
+        bucket_end: int,
+        offtopic_intervals: List[Tuple[int, int]],
+    ) -> List[FinalSeg]:
         """
         bucket_start <= audio_sec < bucket_end 범위의 final 세그먼트만 수집.
         - XREVRANGE로 최신부터 훑고, audio_sec가 bucket_start보다 작아지면 중단.
@@ -190,6 +232,8 @@ class Rollup5mBucketWorker:
             if audio_sec < bucket_start:
                 break
             if audio_sec >= bucket_end:
+                continue
+            if offtopic_intervals and self._is_offtopic(audio_sec, offtopic_intervals):
                 continue
 
             speaker_raw = fields.get(b"speaker") if b"speaker" in fields else fields.get("speaker")
@@ -254,7 +298,12 @@ class Rollup5mBucketWorker:
         if await self._already_finalized(just_finished_bucket_start):
             return
 
-        segs = await self._fetch_bucket_segs(just_finished_bucket_start, just_finished_bucket_end)
+        offtopic_intervals = await self._get_offtopic_intervals(just_finished_bucket_start, just_finished_bucket_end)
+        segs = await self._fetch_bucket_segs(
+            just_finished_bucket_start,
+            just_finished_bucket_end,
+            offtopic_intervals,
+        )
         if not segs:
             # 빈 버킷이면 확정만 하고 종료
             self._last_finalized_bucket_start = just_finished_bucket_start
