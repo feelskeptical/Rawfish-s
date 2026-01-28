@@ -14,6 +14,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.GetMapping;
 
 @Tag(name = "Meeting", description = "미팅 API")
 public interface MeetingApi {
@@ -36,9 +37,8 @@ public interface MeetingApi {
                     schema = @Schema(implementation = MeetingJoinDto.Response.class)
             )
     )
+    @GetMapping("/join")
     ResponseEntity<?> joinMeeting(
-            @AuthenticationPrincipal CustomUserDetails userDetails,
-            @RequestParam("code") String joinCode,
-            @RequestBody @Valid MeetingJoinDto.Request request
+            @RequestParam("code") String joinCode
     );
 }

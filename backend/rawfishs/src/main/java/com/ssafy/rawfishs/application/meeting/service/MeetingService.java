@@ -23,6 +23,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.security.SecureRandom;
 import java.time.Duration;
+import java.util.List;
 import java.util.Map;
 
 import static com.ssafy.rawfishs.presentation.websocket.constants.WebSocketConstants.*;
@@ -85,8 +86,8 @@ public class MeetingService {
         );
     }
 
-    @Transactional
-    public MeetingJoinDto.Response joinMeeting(String joinCode, String nickname, Long userId, boolean isGuest) {
+    @Transactional(readOnly = true)
+    public MeetingJoinDto.Response getMeetingJoinInfo(String joinCode) {
         String joinCodeKey = String.format(MEETING_JOIN_CODE_REDIS_KEY, joinCode);
         Object meetingIdValue = redisOperator.get(joinCodeKey);
         if (meetingIdValue == null) {
@@ -101,32 +102,18 @@ public class MeetingService {
             throw new BusinessException(ErrorType.MEETING_ACCESS_DENIED);
         }
 
-        Long participantUserId;
-        if (isGuest) {
-            participantUserId = generateGuestUserId();
-            saveGuestParticipantCache(meetingId, participantUserId, nickname);
-        } else {
-            User participantUser = userRepository.findById(userId)
+        String hostNickname = findHostNicknameFromCache(meetingId);
+        if (hostNickname == null) {
+            MeetingParticipant hostParticipant = meetingParticipantRepository
+                    .findByMeeting_JoinCodeAndRole(joinCode, ParticipantType.HOST)
                     .orElseThrow(() -> new BusinessException(ErrorType.USER_NOT_FOUND));
-            if (!meetingParticipantRepository.existsByUserIdAndMeetingId(userId, meetingId)) {
-                MeetingParticipant participant = MeetingParticipant.builder()
-                        .role(ParticipantType.PARTICIPANT)
-                        .user(participantUser)
-                        .meeting(meeting)
-                        .nickname(nickname)
-                        .build();
-                meetingParticipantRepository.save(participant);
-            }
-            saveParticipantCacheForJoin(meetingId, participantUser, nickname, false);
-            participantUserId = participantUser.getId();
+            hostNickname = hostParticipant.getNickname();
         }
 
-        String token = createToken(meeting.getTitle(), nickname);
-
         return new MeetingJoinDto.Response(
-                meeting.getId(),
-                token,
-                participantUserId
+                hostNickname,
+                meeting.getDescription(),
+                meeting.getTitle()
         );
     }
 
@@ -157,6 +144,25 @@ public class MeetingService {
 
     private void saveHostParticipantCache(Long meetingId, User user, String nickname) {
         saveParticipantCache(meetingId, user, nickname, UserType.USER, ParticipantType.HOST);
+    }
+
+    private String findHostNicknameFromCache(Long meetingId) {
+        String participantsKey = String.format(MEETING_PARTICIPANTS_REDIS_KEY, meetingId);
+        List<Object> participantIds = redisOperator.lRange(participantsKey, 0, -1);
+        if (participantIds == null || participantIds.isEmpty()) {
+            return null;
+        }
+
+        for (Object participantId : participantIds) {
+            Long userId = Long.valueOf(participantId.toString());
+            String userKey = String.format(MEETING_USER_REDIS_KEY, meetingId, userId);
+            Object participantType = redisOperator.hGet(userKey, "participantType");
+            if (participantType != null && ParticipantType.HOST.name().equals(participantType.toString())) {
+                Object nickname = redisOperator.hGet(userKey, "nickname");
+                return nickname == null ? null : nickname.toString();
+            }
+        }
+        return null;
     }
 
     public void saveParticipantCacheForJoin(Long meetingId, User user, String nickname, boolean isGuest) {
