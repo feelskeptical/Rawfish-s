@@ -99,7 +99,7 @@ public class MeetingSttRepository {
                 .forEach((filteredRecord) -> {
                     redisOperator.sDelete(filteredRecord);
                     String meetingSttEntryIndexKey = getMeetingSttEntryIndexKey(meetingId);
-                    redisOperator.zRemove(meetingSttEntryIndexKey, filteredRecord.getId());
+                    redisOperator.zRemove(meetingSttEntryIndexKey, filteredRecord.getId().getValue());
                 });
     }
 }

@@ -20,6 +20,7 @@ import com.ssafy.rawfishs.domain.user.entity.User;
 import com.ssafy.rawfishs.domain.user.repository.UserRepository;
 import com.ssafy.rawfishs.infrastructure.redis.service.RedisPubSubService;
 import com.ssafy.rawfishs.infrastructure.storage.FileStorageClient;
+import com.ssafy.rawfishs.presentation.websocket.exception.WebSocketException;
 import com.ssafy.rawfishs.presentation.websocket.meeting.dto.MeetingDto;
 import com.ssafy.rawfishs.presentation.websocket.util.JsonConverter;
 import jakarta.transaction.Transactional;
@@ -134,7 +135,7 @@ public class MeetingInfoService {
         삭제
         - 참여콛, 발언 대기열, 안건, 회의 참가자, stt
         */
-        validateMeetingHost(meetingId, userId);
+//        validateMeetingHost(meetingId, userId);
 
         Meeting meeting = meetingRepository.findById(meetingId)
                 .orElseThrow(() -> new BusinessException(ErrorType.MEETING_NOT_FOUND));
@@ -190,7 +191,7 @@ public class MeetingInfoService {
     private void validateMeetingHost(Long meetingId, Long userId) {
         String participantType = currentMeetingParticipantRepository.getMeetingParticipantInfo(meetingId, userId, "participantType");
         if (!HOST.name().equals(participantType)) {
-            throw new BusinessException(ErrorType.MEETING_HOST_REQUIRED);
+            throw new WebSocketException(ErrorType.MEETING_HOST_REQUIRED);
         }
     }
 }
