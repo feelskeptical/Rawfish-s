@@ -9,9 +9,12 @@ from dotenv import load_dotenv
 
 from redis.asyncio import Redis
 
+from datetime import datetime
+
 # .env 파일 로드
 load_dotenv()
 
+api_call_time = 0
 
 @dataclass
 class FinalSeg:
@@ -64,7 +67,11 @@ async def summarize_text_stub(text: str) -> Tuple[str, List[str]]:
         api_key = os.getenv('GMS_KEY')
         if not api_key:
             raise ValueError("GMS_KEY not found in environment variables")
-        print("api호출!!!")
+        print(f"5분 요약 api호출!!! {datetime.now(timezone.utc).isoformat()}")
+        global api_call_time
+        api_call_time += 1
+        print(f"[Rollup5mBucketWorker] API Call Count: {api_call_time}")
+        
         
         url = "https://gms.ssafy.io/gmsapi/api.openai.com/v1/chat/completions"
         headers = {
