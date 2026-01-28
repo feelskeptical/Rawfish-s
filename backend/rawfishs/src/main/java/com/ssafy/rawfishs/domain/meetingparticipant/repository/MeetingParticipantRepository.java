@@ -4,4 +4,5 @@ import com.ssafy.rawfishs.domain.meetingparticipant.entity.MeetingParticipant;
 import org.springframework.data.jpa.repository.JpaRepository;
 
 public interface MeetingParticipantRepository extends JpaRepository<MeetingParticipant, Long> {
+    boolean existsByUserIdAndMeetingId(Long userId, Long meetingId);
 }
