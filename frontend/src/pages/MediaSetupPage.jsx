@@ -55,10 +55,26 @@ const MediaSetupPage = () => {
   const canJoinMeeting = !permissionDenied && hasAnyDevices;
 
   // Read meeting context passed via navigation state
-  const { meetingCode, nickname, token, roomUrl, isHost, isFirstJoin } =
+  const {
+    meetingCode,
+    nickname,
+    token,
+    roomUrl,
+    isHost,
+    isFirstJoin,
+    meetingId,
+  } =
     location.state || {};
 
-  console.log('🔍 MediaSetupPage received:', { meetingCode, nickname, token, roomUrl, isHost, isFirstJoin });
+  console.log("🔍 MediaSetupPage received:", {
+    meetingCode,
+    meetingId,
+    nickname,
+    token,
+    roomUrl,
+    isHost,
+    isFirstJoin,
+  });
 
   useEffect(() => {
     initializeMedia();
@@ -425,7 +441,7 @@ const MediaSetupPage = () => {
         );
         return;
       }
-      setError("?μ튂 蹂寃쎌뿉 ?ㅽ뙣?덉뒿?덈떎.");
+      setError("장치 변경에 실패했습니다.");
     }
   };
 
@@ -449,7 +465,15 @@ const MediaSetupPage = () => {
       }),
     );
 
-    console.log('🔍 MediaSetupPage navigating with:', { nickname, videoEnabled, audioEnabled, token, roomUrl, isHost, isFirstJoin });
+    console.log("🔍 MediaSetupPage navigating with:", {
+      nickname,
+      videoEnabled,
+      audioEnabled,
+      token,
+      roomUrl,
+      isHost,
+      isFirstJoin,
+    });
 
     // Navigate to meeting room
     navigate(`/meeting/${meetingCode}`, {
@@ -461,6 +485,7 @@ const MediaSetupPage = () => {
         roomUrl,
         isHost,
         isFirstJoin,
+        meetingId,
       },
     });
   };

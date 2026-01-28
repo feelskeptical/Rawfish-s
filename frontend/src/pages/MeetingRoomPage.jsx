@@ -133,6 +133,7 @@ const MeetingRoomPage = () => {
     agendas,
     enqueue,
     getQueue,
+    dequeue,
     agendaSync,
     agendaAdd,
     agendaUpdate,

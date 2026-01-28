@@ -70,32 +70,28 @@ const CreateMeetingPage = () => {
     setError("");
 
     try {
-      // 제목이 있는 안건만 필터링
-      const filteredAgendas = meetingData.agendas.filter((agenda) => agenda.title.trim());
+      const storedUser = localStorage.getItem("user");
+      const hostNickname = storedUser
+        ? JSON.parse(storedUser).username || "호스트"
+        : "호스트";
 
       const response = await meetingService.createMeeting({
-        ...meetingData,
-        agendas: filteredAgendas,
+        title: meetingData.title.trim(),
+        nickname: hostNickname,
       });
 
-      console.log('🔍 Full backend response:', response);
-      console.log('🔍 response.data:', response.data);
-
-      // Extract token and joinCode from response
-      const { token, joinCode, roomUrl } = response.data || {};
-      const meetingCode = joinCode || response.roomId;
-
-      console.log('🔍 Extracted values:', { token, joinCode, roomUrl, meetingCode });
+      const meetingPayload = response?.data ?? response;
+      const { meetingId, joinCode, token, roomUrl } = meetingPayload || {};
+      const meetingCode = joinCode || meetingPayload?.roomId || response?.roomId;
 
       // Navigate to media setup first, then to meeting room
       navigate("/media-setup", {
         state: {
           meetingCode,
+          meetingId,
           token, // ✅ LiveKit 토큰 전달
           roomUrl,
-          nickname: localStorage.getItem("user")
-            ? JSON.parse(localStorage.getItem("user")).username
-            : "호스트",
+          nickname: hostNickname,
           isHost: true,
           isFirstJoin: true, // ✅ 호스트 최초 입장 플래그
         },

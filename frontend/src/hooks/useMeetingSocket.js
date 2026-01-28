@@ -195,6 +195,11 @@ export const useMeetingSocket = ({
     serviceRef.current?.getQueue?.();
   }, [enabled]);
 
+  const dequeue = useCallback(() => {
+    if (!enabled) return;
+    serviceRef.current?.dequeue?.();
+  }, [enabled]);
+
   const agendaSync = useCallback(() => {
     if (!enabled) return;
     serviceRef.current?.agendaSync?.();
@@ -238,6 +243,7 @@ export const useMeetingSocket = ({
     agendas: effectiveAgendas,
     enqueue,
     getQueue,
+    dequeue,
     agendaSync,
     agendaAdd,
     agendaUpdate,
