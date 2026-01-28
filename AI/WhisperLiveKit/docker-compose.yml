@@ -1,0 +1,41 @@
+version: '3.8'
+
+services:
+  whisper-server:
+    build: .  # 현재 폴더의 Dockerfile을 사용해 빌드
+    image: wlk-dev-image
+    container_name: wlk-dev-container-v2
+    
+    # [핵심 1] 볼륨 마운트: 내 컴퓨터의 코드를 컨테이너 안에 연결
+    # 왼쪽(.)이 내 컴퓨터 경로, 오른쪽(/app)이 컨테이너 내부 경로
+    volumes:
+      - .:/app
+      # 모델을 매번 다운받지 않게 모델 폴더도 마운트 (선택사항)
+      - ./models:/root/.cache/huggingface 
+
+    # [핵심 2] GPU 사용 설정 (NVIDIA GPU가 있는 경우)
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]
+
+    # 포트 연결 (호스트:컨테이너)
+    ports:
+      - "8000:8000"
+
+    # [핵심 3] 실행 명령어 오버라이드
+    # wlk 명령어 대신 python -m 모듈 실행 방식을 사용해야 
+    # 마운트된 소스코드가 즉시 반영됩니다.
+    command: >
+      python -m whisperlivekit.basic_server
+      --model large-v3-turbo
+      --language ko
+      --min-chunk-size 2.0
+      --audio-min-len 0.5
+      --frame-threshold 150
+      --beams 3
+      --host 0.0.0.0
+      --port 8000
