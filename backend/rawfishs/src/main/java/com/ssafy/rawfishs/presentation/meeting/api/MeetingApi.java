@@ -15,7 +15,7 @@ import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestParam;
 
-@Tag(name = "Meeting", description = "Meeting API")
+@Tag(name = "Meeting", description = "미팅 API")
 public interface MeetingApi {
     @Operation(summary = "미팅 생성", description = "미팅 생성")
     @ApiResponse(responseCode = "200", description = "미팅 생성 완료",
@@ -29,8 +29,8 @@ public interface MeetingApi {
             @RequestBody @Valid MeetingCreateDto.Request request
     );
 
-    @Operation(summary = "Meeting join", description = "Join a meeting by join code")
-    @ApiResponse(responseCode = "200", description = "Meeting join success",
+    @Operation(summary = "Meeting join", description = "참여 코드로 미팅 참여")
+    @ApiResponse(responseCode = "200", description = "미팅에 정상적으로 참여 되었습니다.",
             content = @Content(
                     mediaType = MediaType.APPLICATION_JSON_VALUE,
                     schema = @Schema(implementation = MeetingJoinDto.Response.class)
