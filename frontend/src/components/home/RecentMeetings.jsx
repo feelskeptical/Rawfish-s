@@ -1,7 +1,5 @@
 import {
   Box,
-  Card,
-  CardContent,
   Typography,
   Chip,
   useTheme,
@@ -39,93 +37,92 @@ const RecentMeetings = ({ meetings }) => {
         </Typography>
         <Box
           sx={{
-            display: "flex",
-            flexDirection: "column",
-            gap: 2,
+            borderRadius: 2,
+            overflow: "hidden",
+            border: `1px solid ${theme.palette.border.primary}`,
           }}
         >
-          {meetings.map((meeting) => (
-            <motion.div
+          {meetings.map((meeting, index) => (
+            <Box
               key={meeting.id}
-              variants={itemVariants}
-              whileHover={{ y: -4 }}
+              onClick={() => navigate(`/summary/${meeting.id}`)}
+              sx={{
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "space-between",
+                gap: 2,
+                px: 2.5,
+                py: 1.5,
+                cursor: "pointer",
+                // 줄무늬 스타일: 대비 강화
+                bgcolor: index % 2 === 0 
+                  ? "transparent"
+                  : alpha(theme.palette.common.white, 0.06),
+                transition: "all 0.2s ease",
+                "&:hover": {
+                  bgcolor: alpha(theme.palette.primary.main, 0.12),
+                },
+              }}
             >
-              <Card
+              <Typography
+                variant="body1"
                 sx={{
-                  bgcolor: theme.palette.background.card,
-                  borderRadius: 2,
-                  border: `1px solid ${theme.palette.border.primary}`,
-                  cursor: "pointer",
-                  transition: "all 0.3s ease",
-                  "&:hover": {
-                    borderColor: theme.palette.border.secondary,
-                  },
+                  fontWeight: 500,
+                  fontSize: { xs: "0.9rem", sm: "0.95rem" },
+                  flex: 1,
+                  minWidth: 0,
+                  overflow: "hidden",
+                  textOverflow: "ellipsis",
+                  whiteSpace: "nowrap",
                 }}
-                onClick={() => navigate(`/summary/${meeting.id}`)}
               >
-                <CardContent sx={{ p: 2.5, "&:last-child": { pb: 2.5 } }}>
-                  <Box
+                {meeting.title}
+              </Typography>
+              <Box
+                sx={{
+                  display: "flex",
+                  gap: 1,
+                  flexShrink: 0,
+                }}
+              >
+                {/* 고정 너비 컨테이너로 감싸서 시작 위치 통일, Chip 자체는 탄력적 */}
+                <Box sx={{ width: 90 }}>
+                  <Chip
+                    icon={<Clock size={14} />}
+                    label={meeting.duration}
+                    size="small"
                     sx={{
-                      display: "flex",
-                      alignItems: "center",
-                      justifyContent: "space-between",
-                      gap: 2,
+                      bgcolor: alpha(theme.palette.primary.main, 0.1),
+                      color: theme.palette.primary.main,
+                      height: 24,
+                      "& .MuiChip-label": { px: 1, fontSize: "0.75rem" },
                     }}
-                  >
-                    <Typography
-                      variant="h6"
-                      sx={{
-                        fontWeight: 600,
-                        fontSize: { xs: "0.95rem", sm: "1.05rem" },
-                        flex: 1,
-                        minWidth: 0,
-                        overflow: "hidden",
-                        textOverflow: "ellipsis",
-                        whiteSpace: "nowrap",
-                      }}
-                    >
-                      {meeting.title}
-                    </Typography>
-                    <Box
-                      sx={{
-                        display: "flex",
-                        gap: 1,
-                        flexShrink: 0,
-                      }}
-                    >
-                      <Chip
-                        icon={<Clock size={14} />}
-                        label={meeting.duration}
-                        size="small"
-                        sx={{
-                          bgcolor: alpha(theme.palette.primary.main, 0.1),
-                          color: theme.palette.primary.main,
-                        }}
-                      />
-                      <Chip
-                        label={`${meeting.participants}명 참가`}
-                        size="small"
-                        sx={{
-                          bgcolor: alpha(theme.palette.text.secondary, 0.1),
-                          color: theme.palette.text.secondary,
-                        }}
-                      />
-                    </Box>
-                    <Typography
-                      variant="body2"
-                      sx={{ 
-                        color: theme.palette.text.disabled,
-                        flexShrink: 0,
-                        minWidth: "80px",
-                        textAlign: "right",
-                      }}
-                    >
-                      {meeting.date}
-                    </Typography>
-                  </Box>
-                </CardContent>
-              </Card>
-            </motion.div>
+                  />
+                </Box>
+                <Chip
+                  label={`${meeting.participants}명 참가`}
+                  size="small"
+                  sx={{
+                    bgcolor: alpha(theme.palette.text.secondary, 0.1),
+                    color: theme.palette.text.secondary,
+                    height: 24,
+                    "& .MuiChip-label": { px: 1, fontSize: "0.75rem" },
+                  }}
+                />
+              </Box>
+              <Typography
+                variant="body2"
+                sx={{ 
+                  color: theme.palette.text.disabled,
+                  flexShrink: 0,
+                  minWidth: "80px",
+                  textAlign: "right",
+                  fontSize: "0.8rem",
+                }}
+              >
+                {meeting.date}
+              </Typography>
+            </Box>
           ))}
         </Box>
       </Box>

@@ -2,7 +2,7 @@ import { Box, Container, useTheme } from '@mui/material';
 import { motion } from 'framer-motion';
 import AppHeader from '../components/common/AppHeader';
 import WelcomeSection from '../components/home/WelcomeSection';
-import ActionCards from '../components/home/ActionCards';
+
 import RecentMeetings from '../components/home/RecentMeetings';
 import { useAuth } from '../hooks/useAuth';
 import { useEffect } from 'react';
@@ -62,7 +62,7 @@ const MyPage = () => {
           variants={containerVariants}
         >
           <WelcomeSection username={username} />
-          <ActionCards />
+
           <RecentMeetings meetings={recentMeetings} />
         </motion.div>
       </Container>
