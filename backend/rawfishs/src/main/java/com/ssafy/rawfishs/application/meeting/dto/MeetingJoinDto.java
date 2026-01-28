@@ -12,10 +12,7 @@ public class MeetingJoinDto {
 
             @Schema(description = "Participant nickname", example = "닉네임")
             @NotBlank
-            String nickname,
-
-            @Schema(description = "Guest join flag", example = "true")
-            boolean isGuest
+            String nickname
     ) {
     }
 

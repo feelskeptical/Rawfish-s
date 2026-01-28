@@ -41,7 +41,7 @@ public class MeetingApiController implements MeetingApi {
             @AuthenticationPrincipal CustomUserDetails userDetails,
             @RequestBody @Valid MeetingJoinDto.Request request
     ) {
-        boolean isGuest = request.isGuest() || userDetails == null;
+        boolean isGuest = userDetails == null;
         Long userId = isGuest ? null : userDetails.getUserId();
         MeetingJoinDto.Response response = meetingService.joinMeeting(
                 request,
