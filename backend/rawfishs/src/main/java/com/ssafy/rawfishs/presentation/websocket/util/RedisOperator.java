@@ -78,10 +78,6 @@ public class RedisOperator {
         return redisTemplate.opsForZSet().range(key, 0, -1);
     }
 
-    public void zDelete(String key, Object value) {
-        redisTemplate.opsForZSet().remove(key, value);
-    }
-
 
     public Object hGet(String key, String field) {
         return redisTemplate.opsForHash().get(key, field);
@@ -107,6 +103,10 @@ public class RedisOperator {
     public List<MapRecord<String, Object, Object>> range(String streamKey, String startId, String endId) {
         return redisTemplate.opsForStream()
                 .range(streamKey, Range.closed(startId, endId));
+    }
+
+    public void sDelete(MapRecord<String,Object,Object> record) {
+        redisTemplate.opsForStream().delete(record);
     }
 
 }

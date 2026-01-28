@@ -32,19 +32,19 @@ public class MeetingSttRepository {
      * timestamp(score) -> entryId(value)
      */
 
-    public static String getMeetingSttEntryIndex(Long meetingId) {
+    public static String getMeetingSttEntryIndexKey(Long meetingId) {
         return String.format(MEETING_STT_ENTRY_INDEX_KEY, meetingId);
     }
 
     // entry_id를 index에 저장
     public void saveMeetingSttEntry(Long meetingId, String entryId, Long timestamp) {
-        String meetingSttEntryIndex = getMeetingSttEntryIndex(meetingId);
+        String meetingSttEntryIndex = getMeetingSttEntryIndexKey(meetingId);
         redisOperator.zAdd(meetingSttEntryIndex, entryId, Double.valueOf(timestamp));
     }
 
     public List<SttMessagesDto.SttMessageDto> getMeetingSttHistory(Long meetingId) {
         // 특정 미팅의 entryId 모두 조회
-        Set<Object> entryIds = redisOperator.zRange(getMeetingSttEntryIndex(meetingId));
+        Set<Object> entryIds = redisOperator.zRange(getMeetingSttEntryIndexKey(meetingId));
 
         if (entryIds == null || entryIds.isEmpty()) {
             return List.of();
@@ -81,5 +81,25 @@ public class MeetingSttRepository {
             return SttMessagesDto.SttMessageDto.of(name, stt, createdAt);
 
         }).toList();
+    }
+
+    public void deleteMeetingSttHistory(Long meetingId) {
+        Set<Object> entryIds = redisOperator.zRange(getMeetingSttEntryIndexKey(meetingId));
+
+        String startId = entryIds.iterator().next().toString();
+        String endId = entryIds.stream().reduce((a, b) -> b).get().toString();
+
+        List<MapRecord<String, Object, Object>> records = redisOperator.range(MEETING_STT_STREAM_KEY, startId, endId);
+
+        Set<Object> entryIdSet = new HashSet<>(entryIds);
+
+        // 각 레코드 삭제
+        records.stream()
+                .filter(record -> entryIdSet.contains(record.getId().getValue()))
+                .forEach((filteredRecord) -> {
+                    redisOperator.sDelete(filteredRecord);
+                    String meetingSttEntryIndexKey = getMeetingSttEntryIndexKey(meetingId);
+                    redisOperator.zRemove(meetingSttEntryIndexKey, filteredRecord.getId());
+                });
     }
 }

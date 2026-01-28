@@ -53,7 +53,7 @@ public class MeetingInfoDto {
             ParticipantType participantType,
             UserType userType
     ) {
-        public MeetingParticipant of(ParticipantType role, String nickname, User user, Meeting meeting) {
+        public MeetingParticipant of(ParticipantType role, User user, Meeting meeting) {
             return MeetingParticipant.builder()
                     .role(role)
                     .nickname(nickname)
