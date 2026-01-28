@@ -108,7 +108,7 @@ const JoinMeetingFlowPage = () => {
     setError("");
 
     try {
-      const response = await meetingService.joinMeeting(code, nickname);
+      const response = await meetingService.getMeetingInfo(code);
       setMeetingInfo(response);
       return true;
     } catch (err) {
@@ -164,17 +164,26 @@ const JoinMeetingFlowPage = () => {
     setError("");
 
     try {
+      // POST 요청으로 실제 회의 입장
+      const joinResponse = await meetingService.joinMeeting(
+        meetingCode,
+        nickname,
+      );
+
       // Save nickname to localStorage (for guest users)
       if (!isAuthenticated) {
         localStorage.setItem("guestNickname", nickname);
       }
 
-      // Navigate to meeting room
+      // Navigate to meeting room with token, meetingId, userId
       navigate(`/meeting/${meetingCode}`, {
         state: {
           nickname,
           videoEnabled: mediaSettings.videoEnabled,
           audioEnabled: mediaSettings.audioEnabled,
+          token: joinResponse.token,
+          meetingId: joinResponse.meetingId,
+          userId: joinResponse.userId,
         },
       });
     } catch (err) {

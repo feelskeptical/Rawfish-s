@@ -28,7 +28,7 @@ const MeetingRoomPage = () => {
   const navigate = useNavigate();
   const { roomId: meetingCode } = useParams();
 
-  // Get nickname, media settings, and token from router state
+  // Get nickname, media settings, token, meetingId, and userId from router state
   const {
     nickname,
     videoEnabled,
@@ -37,6 +37,8 @@ const MeetingRoomPage = () => {
     roomUrl,
     isHost,
     isFirstJoin,
+    meetingId,
+    userId,
   } = location.state || {
     nickname: "Guest",
     videoEnabled: true,
@@ -45,9 +47,11 @@ const MeetingRoomPage = () => {
     roomUrl: null,
     isHost: false,
     isFirstJoin: false,
+    meetingId: null,
+    userId: null,
   };
 
-  console.log('🔍 MeetingRoomPage received:', { nickname, videoEnabled, audioEnabled, token, roomUrl, isHost, isFirstJoin });
+  console.log('🔍 MeetingRoomPage received:', { nickname, videoEnabled, audioEnabled, token, roomUrl, isHost, isFirstJoin, meetingId, userId });
 
   // OpenVidu hook
   const {
@@ -113,8 +117,8 @@ const MeetingRoomPage = () => {
     error: aiError
   } = useAiTranscription({
     aiServerUrl: import.meta.env.VITE_AI_SERVER_URL,
-    meetingId: meetingCode,
-    userId: localUserId,
+    meetingId: meetingId || meetingCode,
+    userId: userId || localUserId,
     audioTrack: localAudioTrack,
     enabled: isAiTranscriptionEnabled
   });
@@ -144,8 +148,8 @@ const MeetingRoomPage = () => {
     agendaReorder,
   } = useMeetingSocket({
     wsBaseUrl,
-    joinCode: meetingCode, // 지금은 meetingCode를 joinCode로 쓰는 형태
-    meetingId: meetingCode, // 백엔드가 meetingId를 따로 주면 그걸로 교체
+    joinCode: meetingCode,
+    meetingId: meetingId || meetingCode, // POST 응답으로 받은 meetingId 사용
     enabled: isMeetingWsEnabled, // ✅ 핵심: 준비 전에는 연결 시도 자체를 하지 않음
   });
 
@@ -162,10 +166,11 @@ const MeetingRoomPage = () => {
       enabled: isAiTranscriptionEnabled,
       connected: isAiConnected,
       audioTrack: !!localAudioTrack,
-      userId: localUserId,
+      userId: userId || localUserId,
+      meetingId: meetingId || meetingCode,
       meetingCode
     });
-  }, [isAiTranscriptionEnabled, isAiConnected, localAudioTrack, localUserId, meetingCode]);
+  }, [isAiTranscriptionEnabled, isAiConnected, localAudioTrack, localUserId, userId, meetingId, meetingCode]);
 
   /**
    * ✅ 나가기 핸들러
