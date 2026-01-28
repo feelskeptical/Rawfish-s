@@ -7,7 +7,6 @@ import com.ssafy.rawfishs.common.response.error.ErrorType;
 import com.ssafy.rawfishs.domain.meeting.entity.Meeting;
 import com.ssafy.rawfishs.domain.meeting.repository.MeetingRepository;
 import com.ssafy.rawfishs.domain.meetingparticipant.entity.MeetingParticipant;
-import com.ssafy.rawfishs.domain.meetingparticipant.repository.MeetingParticipantRepository;
 import com.ssafy.rawfishs.domain.meetingparticipant.type.ParticipantType;
 import com.ssafy.rawfishs.domain.user.type.UserType;
 import com.ssafy.rawfishs.domain.user.entity.User;
@@ -36,7 +35,6 @@ public class MeetingService {
     private static final Duration MEETING_CACHE_TTL = Duration.ofDays(1);
 
     private final MeetingRepository meetingRepository;
-    private final MeetingParticipantRepository meetingParticipantRepository;
     private final UserRepository userRepository;
     private final RedisOperator redisOperator;
     private final SecureRandom random = new SecureRandom();
@@ -102,12 +100,6 @@ public class MeetingService {
         }
 
         String hostNickname = findHostNicknameFromCache(meetingId);
-        if (hostNickname == null) {
-            MeetingParticipant hostParticipant = meetingParticipantRepository
-                    .findByMeeting_JoinCodeAndRole(joinCode, ParticipantType.HOST)
-                    .orElseThrow(() -> new BusinessException(ErrorType.USER_NOT_FOUND));
-            hostNickname = hostParticipant.getNickname();
-        }
 
         return new MeetingJoinDto.Response(
                 hostNickname,
