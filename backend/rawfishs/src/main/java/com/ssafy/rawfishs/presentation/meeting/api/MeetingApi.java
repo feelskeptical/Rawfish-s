@@ -1,6 +1,7 @@
 package com.ssafy.rawfishs.presentation.meeting.api;
 
 import com.ssafy.rawfishs.application.meeting.dto.MeetingCreateDto;
+import com.ssafy.rawfishs.application.meeting.dto.MeetingJoinDto;
 import com.ssafy.rawfishs.common.auth.security.userdetails.CustomUserDetails;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.media.Content;
@@ -25,5 +26,17 @@ public interface MeetingApi {
     ResponseEntity<?> createMeeting(
             @AuthenticationPrincipal CustomUserDetails userDetails,
             @RequestBody @Valid MeetingCreateDto.Request request
+    );
+
+    @Operation(summary = "Meeting join", description = "Join a meeting by join code")
+    @ApiResponse(responseCode = "200", description = "Meeting join success",
+            content = @Content(
+                    mediaType = MediaType.APPLICATION_JSON_VALUE,
+                    schema = @Schema(implementation = MeetingJoinDto.Response.class)
+            )
+    )
+    ResponseEntity<?> joinMeeting(
+            @AuthenticationPrincipal CustomUserDetails userDetails,
+            @RequestBody @Valid MeetingJoinDto.Request request
     );
 }

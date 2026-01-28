@@ -1,6 +1,7 @@
 package com.ssafy.rawfishs.presentation.meeting.controller;
 
 import com.ssafy.rawfishs.application.meeting.dto.MeetingCreateDto;
+import com.ssafy.rawfishs.application.meeting.dto.MeetingJoinDto;
 import com.ssafy.rawfishs.application.meeting.service.MeetingService;
 import com.ssafy.rawfishs.common.auth.security.userdetails.CustomUserDetails;
 import com.ssafy.rawfishs.common.response.success.SuccessResponse;
@@ -30,6 +31,22 @@ public class MeetingApiController implements MeetingApi {
                 request,
                 userDetails.getUserId(),
                 userDetails.getUsername()
+        );
+        return ResponseEntity.ok(SuccessResponse.from(response));
+    }
+
+    @Override
+    @PostMapping("/join")
+    public ResponseEntity<?> joinMeeting(
+            @AuthenticationPrincipal CustomUserDetails userDetails,
+            @RequestBody @Valid MeetingJoinDto.Request request
+    ) {
+        boolean isGuest = request.isGuest() || userDetails == null;
+        Long userId = isGuest ? null : userDetails.getUserId();
+        MeetingJoinDto.Response response = meetingService.joinMeeting(
+                request,
+                userId,
+                isGuest
         );
         return ResponseEntity.ok(SuccessResponse.from(response));
     }
