@@ -1,5 +1,5 @@
 import { Box, Typography, useTheme, Card, Skeleton } from '@mui/material';
-import { Calendar, Clock, Users, FileText } from 'lucide-react';
+import { Users } from 'lucide-react';
 
 const Step2ConfirmMeeting = ({ meetingInfo, loading }) => {
   const theme = useTheme();
@@ -47,68 +47,22 @@ const Step2ConfirmMeeting = ({ meetingInfo, loading }) => {
           {meetingInfo.title || '회의 제목 없음'}
         </Typography>
 
-        {meetingInfo.description && (
+        {meetingInfo.roomInfo && (
           <Typography
             variant="body2"
             sx={{ mb: 3, color: theme.palette.text.secondary }}
           >
-            {meetingInfo.description}
+            {meetingInfo.roomInfo}
           </Typography>
         )}
 
         <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-          {meetingInfo.createdAt && (
-            <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5 }}>
-              <Calendar size={18} color={theme.palette.text.secondary} />
-              <Typography variant="body2" sx={{ color: theme.palette.text.secondary }}>
-                {new Date(meetingInfo.createdAt).toLocaleString('ko-KR')}
-              </Typography>
-            </Box>
-          )}
-
-          {meetingInfo.participantCount !== undefined && (
+          {meetingInfo.hostNickname && (
             <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5 }}>
               <Users size={18} color={theme.palette.text.secondary} />
               <Typography variant="body2" sx={{ color: theme.palette.text.secondary }}>
-                참가자 {meetingInfo.participantCount}명
+                호스트: {meetingInfo.hostNickname}
               </Typography>
-            </Box>
-          )}
-
-          {meetingInfo.agendas && meetingInfo.agendas.length > 0 && (
-            <Box sx={{ display: 'flex', alignItems: 'flex-start', gap: 1.5 }}>
-              <FileText size={18} color={theme.palette.text.secondary} />
-              <Box sx={{ flex: 1 }}>
-                <Typography variant="body2" sx={{ color: theme.palette.text.secondary, mb: 1 }}>
-                  안건 {meetingInfo.agendas.length}개
-                </Typography>
-                <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.5, pl: 2 }}>
-                  {meetingInfo.agendas.slice(0, 3).map((agenda, index) => (
-                    <Typography
-                      key={index}
-                      variant="body2"
-                      sx={{
-                        color: theme.palette.text.primary,
-                        fontSize: '0.875rem',
-                      }}
-                    >
-                      {index + 1}. {agenda.title}
-                    </Typography>
-                  ))}
-                  {meetingInfo.agendas.length > 3 && (
-                    <Typography
-                      variant="body2"
-                      sx={{
-                        color: theme.palette.text.secondary,
-                        fontSize: '0.875rem',
-                        fontStyle: 'italic',
-                      }}
-                    >
-                      외 {meetingInfo.agendas.length - 3}개...
-                    </Typography>
-                  )}
-                </Box>
-              </Box>
             </Box>
           )}
         </Box>
