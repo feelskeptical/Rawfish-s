@@ -6,8 +6,9 @@ import lombok.RequiredArgsConstructor;
 @Getter
 @RequiredArgsConstructor
 public enum MeetingEventType {
-    MEETING_LEAVE("회의 나가기"),
     MEETING_INFO_SYNC("회의 정보 조회"),
+    MEETING_LEAVE("회의 나가기"),
+    MEETING_END("회의 종료"),
 
     // 회의 참석자
     MEETING_PARTICIPANTS_SYNC("회의 참석자 정보 조회"),
