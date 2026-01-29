@@ -93,7 +93,12 @@ export const useLiveKit = () => {
    */
   const handleParticipantConnected = useCallback(
     (participant) => {
-      if (DEBUG_MODE) console.log('Participant connected:', participant.identity);
+      console.log('👥 Participant connected:', {
+        identity: participant.identity,
+        sid: participant.sid,
+        videoTracks: participant.videoTracks,
+        audioTracks: participant.audioTracks,
+      });
 
       // Store raw participant in service
       livekitService.participants.set(participant.sid, participant);
@@ -126,7 +131,13 @@ export const useLiveKit = () => {
    */
   const handleTrackSubscribed = useCallback(
     (track, publication, participant) => {
-      if (DEBUG_MODE) console.log('Track subscribed:', track.kind, participant.identity);
+      console.log('🔔 Track subscribed:', {
+        kind: track.kind,
+        participant: participant.identity,
+        sid: participant.sid,
+        trackSid: track.sid,
+        isSubscribed: publication.isSubscribed,
+      });
 
       // Update participant state
       setParticipants((prev) =>
@@ -293,7 +304,18 @@ export const useLiveKit = () => {
 
         // Add existing remote participants and process their existing tracks
         room.remoteParticipants.forEach((participant) => {
-          if (DEBUG_MODE) console.log(`Processing existing participant: ${participant.identity}`);
+          if (DEBUG_MODE) {
+            console.log(`Processing existing participant: ${participant.identity}`);
+            console.log('📊 Participant object:', {
+              sid: participant.sid,
+              identity: participant.identity,
+              isMicrophoneEnabled: participant.isMicrophoneEnabled,
+              isCameraEnabled: participant.isCameraEnabled,
+              videoTracks: participant.videoTracks,
+              audioTracks: participant.audioTracks,
+              trackPublications: participant.trackPublications,
+            });
+          }
 
           // Store participant in service
           livekitService.participants.set(participant.sid, participant);
@@ -301,20 +323,24 @@ export const useLiveKit = () => {
           const remoteParticipant = parseParticipant(participant, false);
 
           // Process existing video tracks
-          participant.videoTracks.forEach((publication) => {
-            if (publication.isSubscribed && publication.track) {
-              remoteParticipant.isCameraOn = true;
-            }
-          });
+          if (participant.videoTracks) {
+            participant.videoTracks.forEach((publication) => {
+              if (publication.isSubscribed && publication.track) {
+                remoteParticipant.isCameraOn = true;
+              }
+            });
+          }
 
           // Process existing audio tracks
-          participant.audioTracks.forEach((publication) => {
-            if (publication.isSubscribed && publication.track) {
-              remoteParticipant.isMicOn = true;
-              // Start audio monitoring for speaking detection
-              startAudioMonitoring(publication.track, participant.sid);
-            }
-          });
+          if (participant.audioTracks) {
+            participant.audioTracks.forEach((publication) => {
+              if (publication.isSubscribed && publication.track) {
+                remoteParticipant.isMicOn = true;
+                // Start audio monitoring for speaking detection
+                startAudioMonitoring(publication.track, participant.sid);
+              }
+            });
+          }
 
           setParticipants((prev) => [...prev, remoteParticipant]);
         });
@@ -408,13 +434,11 @@ export const useLiveKit = () => {
 
         // If no token provided, this is external participant joining
         if (!token) {
-          console.error('❌ No token provided!');
-          throw new Error('외부 참가자 입장 기능은 아직 구현되지 않았습니다. 회의를 생성한 후 입장해주세요.');
-
-          // TODO: Implement /meetings/join API
-          // const meetingData = await meetingService.joinMeeting(meetingCode, nickname);
-          // token = meetingData.data.token;
-          // joinCode = meetingData.data.joinCode;
+          console.log('🔗 Joining as external participant...');
+          const meetingData = await meetingService.joinMeeting(meetingCode, nickname);
+          // meetingData response: { meetingId, token, userId }
+          token = meetingData.token;
+          // joinCode remains the same as meetingCode
         }
 
         // Connect to LiveKit session
