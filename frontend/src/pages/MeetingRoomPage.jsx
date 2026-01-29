@@ -124,10 +124,8 @@ const MeetingRoomPage = () => {
   });
 
   const isMeetingWsEnabled = useMemo(() => {
-    return false;
-
-    // return Boolean(wsBaseUrl && meetingCode && sessionState.isConnected);
-  }, []);
+    return Boolean(wsBaseUrl && meetingCode && sessionState.isConnected);
+  }, [wsBaseUrl, meetingCode, sessionState.isConnected]);
 
   const {
     isConnected: isMeetingWsConnected,
