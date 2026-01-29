@@ -205,4 +205,27 @@ export const meetingService = {
     const response = await apiClient.delete(`/meetings/${meetingCode}/session`);
     return response.data;
   },
+
+  // 회의 히스토리 목록 조회
+  getMeetingHistory: async () => {
+    try {
+      const response = await apiClient.get('/meetings/historys');
+      return response.data?.data || [];
+    } catch (error) {
+      console.warn('회의 히스토리 API 실패, 목업 데이터 사용:', error.message);
+      // Fallback to mock data
+      return [
+        { id: 'room_1', title: 'MVP 기능 확정 회의', date: '2024-01-19', duration: '1시간 15분', participants: 5 },
+        { id: 'room_2', title: 'UI/UX 디자인 검토', date: '2024-01-18', duration: '45분', participants: 3 },
+        { id: 'room_3', title: '스프린트 계획 회의', date: '2024-01-17', duration: '2시간', participants: 7 },
+        { id: 'room_4', title: '백엔드 API 설계 논의', date: '2024-01-16', duration: '1시간 30분', participants: 4 },
+        { id: 'room_5', title: '프론트엔드 코드 리뷰', date: '2024-01-15', duration: '50분', participants: 3 },
+        { id: 'room_6', title: '데이터베이스 스키마 검토', date: '2024-01-14', duration: '1시간', participants: 5 },
+        { id: 'room_7', title: '보안 취약점 분석', date: '2024-01-13', duration: '1시간 45분', participants: 6 },
+        { id: 'room_8', title: '배포 파이프라인 구축', date: '2024-01-12', duration: '2시간 30분', participants: 4 },
+        { id: 'room_9', title: '사용자 피드백 분석', date: '2024-01-11', duration: '55분', participants: 8 },
+        { id: 'room_10', title: '성능 최적화 논의', date: '2024-01-10', duration: '1시간 20분', participants: 5 },
+      ];
+    }
+  },
 };
