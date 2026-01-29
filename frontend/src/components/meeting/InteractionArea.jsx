@@ -82,6 +82,7 @@ const InteractionArea = ({
   isMicOn,
   isCameraOn,
   isScreenSharing,
+  isHandRaised = false,
   onMicToggle,
   onCameraToggle,
   onScreenShareToggle,
@@ -134,8 +135,8 @@ const InteractionArea = ({
 
         <ActionButton
           icon={<Hand size={24} />}
-          label="발언 요청"
-          isActive={false}
+          label={isHandRaised ? "손 내리기" : "발언 요청"}
+          isActive={isHandRaised}
           onClick={onSpeakRequest}
           theme={theme}
         />

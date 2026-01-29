@@ -1,7 +1,7 @@
-﻿import { useCallback, useEffect, useRef } from 'react';
-import { useRecoilState } from 'recoil';
-import openViduService from '../services/openViduService';
-import { meetingService } from '../services/meetingService';
+﻿import { useCallback, useEffect, useRef } from "react";
+import { useRecoilState } from "recoil";
+import openViduService from "../services/openViduService";
+import { meetingService } from "../services/meetingService";
 import {
   openViduSessionState,
   localStreamState,
@@ -9,7 +9,7 @@ import {
   participantsState,
   meetingSessionState,
   mediaDeviceState,
-} from '../store/openViduState';
+} from "../store/openViduState";
 
 export const useOpenVidu = () => {
   const [session, setSession] = useRecoilState(openViduSessionState);
@@ -29,9 +29,9 @@ export const useOpenVidu = () => {
     const connection = stream.connection;
 
     let connectionData = {
-      displayName: 'Unknown',
+      displayName: "Unknown",
       userId: null,
-      role: 'participant',
+      role: "participant",
       isGuest: true,
     };
 
@@ -40,14 +40,14 @@ export const useOpenVidu = () => {
         connectionData = JSON.parse(connection.data);
       }
     } catch (error) {
-      console.error('Error parsing connection data:', error);
+      console.error("Error parsing connection data:", error);
     }
 
     return {
       id: connection.connectionId,
       streamId: stream.streamId,
-      name: connectionData.displayName || 'Unknown',
-      role: connectionData.role || 'participant',
+      name: connectionData.displayName || "Unknown",
+      role: connectionData.role || "participant",
       isMicOn: stream.audioActive,
       isCameraOn: stream.videoActive,
       isLocal,
@@ -58,32 +58,35 @@ export const useOpenVidu = () => {
   /**
    * Start monitoring audio level for speaking detection
    */
-  const startAudioMonitoring = useCallback((streamManager, participantId) => {
-    // Stop existing monitor if any
-    if (audioMonitorsRef.current.has(participantId)) {
-      audioMonitorsRef.current.get(participantId)();
-      audioMonitorsRef.current.delete(participantId);
-    }
-
-    // Start new monitor
-    const stopMonitoring = openViduService.monitorAudioLevel(
-      streamManager,
-      (volume) => {
-        const isSpeaking = volume > 15; // Threshold for speaking detection
-
-        // Use queueMicrotask to avoid updating state during render
-        queueMicrotask(() => {
-          setParticipants((prev) =>
-            prev.map((p) =>
-              p.id === participantId ? { ...p, isSpeaking } : p
-            )
-          );
-        });
+  const startAudioMonitoring = useCallback(
+    (streamManager, participantId) => {
+      // Stop existing monitor if any
+      if (audioMonitorsRef.current.has(participantId)) {
+        audioMonitorsRef.current.get(participantId)();
+        audioMonitorsRef.current.delete(participantId);
       }
-    );
 
-    audioMonitorsRef.current.set(participantId, stopMonitoring);
-  }, [setParticipants]);
+      // Start new monitor
+      const stopMonitoring = openViduService.monitorAudioLevel(
+        streamManager,
+        (volume) => {
+          const isSpeaking = volume > 15; // Threshold for speaking detection
+
+          // Use queueMicrotask to avoid updating state during render
+          queueMicrotask(() => {
+            setParticipants((prev) =>
+              prev.map((p) =>
+                p.id === participantId ? { ...p, isSpeaking } : p,
+              ),
+            );
+          });
+        },
+      );
+
+      audioMonitorsRef.current.set(participantId, stopMonitoring);
+    },
+    [setParticipants],
+  );
 
   /**
    * Stop monitoring audio level
@@ -100,7 +103,7 @@ export const useOpenVidu = () => {
    */
   const handleStreamCreated = useCallback(
     (event) => {
-      console.log('Stream created:', event.stream);
+      console.log("Stream created:", event.stream);
 
       const subscriber = session.subscribe(event.stream, undefined);
       setRemoteStreams((prev) => [...prev, subscriber]);
@@ -113,7 +116,13 @@ export const useOpenVidu = () => {
         startAudioMonitoring(subscriber, participant.id);
       }
     },
-    [session, parseParticipant, setRemoteStreams, setParticipants, startAudioMonitoring]
+    [
+      session,
+      parseParticipant,
+      setRemoteStreams,
+      setParticipants,
+      startAudioMonitoring,
+    ],
   );
 
   /**
@@ -121,7 +130,7 @@ export const useOpenVidu = () => {
    */
   const handleStreamDestroyed = useCallback(
     (event) => {
-      console.log('Stream destroyed:', event.stream);
+      console.log("Stream destroyed:", event.stream);
 
       const streamId = event.stream.streamId;
       const connectionId = event.stream.connection.connectionId;
@@ -130,14 +139,12 @@ export const useOpenVidu = () => {
       stopAudioMonitoring(connectionId);
 
       setRemoteStreams((prev) =>
-        prev.filter((s) => s.stream.streamId !== streamId)
+        prev.filter((s) => s.stream.streamId !== streamId),
       );
 
-      setParticipants((prev) =>
-        prev.filter((p) => p.streamId !== streamId)
-      );
+      setParticipants((prev) => prev.filter((p) => p.streamId !== streamId));
     },
-    [setRemoteStreams, setParticipants, stopAudioMonitoring]
+    [setRemoteStreams, setParticipants, stopAudioMonitoring],
   );
 
   /**
@@ -145,17 +152,18 @@ export const useOpenVidu = () => {
    */
   const handleSessionDisconnected = useCallback(
     (event) => {
-      console.log('Session disconnected:', event);
+      console.log("Session disconnected:", event);
 
-      let errorMessage = 'Session disconnected';
+      let errorMessage = "Session disconnected";
 
       // Determine reason for disconnection
-      if (event.reason === 'networkDisconnect') {
-        errorMessage = 'Network connection lost. Please check your internet connection.';
-      } else if (event.reason === 'sessionClosedByServer') {
-        errorMessage = 'Meeting ended by host.';
-      } else if (event.reason === 'disconnect') {
-        errorMessage = 'You have been disconnected from the meeting.';
+      if (event.reason === "networkDisconnect") {
+        errorMessage =
+          "Network connection lost. Please check your internet connection.";
+      } else if (event.reason === "sessionClosedByServer") {
+        errorMessage = "Meeting ended by host.";
+      } else if (event.reason === "disconnect") {
+        errorMessage = "You have been disconnected from the meeting.";
       }
 
       setSessionState({
@@ -168,7 +176,7 @@ export const useOpenVidu = () => {
       setRemoteStreams([]);
       setParticipants([]);
     },
-    [setSessionState, setRemoteStreams, setParticipants]
+    [setSessionState, setRemoteStreams, setParticipants],
   );
 
   /**
@@ -176,14 +184,14 @@ export const useOpenVidu = () => {
    */
   const handleException = useCallback(
     (event) => {
-      console.error('OpenVidu exception:', event);
+      console.error("OpenVidu exception:", event);
 
       setSessionState((prev) => ({
         ...prev,
-        error: event.message || 'Unknown error occurred',
+        error: event.message || "Unknown error occurred",
       }));
     },
-    [setSessionState]
+    [setSessionState],
   );
 
   /**
@@ -195,12 +203,12 @@ export const useOpenVidu = () => {
       const stream = event.stream;
       const newValue = event.newValue;
 
-      console.log('Stream property changed:', changedProperty, newValue);
+      console.log("Stream property changed:", changedProperty, newValue);
 
       setParticipants((prev) =>
         prev.map((p) => {
           if (p.streamId === stream.streamId) {
-            if (changedProperty === 'audioActive') {
+            if (changedProperty === "audioActive") {
               // Handle audio state change
               if (!newValue) {
                 // Audio turned off, stop monitoring
@@ -210,15 +218,15 @@ export const useOpenVidu = () => {
                 startAudioMonitoring(p.streamManager, p.id);
               }
               return { ...p, isMicOn: newValue, isSpeaking: false };
-            } else if (changedProperty === 'videoActive') {
+            } else if (changedProperty === "videoActive") {
               return { ...p, isCameraOn: newValue };
             }
           }
           return p;
-        })
+        }),
       );
     },
-    [setParticipants, startAudioMonitoring, stopAudioMonitoring]
+    [setParticipants, startAudioMonitoring, stopAudioMonitoring],
   );
 
   /**
@@ -227,7 +235,7 @@ export const useOpenVidu = () => {
   const joinSessionMock = useCallback(
     async (nickname, videoEnabled, audioEnabled) => {
       try {
-        console.log('[MOCK MODE] Starting local media only...');
+        console.log("[MOCK MODE] Starting local media only...");
 
         // Always get both video and audio tracks, then control them via enabled property
         const stream = await navigator.mediaDevices.getUserMedia({
@@ -252,12 +260,12 @@ export const useOpenVidu = () => {
         const mockPublisher = {
           stream: {
             getMediaStream: () => stream,
-            streamId: 'local-mock-stream',
+            streamId: "local-mock-stream",
             connection: {
-              connectionId: 'local-mock-connection',
+              connectionId: "local-mock-connection",
               data: JSON.stringify({
                 displayName: nickname,
-                role: 'participant',
+                role: "participant",
                 isGuest: true,
               }),
             },
@@ -291,10 +299,10 @@ export const useOpenVidu = () => {
 
         // Create local participant
         const localParticipant = {
-          id: 'local-mock-connection',
-          streamId: 'local-mock-stream',
+          id: "local-mock-connection",
+          streamId: "local-mock-stream",
           name: nickname,
-          role: 'participant',
+          role: "participant",
           isMicOn: audioEnabled,
           isCameraOn: videoEnabled,
           isLocal: true,
@@ -319,20 +327,22 @@ export const useOpenVidu = () => {
         setSessionState({
           isConnected: true,
           isConnecting: false,
-          sessionId: 'mock-session',
+          sessionId: "mock-session",
           error: null,
         });
 
-        console.log('[MOCK MODE] Local media initialized successfully');
+        console.log("[MOCK MODE] Local media initialized successfully");
       } catch (error) {
-        console.error('[MOCK MODE] Error initializing local media:', error);
+        console.error("[MOCK MODE] Error initializing local media:", error);
 
-        let errorMessage = error.message || 'Failed to access camera/microphone';
+        let errorMessage =
+          error.message || "Failed to access camera/microphone";
 
-        if (error.name === 'NotAllowedError') {
-          errorMessage = 'Camera or microphone access denied. Please grant permissions.';
-        } else if (error.name === 'NotFoundError') {
-          errorMessage = 'No camera or microphone found.';
+        if (error.name === "NotAllowedError") {
+          errorMessage =
+            "Camera or microphone access denied. Please grant permissions.";
+        } else if (error.name === "NotFoundError") {
+          errorMessage = "No camera or microphone found.";
         }
 
         setSessionState({
@@ -345,7 +355,13 @@ export const useOpenVidu = () => {
         throw error;
       }
     },
-    [setLocalStream, setParticipants, setMediaDevice, setSessionState, startAudioMonitoring]
+    [
+      setLocalStream,
+      setParticipants,
+      setMediaDevice,
+      setSessionState,
+      startAudioMonitoring,
+    ],
   );
 
   /**
@@ -365,7 +381,7 @@ export const useOpenVidu = () => {
       });
 
       // Add stream property changed listener
-      ovSession.on('streamPropertyChanged', handleStreamPropertyChanged);
+      ovSession.on("streamPropertyChanged", handleStreamPropertyChanged);
 
       setSession(ovSession);
 
@@ -377,27 +393,29 @@ export const useOpenVidu = () => {
           videoSource: undefined,
           publishAudio: audioEnabled,
           publishVideo: videoEnabled,
-          resolution: '640x480',
+          resolution: "640x480",
           frameRate: 30,
-          insertMode: 'APPEND',
+          insertMode: "APPEND",
           mirror: true,
         });
       } catch (error) {
         // Handle camera/microphone permission errors
-        if (error.name === 'DEVICE_ACCESS_DENIED') {
+        if (error.name === "DEVICE_ACCESS_DENIED") {
           throw new Error(
-            'Camera or microphone access denied. Please grant permissions and try again.'
+            "Camera or microphone access denied. Please grant permissions and try again.",
           );
-        } else if (error.name === 'DEVICE_ALREADY_IN_USE') {
+        } else if (error.name === "DEVICE_ALREADY_IN_USE") {
           throw new Error(
-            'Camera or microphone is already in use. Please close other applications and try again.'
+            "Camera or microphone is already in use. Please close other applications and try again.",
           );
-        } else if (error.name === 'NO_INPUT_SOURCE_SET') {
+        } else if (error.name === "NO_INPUT_SOURCE_SET") {
           throw new Error(
-            'No camera or microphone found. Please check your device settings.'
+            "No camera or microphone found. Please check your device settings.",
           );
         }
-        throw new Error('Failed to initialize camera/microphone. Please try again.');
+        throw new Error(
+          "Failed to initialize camera/microphone. Please try again.",
+        );
       }
 
       // Publish stream
@@ -436,7 +454,7 @@ export const useOpenVidu = () => {
       handleException,
       handleStreamPropertyChanged,
       startAudioMonitoring,
-    ]
+    ],
   );
 
   /**
@@ -448,7 +466,7 @@ export const useOpenVidu = () => {
       const isMockMode = false;
 
       if (isMockMode) {
-        console.log('[MOCK MODE] Enabled - Using local media only');
+        console.log("[MOCK MODE] Enabled - Using local media only");
         return joinSessionMock(nickname, videoEnabled, audioEnabled);
       }
 
@@ -466,9 +484,9 @@ export const useOpenVidu = () => {
           meetingData = await meetingService.createMeeting({ title, nickname });
         } catch (error) {
           if (error.response?.status === 401) {
-            throw new Error('Unauthorized. Please log in again.');
+            throw new Error("Unauthorized. Please log in again.");
           }
-          throw new Error('Failed to create meeting. Please try again.');
+          throw new Error("Failed to create meeting. Please try again.");
         }
 
         const { data } = meetingData;
@@ -485,17 +503,18 @@ export const useOpenVidu = () => {
           error: null,
         });
 
-        console.log('Successfully created and joined meeting:', joinCode);
+        console.log("Successfully created and joined meeting:", joinCode);
 
         return { joinCode, ...data };
       } catch (error) {
-        console.error('Error creating meeting:', error);
+        console.error("Error creating meeting:", error);
 
-        let errorMessage = error.message || 'Failed to create meeting';
+        let errorMessage = error.message || "Failed to create meeting";
 
         // Handle network errors
         if (!navigator.onLine) {
-          errorMessage = 'No internet connection. Please check your network and try again.';
+          errorMessage =
+            "No internet connection. Please check your network and try again.";
         }
 
         setSessionState({
@@ -508,23 +527,25 @@ export const useOpenVidu = () => {
         throw error;
       }
     },
-    [
-      setSessionState,
-      connectToOpenViduSession,
-      joinSessionMock,
-    ]
+    [setSessionState, connectToOpenViduSession, joinSessionMock],
   );
 
   /**
    * Join existing OpenVidu session with meeting code
    */
   const joinSession = useCallback(
-    async (meetingCode, nickname, videoEnabled = true, audioEnabled = true, existingToken = null) => {
+    async (
+      meetingCode,
+      nickname,
+      videoEnabled = true,
+      audioEnabled = true,
+      existingToken = null,
+    ) => {
       // Check if MOCK_MODE is enabled
       const isMockMode = false;
 
       if (isMockMode) {
-        console.log('[MOCK MODE] Enabled - Using local media only');
+        console.log("[MOCK MODE] Enabled - Using local media only");
         return joinSessionMock(nickname, videoEnabled, audioEnabled);
       }
 
@@ -543,7 +564,9 @@ export const useOpenVidu = () => {
         // TODO: Implement /meetings/join API for external participants
         // For now, only meeting creators (with token) can join
         if (!token) {
-          throw new Error('?몃? 李멸????낆옣 湲곕뒫? ?꾩쭅 援ы쁽?섏? ?딆븯?듬땲?? ?뚯쓽瑜??앹꽦?????낆옣?댁＜?몄슂.');
+          throw new Error(
+            "외부 참가자 입장 기능은 아직 구현되지 않았습니다. 회의를 생성한 후 입장해주세요.",
+          );
 
           // This will be implemented later when backend adds /meetings/join endpoint
           // let meetingData;
@@ -573,15 +596,16 @@ export const useOpenVidu = () => {
           error: null,
         });
 
-        console.log('Successfully joined meeting:', joinCode || meetingCode);
+        console.log("Successfully joined meeting:", joinCode || meetingCode);
       } catch (error) {
-        console.error('Error joining session:', error);
+        console.error("Error joining session:", error);
 
-        let errorMessage = error.message || 'Failed to join session';
+        let errorMessage = error.message || "Failed to join session";
 
         // Handle network errors
         if (!navigator.onLine) {
-          errorMessage = 'No internet connection. Please check your network and try again.';
+          errorMessage =
+            "No internet connection. Please check your network and try again.";
         }
 
         setSessionState({
@@ -594,11 +618,7 @@ export const useOpenVidu = () => {
         throw error;
       }
     },
-    [
-      setSessionState,
-      connectToOpenViduSession,
-      joinSessionMock,
-    ]
+    [setSessionState, connectToOpenViduSession, joinSessionMock],
   );
 
   /**
@@ -624,10 +644,10 @@ export const useOpenVidu = () => {
             const stream = localStream.stream.getMediaStream();
             stream.getTracks().forEach((track) => {
               track.stop();
-              console.log('[MOCK MODE] Stopped track:', track.kind);
+              console.log("[MOCK MODE] Stopped track:", track.kind);
             });
           }
-          console.log('[MOCK MODE] Stopped local media');
+          console.log("[MOCK MODE] Stopped local media");
         } else {
           // Disconnect from OpenVidu (this stops all tracks)
           openViduService.disconnect();
@@ -637,7 +657,7 @@ export const useOpenVidu = () => {
             try {
               await meetingService.leaveSession(meetingCode);
             } catch (error) {
-              console.error('Failed to notify backend about leaving:', error);
+              console.error("Failed to notify backend about leaving:", error);
             }
           }
         }
@@ -654,9 +674,9 @@ export const useOpenVidu = () => {
           error: null,
         });
 
-        console.log('Successfully left session');
+        console.log("Successfully left session");
       } catch (error) {
-        console.error('Error leaving session:', error);
+        console.error("Error leaving session:", error);
       }
     },
     [
@@ -666,7 +686,7 @@ export const useOpenVidu = () => {
       setRemoteStreams,
       setParticipants,
       setSessionState,
-    ]
+    ],
   );
 
   /**
@@ -692,7 +712,7 @@ export const useOpenVidu = () => {
                 video: false,
               });
               const newTrack = stream.getAudioTracks()[0];
-              
+
               if (newTrack) {
                 const currentStream = localStream.stream.getMediaStream();
                 const oldTrack = currentStream.getAudioTracks()[0];
@@ -704,18 +724,23 @@ export const useOpenVidu = () => {
                 localStream.publishAudio(true);
               }
             } catch (e) {
-              console.error('[MOCK MODE] Failed to restart audio:', e);
+              console.error("[MOCK MODE] Failed to restart audio:", e);
               return; // Don't update state if failed
             }
           } else {
             // Turning OFF
             localStream.publishAudio(false);
-            const track = localStream.stream.getMediaStream().getAudioTracks()[0];
+            const track = localStream.stream
+              .getMediaStream()
+              .getAudioTracks()[0];
             if (track) track.stop();
           }
         } else {
           // Real OpenVidu: Use new method with device handling
-          await openViduService.toggleAudioWithDevice(enabled, mediaDevice.audioDeviceId);
+          await openViduService.toggleAudioWithDevice(
+            enabled,
+            mediaDevice.audioDeviceId,
+          );
         }
 
         setMediaDevice((prev) => ({
@@ -731,7 +756,7 @@ export const useOpenVidu = () => {
             localParticipantId = localParticipant.id;
           }
           return prev.map((p) =>
-            p.isLocal ? { ...p, isMicOn: enabled, isSpeaking: false } : p
+            p.isLocal ? { ...p, isMicOn: enabled, isSpeaking: false } : p,
           );
         });
 
@@ -744,10 +769,17 @@ export const useOpenVidu = () => {
           }
         }
       } catch (error) {
-        console.error('Error toggling microphone:', error);
+        console.error("Error toggling microphone:", error);
       }
     },
-    [setMediaDevice, setParticipants, localStream, startAudioMonitoring, stopAudioMonitoring, mediaDevice.audioDeviceId]
+    [
+      setMediaDevice,
+      setParticipants,
+      localStream,
+      startAudioMonitoring,
+      stopAudioMonitoring,
+      mediaDevice.audioDeviceId,
+    ],
   );
 
   /**
@@ -773,7 +805,7 @@ export const useOpenVidu = () => {
                 audio: false,
               });
               const newTrack = stream.getVideoTracks()[0];
-              
+
               if (newTrack) {
                 const currentStream = localStream.stream.getMediaStream();
                 const oldTrack = currentStream.getVideoTracks()[0];
@@ -785,18 +817,23 @@ export const useOpenVidu = () => {
                 localStream.publishVideo(true);
               }
             } catch (e) {
-              console.error('[MOCK MODE] Failed to restart video:', e);
+              console.error("[MOCK MODE] Failed to restart video:", e);
               return; // Don't update state if failed
             }
           } else {
             // Turning OFF
             localStream.publishVideo(false);
-            const track = localStream.stream.getMediaStream().getVideoTracks()[0];
+            const track = localStream.stream
+              .getMediaStream()
+              .getVideoTracks()[0];
             if (track) track.stop();
           }
         } else {
           // Real OpenVidu: Use new method with device handling
-          await openViduService.toggleVideoWithDevice(enabled, mediaDevice.videoDeviceId);
+          await openViduService.toggleVideoWithDevice(
+            enabled,
+            mediaDevice.videoDeviceId,
+          );
         }
 
         setMediaDevice((prev) => ({
@@ -806,15 +843,13 @@ export const useOpenVidu = () => {
 
         // Update local participant
         setParticipants((prev) =>
-          prev.map((p) =>
-            p.isLocal ? { ...p, isCameraOn: enabled } : p
-          )
+          prev.map((p) => (p.isLocal ? { ...p, isCameraOn: enabled } : p)),
         );
       } catch (error) {
-        console.error('Error toggling camera:', error);
+        console.error("Error toggling camera:", error);
       }
     },
-    [setMediaDevice, setParticipants, localStream, mediaDevice.videoDeviceId]
+    [setMediaDevice, setParticipants, localStream, mediaDevice.videoDeviceId],
   );
 
   /**
@@ -827,14 +862,18 @@ export const useOpenVidu = () => {
       if (isMockMode) {
         // Use native enumerateDevices in mock mode
         const devices = await navigator.mediaDevices.enumerateDevices();
-        const videoDevices = devices.filter((device) => device.kind === 'videoinput');
-        const audioDevices = devices.filter((device) => device.kind === 'audioinput');
+        const videoDevices = devices.filter(
+          (device) => device.kind === "videoinput",
+        );
+        const audioDevices = devices.filter(
+          (device) => device.kind === "audioinput",
+        );
         return { videoDevices, audioDevices };
       } else {
         return await openViduService.getDevices();
       }
     } catch (error) {
-      console.error('Error getting devices:', error);
+      console.error("Error getting devices:", error);
       return { videoDevices: [], audioDevices: [] };
     }
   }, []);
@@ -865,7 +904,7 @@ export const useOpenVidu = () => {
           // Update stream
           localStream.stream.getMediaStream = () => newStream;
 
-          console.log('[MOCK MODE] Switched video device');
+          console.log("[MOCK MODE] Switched video device");
         } else {
           await openViduService.switchVideoDevice(deviceId);
         }
@@ -875,11 +914,11 @@ export const useOpenVidu = () => {
           videoDeviceId: deviceId,
         }));
       } catch (error) {
-        console.error('Error switching video device:', error);
+        console.error("Error switching video device:", error);
         throw error;
       }
     },
-    [setMediaDevice, localStream, mediaDevice.audioDeviceId]
+    [setMediaDevice, localStream, mediaDevice.audioDeviceId],
   );
 
   /**
@@ -908,7 +947,7 @@ export const useOpenVidu = () => {
           // Update stream
           localStream.stream.getMediaStream = () => newStream;
 
-          console.log('[MOCK MODE] Switched audio device');
+          console.log("[MOCK MODE] Switched audio device");
         } else {
           await openViduService.switchAudioDevice(deviceId);
         }
@@ -927,11 +966,18 @@ export const useOpenVidu = () => {
           }, 100);
         }
       } catch (error) {
-        console.error('Error switching audio device:', error);
+        console.error("Error switching audio device:", error);
         throw error;
       }
     },
-    [setMediaDevice, participants, mediaDevice, localStream, startAudioMonitoring, stopAudioMonitoring]
+    [
+      setMediaDevice,
+      participants,
+      mediaDevice,
+      localStream,
+      startAudioMonitoring,
+      stopAudioMonitoring,
+    ],
   );
 
   return {
@@ -951,4 +997,3 @@ export const useOpenVidu = () => {
     switchAudioDevice,
   };
 };
-
