@@ -24,6 +24,20 @@ const ParticipantVideoCard = ({ participant, compact = false }) => {
     // ✅ LiveKit mode - lookup participant by SID from livekitService
     const livekitParticipant = livekitService.getParticipantBySid(participant.id);
 
+    if (DEBUG_MODE) {
+      console.log(`🎥 [${participant.name}] Participant info:`, {
+        id: participant.id,
+        isLocal: participant.isLocal,
+        isCameraOn: participant.isCameraOn,
+        isMicOn: participant.isMicOn,
+        livekitParticipant: !!livekitParticipant,
+        hasVideoTracks: livekitParticipant?.videoTracks ? true : false,
+        videoTracksSize: livekitParticipant?.videoTracks?.size,
+        hasAudioTracks: livekitParticipant?.audioTracks ? true : false,
+        audioTracksSize: livekitParticipant?.audioTracks?.size,
+      });
+    }
+
     if (livekitParticipant) {
       const videoElement = videoRef.current;
       const audioElement = audioRef.current;
@@ -43,9 +57,21 @@ const ParticipantVideoCard = ({ participant, compact = false }) => {
       else if (!participant.isLocal && livekitParticipant.videoTracks && participant.isCameraOn) {
         const videoPublication = Array.from(livekitParticipant.videoTracks.values())[0];
 
+        if (DEBUG_MODE) {
+          console.log(`🎥 [${participant.name}] Remote video publication:`, {
+            hasPublication: !!videoPublication,
+            hasTrack: !!videoPublication?.track,
+            isSubscribed: videoPublication?.isSubscribed,
+            trackSid: videoPublication?.trackSid,
+          });
+        }
+
         if (videoPublication && videoPublication.track) {
           const videoTrack = videoPublication.track;
           videoTrack.attach(videoElement);
+          if (DEBUG_MODE) console.log(`✅ [${participant.name}] Remote video attached`);
+        } else {
+          if (DEBUG_MODE) console.warn(`⚠️ [${participant.name}] No remote video track available`);
         }
       }
 
@@ -55,6 +81,9 @@ const ParticipantVideoCard = ({ participant, compact = false }) => {
         if (audioPublication && audioPublication.track) {
           const audioTrack = audioPublication.track;
           audioTrack.attach(audioElement);
+          if (DEBUG_MODE) console.log(`🔊 [${participant.name}] Remote audio attached`);
+        } else {
+          if (DEBUG_MODE) console.warn(`⚠️ [${participant.name}] No remote audio track available`);
         }
       }
 
