@@ -24,7 +24,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 @RestController
 @RequestMapping("/api/v1/meetings")
 @RequiredArgsConstructor
-public class MeetingApiController implements MeetingApi {
+public class MeetingController implements MeetingApi {
     private final MeetingService meetingService;
     private final JwtHelper jwtHelper;
 

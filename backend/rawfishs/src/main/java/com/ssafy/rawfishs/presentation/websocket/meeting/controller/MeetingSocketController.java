@@ -19,7 +19,7 @@ import java.security.Principal;
 @Slf4j
 @RequiredArgsConstructor
 @Controller
-public class MeetingController {
+public class MeetingSocketController {
     private final MeetingQueueService meetingQueueService;
     private final AgendaService agendaService;
     private final MeetingSttService meetingSttService;
