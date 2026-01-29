@@ -144,15 +144,9 @@ const MeetingRoomPage = () => {
     agendaReorder,
   } = useMeetingSocket({
     wsBaseUrl,
-<<<<<<< HEAD
     joinCode: meetingCode,
     meetingId: meetingId || meetingCode, // POST 응답으로 받은 meetingId 사용
     enabled: isMeetingWsEnabled, // ✅ 핵심: 준비 전에는 연결 시도 자체를 하지 않음
-=======
-    joinCode: meetingCode, // joinCode placeholder
-    meetingId: meetingCode, // meetingId placeholder
-    enabled: isMeetingWsEnabled, // avoid sending before ready
->>>>>>> 75c8a56 ([FE] feat: 회의 시간 timer add)
   });
 
   useEffect(() => {
@@ -534,7 +528,6 @@ const MeetingRoomPage = () => {
         </Box>
       )}
 
-<<<<<<< HEAD
       {/* ✅ AI 전사 에러 표시 */}
       {aiError && (
         <Box sx={{ px: 2, pt: 1 }}>
@@ -545,8 +538,6 @@ const MeetingRoomPage = () => {
       )}
 
       {/* Viewing Area - 상단 정보 영역 */}
-=======
->>>>>>> 75c8a56 ([FE] feat: 회의 시간 timer add)
       <Box sx={{ height: "80px", flexShrink: 0 }}>
         <ViewingArea
           currentAgenda={currentAgendaTitle}
