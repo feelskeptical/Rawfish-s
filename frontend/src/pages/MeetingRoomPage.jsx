@@ -238,6 +238,15 @@ const MeetingRoomPage = () => {
 
     const initSession = async () => {
       try {
+        console.log("🔹 [MeetingRoom] initSession called:", {
+          meetingCode,
+          nickname,
+          token: token ? 'present' : 'missing',
+          isHost,
+          meetingId,
+          userId
+        });
+
         // Pass token if available (from meeting creation)
         await joinSession(
           meetingCode,

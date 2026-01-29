@@ -193,9 +193,11 @@ const CreateMeetingFlowPage = () => {
       });
 
       const meetingPayload = meetingData?.data ?? meetingData;
-      const { meetingId, joinCode, token, roomUrl } = meetingPayload || {};
+      const { meetingId, userId, joinCode, token, roomUrl } = meetingPayload || {};
       const meetingCode =
         joinCode || meetingPayload?.roomId || meetingData?.roomId;
+
+      console.log("✅ Meeting created:", { meetingId, userId, joinCode, token: token ? 'present' : 'missing', meetingCode });
 
       const agendaPayload = (agendas || [])
         .map((agenda, index) => {
@@ -229,6 +231,7 @@ const CreateMeetingFlowPage = () => {
           isHost: true,
           isFirstJoin: true,
           meetingId,
+          userId,
           token,
           roomUrl,
         },
