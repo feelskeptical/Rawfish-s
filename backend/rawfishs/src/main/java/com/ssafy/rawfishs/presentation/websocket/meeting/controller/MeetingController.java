@@ -1,6 +1,7 @@
 package com.ssafy.rawfishs.presentation.websocket.meeting.controller;
 
 import com.ssafy.rawfishs.application.agenda.service.AgendaService;
+import com.ssafy.rawfishs.application.meeting.service.MeetingInfoService;
 import com.ssafy.rawfishs.application.meeting.service.MeetingQueueService;
 import com.ssafy.rawfishs.application.meeting.service.MeetingSttService;
 import com.ssafy.rawfishs.common.auth.security.userdetails.CustomUserDetails;
@@ -22,12 +23,26 @@ public class MeetingController {
     private final MeetingQueueService meetingQueueService;
     private final AgendaService agendaService;
     private final MeetingSttService meetingSttService;
+    private final MeetingInfoService meetingInfoService;
 
     @MessageMapping("/meetings/{meetingId}")
-    public void handleEvent(MeetingDto.Request request, @DestinationVariable Long meetingId, Principal principal) {
+    public void handlePublicEvent(MeetingDto.Request request, @DestinationVariable Long meetingId, Principal principal) {
         Long userId = extractUserId(principal);
 
         switch (request.eventType()) {
+            case MEETING_INFO_SYNC:
+                meetingInfoService.syncMeetingInfo(meetingId, request, principal.getName());
+                break;
+            case MEETING_PARTICIPANTS_SYNC:
+                meetingInfoService.syncMeetingParticipants(meetingId, request, principal.getName());
+                break;
+            case MEETING_LEAVE:
+                meetingInfoService.leaveMeeting(meetingId, request,userId);
+                break;
+            case MEETING_END:
+                meetingInfoService.endMeeting(meetingId, request, userId);
+                break;
+
             case QUEUE_ADD:
                 meetingQueueService.addQueue(request, meetingId, userId);
                 break;
@@ -35,12 +50,9 @@ public class MeetingController {
                 meetingQueueService.removeQueue(request, meetingId, userId);
                 break;
             case QUEUE_SYNC:
-                meetingQueueService.syncQueue(request, meetingId);
+                meetingQueueService.syncQueue(request, meetingId,principal.getName());
                 break;
 
-            case AGENDA_SYNC:
-                agendaService.syncAgenda(meetingId);
-                break;
             case AGENDA_ADD:
                 agendaService.addAgenda(request, meetingId);
                 break;
@@ -53,9 +65,12 @@ public class MeetingController {
             case AGENDA_CHECK:
                 agendaService.checkAgenda(request, meetingId);
                 break;
+            case AGENDA_SYNC:
+                agendaService.syncAgenda(request, meetingId, principal.getName());
+                break;
 
             case STT_SYNC:
-                meetingSttService.syncSTT(request, meetingId);
+                meetingSttService.syncSTT(request, meetingId, principal.getName());
                 break;
         }
     }

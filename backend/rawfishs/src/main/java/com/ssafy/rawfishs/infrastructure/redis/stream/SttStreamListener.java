@@ -77,6 +77,6 @@ public class SttStreamListener implements StreamListener<String, MapRecord<Strin
         SttMessagesDto.SttMessageDto payload = SttMessagesDto.SttMessageDto.of(name, stt, createdAt);
         MeetingDto.Response response = MeetingDto.Response.of(STT_LIVE, payload);
 
-        messagingTemplate.convertAndSend("/topic"+ MEETING_CHANNEL + meetingId, response);
+        messagingTemplate.convertAndSend("/topic"+ MEETING_PUBLIC_CHANNEL + meetingId, response);
     }
 }

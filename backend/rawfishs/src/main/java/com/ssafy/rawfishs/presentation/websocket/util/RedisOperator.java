@@ -42,6 +42,18 @@ public class RedisOperator {
     }
 
 
+    public void lRightPush(String key, String value) {
+        redisTemplate.opsForList().rightPush(key, value);
+    }
+
+    public List<Object> lRange(String key, long start, long end) {
+        return redisTemplate.opsForList().range(key, start, end);
+    }
+
+    public void remove(String key, Object value) {
+        redisTemplate.opsForList().remove(key, 0, value);
+    }
+
     public void zAdd(String key, String value, Double score) {
         redisTemplate.opsForZSet().add(key, value, score);
     }
@@ -66,13 +78,13 @@ public class RedisOperator {
         return redisTemplate.opsForZSet().range(key, 0, -1);
     }
 
-    public void zDelete(String key, Object value) {
-        redisTemplate.opsForZSet().remove(key, value);
-    }
-
 
     public Object hGet(String key, String field) {
         return redisTemplate.opsForHash().get(key, field);
+    }
+
+    public Object hEntries(String key) {
+        return redisTemplate.opsForHash().entries(key);
     }
 
     public void hSet(String key, String field, Object value) {
@@ -91,6 +103,10 @@ public class RedisOperator {
     public List<MapRecord<String, Object, Object>> range(String streamKey, String startId, String endId) {
         return redisTemplate.opsForStream()
                 .range(streamKey, Range.closed(startId, endId));
+    }
+
+    public void sDelete(MapRecord<String,Object,Object> record) {
+        redisTemplate.opsForStream().delete(record);
     }
 
 }

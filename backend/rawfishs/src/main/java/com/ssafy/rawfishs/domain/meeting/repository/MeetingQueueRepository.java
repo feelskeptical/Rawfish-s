@@ -54,6 +54,11 @@ public class MeetingQueueRepository {
         redisOperator.zRemove(meetingQueueKey, meetingQueueValue);
     }
 
+    public void deleteMeetingQueueInBatch(Long meetingId) {
+        String meetingQueueKey = getMeetingQueueKey(meetingId);
+        redisOperator.delete(meetingQueueKey);
+    }
+
     public List<MeetingQueueDto.QueueUserDto> getMeetingQueueUsers(Long meetingId) {
         String meetingQueueKey = getMeetingQueueKey(meetingId);
         AtomicInteger order = new AtomicInteger(1);
