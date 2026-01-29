@@ -1,13 +1,13 @@
 import { TOKEN_KEY } from "./constants";
 
 export const setTokens = (accessToken) => {
-  if (accessToken) sessionStorage.setItem(TOKEN_KEY, accessToken);
+  if (accessToken) localStorage.setItem(TOKEN_KEY, accessToken);
 };
 
-export const getAccessToken = () => sessionStorage.getItem(TOKEN_KEY);
+export const getAccessToken = () => localStorage.getItem(TOKEN_KEY);
 
 export const clearTokens = () => {
-  sessionStorage.removeItem(TOKEN_KEY);
+  localStorage.removeItem(TOKEN_KEY);
 };
 
 export const isTokenExpired = (token) => {
