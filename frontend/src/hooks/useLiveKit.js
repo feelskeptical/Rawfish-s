@@ -13,7 +13,7 @@ import {
 } from '../store/openViduState';
 
 const LIVEKIT_SERVER_URL = import.meta.env.VITE_OPENVIDU_SERVER_URL || 'ws://localhost:7880';
-const MOCK_MODE = import.meta.env.VITE_MOCK_MODE === 'true';
+const MOCK_MODE = false;
 
 export const useLiveKit = () => {
   const [session, setSession] = useRecoilState(openViduSessionState);
@@ -61,8 +61,8 @@ export const useLiveKit = () => {
       const isSpeaking = volume > 15;
       const now = Date.now();
 
-      // 상태가 변경되었거나, 마지막 업데이트로부터 100ms 이상 지났을 때만 업데이트
-      if (isSpeaking !== lastSpeakingState || now - lastUpdateTime > THROTTLE_MS) {
+      // ✅ 상태가 변경되었고 AND 마지막 업데이트로부터 100ms 이상 지났을 때만 업데이트
+      if (isSpeaking !== lastSpeakingState && now - lastUpdateTime > THROTTLE_MS) {
         lastSpeakingState = isSpeaking;
         lastUpdateTime = now;
 
