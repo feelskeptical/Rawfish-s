@@ -250,9 +250,9 @@ class DriftCheckWorker:
 
         # 키
         self.final_stream_key = f"stt:{meeting_id}:final:stream"
-        self.rollup_1m_key = f"meeting:{meeting_id}:mem:rollup:1m"
+        # self.rollup_1m_key = f"meeting:{meeting_id}:mem:rollup:1m"
         self.rollup_5m_key = f"meeting:{meeting_id}:mem:rollup:5m"
-        self.agenda_current_key = f"meeting:{meeting_id}:agenda:current"
+        self.now_agenda_key   = f"meeting:{meeting_id}:now_agenda"
         self.agenda_stream_key = f"meeting:{meeting_id}:agenda:stream"  # <-- 추가 :contentReference[oaicite:1]{index=1}
 
         self.state_key = f"meeting:{meeting_id}:drift:state"
@@ -263,26 +263,10 @@ class DriftCheckWorker:
 
     # ---------- agenda stream 감시 (추가) ----------
     def _parse_checklist_from_fields(self, fields: dict) -> list[str]:
-        raw = fields.get("agenda") or fields.get("checklist") or fields.get("items")
-        if not raw:
+        agenda = (fields.get("agenda") or "").strip()
+        if not agenda:
             return []
-
-        s = str(raw).strip()
-        if not s:
-            return []
-
-        try:
-            obj = json.loads(s)
-            if isinstance(obj, list):
-                return [str(x).strip() for x in obj if str(x).strip()]
-        except Exception:
-            pass
-
-        if "\n" in s:
-            parts = [p.strip("- ").strip() for p in s.splitlines()]
-        else:
-            parts = [p.strip() for p in s.split(",")]
-        return [p for p in parts if p]
+        return [agenda]
 
 
     async def watch_agenda_stream(self):
@@ -308,20 +292,10 @@ class DriftCheckWorker:
                         checklist = self._parse_checklist_from_fields(fields)
                         print("[agenda-watch] 새 아젠다!!!감지!!:", checklist)
 
-                        # 메타도 같이 저장(있으면)
-                        agenda_id = _decode(fields.get(b"agenda_id") if b"agenda_id" in fields else fields.get("agenda_id"))
-                        version = _decode(fields.get(b"version") if b"version" in fields else fields.get("version"))
-                        title = _decode(fields.get(b"title") if b"title" in fields else fields.get("title"))
-                        desc = _decode(fields.get(b"desc") if b"desc" in fields else fields.get("desc"))
-
-                        # checklist가 비어도 "아젠다 변경"은 의미 있을 수 있음.
-                        self.agenda_checklist_live = checklist
+                        title = (fields.get("agenda") or "").strip()
                         self.agenda_live_meta = {
-                            "agenda_id": agenda_id,
-                            "version": version,
                             "title": title,
-                            "desc": desc,
-                            "msg_id": _decode(msg_id),
+                            "msg_id": str(msg_id),
                         }
                         self._agenda_dirty = True
             except asyncio.CancelledError:
@@ -335,20 +309,12 @@ class DriftCheckWorker:
         return self.agenda_checklist_live if self.agenda_checklist_live else self.agenda_checklist_file
 
     # ---------- 레디스 읽기 (기존) ----------
-    async def _get_current_agenda(self) -> Tuple[str, int, str, str]:
-        h = await self.redis.hgetall(self.agenda_current_key)
-        agenda_id = _decode(h.get(b"agenda_id") if b"agenda_id" in h else h.get("agenda_id"))
-        version = _to_int(_decode(h.get(b"version") if b"version" in h else h.get("version")), 0)
-        title = _decode(h.get(b"title") if b"title" in h else h.get("title"))
-        desc = _decode(h.get(b"desc") if b"desc" in h else h.get("desc"))
-        return agenda_id, version, title, desc
+    async def _get_current_agenda_text(self) -> str:
+        s = await self.redis.get(self.now_agenda_key)  # decode_responses=True이면 str
+        return (s or "").strip()
 
     async def _get_state(self) -> Dict[str, str]:
-        h = await self.redis.hgetall(self.state_key)
-        out = {}
-        for k, v in h.items():
-            out[_decode(k)] = _decode(v)
-        return out
+        return await self.redis.hgetall(self.state_key)
 
     async def _set_state(self, updates: Dict[str, str]):
         if updates:
@@ -360,19 +326,15 @@ class DriftCheckWorker:
         last_bucket_end: Optional[int] = None
 
         for _id, fields in items:
-            summary = _decode(fields.get(b"summary") if b"summary" in fields else fields.get("summary")).strip()
+            summary = str(fields.get("summary", "")).strip()
             if not summary:
                 continue
 
-            start_raw = fields.get(b"bucket_start") if b"bucket_start" in fields else fields.get("bucket_start")
-            end_raw = fields.get(b"bucket_end") if b"bucket_end" in fields else fields.get("bucket_end")
-            if start_raw is None:
-                start_raw = fields.get(b"ts_start") if b"ts_start" in fields else fields.get("ts_start")
-            if end_raw is None:
-                end_raw = fields.get(b"ts_end") if b"ts_end" in fields else fields.get("ts_end")
+            start_raw = fields.get("bucket_start", fields.get("ts_start"))
+            end_raw   = fields.get("bucket_end",   fields.get("ts_end"))
 
-            bucket_start = _to_int(_decode(start_raw), 0)
-            bucket_end = _to_int(_decode(end_raw), 0)
+            bucket_start = _to_int(start_raw, 0)
+            bucket_end   = _to_int(end_raw, 0)
             if bucket_end:
                 last_bucket_end = bucket_end
 
@@ -384,10 +346,8 @@ class DriftCheckWorker:
         return summaries, last_bucket_end
 
     def _audio_sec_from_fields(self, fields) -> int:
-        start_raw = fields.get(b"start_cs") if b"start_cs" in fields else fields.get("start_cs")
-        end_raw = fields.get(b"end_cs") if b"end_cs" in fields else fields.get("end_cs")
-        start_cs = _to_int(_decode(start_raw), 0)
-        end_cs = _to_int(_decode(end_raw), 0)
+        start_cs = _to_int(fields.get("start_cs", 0), 0)
+        end_cs   = _to_int(fields.get("end_cs", 0), 0)
         audio_cs = end_cs if end_cs > 0 else start_cs
         if audio_cs <= 0:
             return 0
@@ -406,6 +366,7 @@ class DriftCheckWorker:
         lines: List[str] = []
         min_sec: Optional[int] = None
         max_sec: Optional[int] = None
+
         for _id, fields in entries:
             audio_sec = self._audio_sec_from_fields(fields)
             if audio_sec == 0:
@@ -416,7 +377,7 @@ class DriftCheckWorker:
                 max_sec = audio_sec
             min_sec = audio_sec
 
-            text = _decode(fields.get(b"text") if b"text" in fields else fields.get("text")).strip()
+            text = str(fields.get("text", "")).strip()
             if text:
                 lines.append(text)
 
@@ -491,10 +452,17 @@ class DriftCheckWorker:
                 return
             self._initial_warmup_done = True
 
-        # agenda current hash는 계속 참고(agenda_id/version 동기화용)
-        agenda_id, agenda_ver, agenda_title, agenda_desc = await self._get_current_agenda()
-        agenda_id = agenda_id or (self.agenda_live_meta.get("agenda_id") if self.agenda_live_meta else "") or "unknown"
+        # --- (A) 현재 안건은 문자열 GET 기반 ---
+        # meeting:{meeting_id}:now_agenda 에 들어있는 문자열
+        agenda_text = await self._get_current_agenda_text()
+        agenda_text = (agenda_text or "").strip()
 
+        # agenda:stream에서 막 들어온 이벤트가 있으면 meta에 title/msg_id가 있음(네가 watch에서 세팅해야 함)
+        agenda_title = agenda_text or (self.agenda_live_meta.get("title") if self.agenda_live_meta else "") or "unknown"
+        agenda_desc = ""  # 지금 생성기 형식엔 desc 없음
+        agenda_id = agenda_title  # ID가 없으니 문자열 자체를 ID처럼 씀(프론트에서도 이걸로 충분)
+
+        # --- (B) 이전 상태 읽기 ---
         st = await self._get_state()
         prev_state = st.get("state", "ON_TRACK")
         if prev_state == "SUSPECT":
@@ -502,15 +470,25 @@ class DriftCheckWorker:
         if prev_state not in {"ON_TRACK", "OFF_TRACK"}:
             prev_state = "ON_TRACK"
 
-        # 아젠다 변경 이벤트를 받았으면, 이전 상태를 ON_TRACK 기준으로 리셋(이벤트 노이즈 줄이기)
+        # --- (C) 안건 변경 감지/리셋 로직 ---
+        # version이 없으므로 agenda_version_seen 같은 로직은 폐기
+        # 대신 agenda:stream의 msg_id를 state에 저장하고, 바뀌면 ON_TRACK로 리셋
+        current_msg_id = ""
+        if self.agenda_live_meta:
+            current_msg_id = str(self.agenda_live_meta.get("msg_id", "")).strip()
+
+        seen_msg_id = str(st.get("agenda_msg_id_seen", "")).strip()
+
+        # 1) 새 아젠다 이벤트를 받았으면 리셋 (노이즈 줄이는 용도)
         if self._agenda_dirty:
             prev_state = "ON_TRACK"
             self._agenda_dirty = False
 
-        agenda_seen = _to_int(st.get("agenda_version_seen", "0"), 0)
-        if agenda_ver != 0 and agenda_seen != agenda_ver:
+        # 2) 혹시 _agenda_dirty 플래그가 누락돼도 msg_id 변경으로 리셋 가능
+        if current_msg_id and current_msg_id != seen_msg_id:
             prev_state = "ON_TRACK"
 
+        # --- (D) 5분 요약 + 최근 raw 발화 구성 ---
         mem_5m, last_bucket_end = await self._get_all_rollup_5m()
         latest_audio_sec = await self._get_latest_audio_sec()
         if latest_audio_sec <= 0:
@@ -520,7 +498,7 @@ class DriftCheckWorker:
         raw_lines, raw_min_sec, raw_max_sec = await self._get_recent_final_raw_lines(cutoff_audio_sec)
         evidence_raw = build_context_window_text(raw_lines, max_chars=2500)
 
-        # ✅ 여기서 "최신 아젠다(스트림)" 체크리스트를 우선 사용
+        # 최신 아젠다(스트림) 체크리스트 우선 (너 구조에선 보통 [agenda_title] 형태일 것)
         effective_checklist = self._get_effective_checklist()
 
         llm_res = await call_llm_judge(
@@ -532,6 +510,7 @@ class DriftCheckWorker:
 
         new_state = "OFF_TRACK" if llm_res.status == "OFF_TOPIC" else "ON_TRACK"
 
+        # OFF_TOPIC 윈도우 기록
         if llm_res.status == "OFF_TOPIC" and raw_min_sec and raw_max_sec:
             await self._record_offtopic_window(
                 raw_min_sec,
@@ -546,32 +525,44 @@ class DriftCheckWorker:
                 },
             )
 
+        # 예전 카운터 필드 제거(있으면)
         if any(k in st for k in ("low_count", "high_count", "gate_score")):
             await self.redis.hdel(self.state_key, "low_count", "high_count", "gate_score")
 
+        # --- (E) 상태 저장 ---
         state_updates = {
             "state": new_state,
             "last_checked_ts": str(now_ts),
-            "agenda_version_seen": str(agenda_ver),
             "sensitivity": self.sensitivity,
             "summary_count": str(len(mem_5m)),
             "last_llm_status": llm_res.status,
             "last_llm_risk": str(llm_res.risk_score),
             "last_llm_confidence": f"{llm_res.confidence:.3f}",
             "agenda_checklist_source": "LIVE" if self.agenda_checklist_live else "FILE",
+
+            # ✅ version 대신 msg_id 저장
+            "agenda_msg_id_seen": current_msg_id,
+
+            # 디버깅/표시용(있으면 편함)
+            "agenda_title_seen": agenda_title,
         }
         await self._set_state(state_updates)
 
+        # --- (F) 상태 전이 이벤트 ---
         if new_state != prev_state:
             payload = {
                 "type": "AGENDA_DRIFT",
                 "meetingId": self.meeting_id,
+
+                # 지금 구조에서는 사실상 "현재 안건 문자열"
                 "agendaId": agenda_id,
+
                 "state": new_state,
                 "prevState": prev_state,
                 "ts": now_ts,
                 "sensitivity": self.sensitivity,
                 "summaryCount": len(mem_5m),
+
                 "status": llm_res.status,
                 "riskScore": llm_res.risk_score,
                 "confidence": llm_res.confidence,
@@ -580,6 +571,7 @@ class DriftCheckWorker:
                 "currentTopic": llm_res.current_topic,
                 "recoverySuggestion": llm_res.recovery_suggestion,
                 "offTopic": llm_res.status == "OFF_TOPIC",
+
                 "agendaTitle": agenda_title,
                 "agendaDesc": agenda_desc,
                 "agendaLiveMeta": self.agenda_live_meta,
@@ -587,6 +579,7 @@ class DriftCheckWorker:
             await self._publish_event(payload)
             if new_state == "OFF_TRACK" or prev_state == "OFF_TRACK":
                 await self._record_transition_event(payload)
+
 
     async def run_forever(self):
         # ✅ 아젠다 스트림 감시 태스크를 함께 실행

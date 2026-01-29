@@ -72,10 +72,10 @@ async def summarize_text_stub(text: str) -> Tuple[str, List[str]]:
         api_key = os.getenv("GMS_KEY")
         if not api_key:
             raise ValueError("GMS_KEY not found in environment variables")
-        print(f"5분 요약 api호출!!! {datetime.now(timezone.utc).isoformat()}")
+        print(f"5분 요약 api호출!!! {datetime.now().isoformat()}")
         global api_call_time
         api_call_time += 1
-        print(f"[Rollup5mBucketWorker] API Call Count: {api_call_time}")
+        print(f"[5분 요약] API Call Count: {api_call_time}")
         
         
         url = "https://gms.ssafy.io/gmsapi/api.openai.com/v1/chat/completions"
@@ -167,7 +167,6 @@ class Rollup5mBucketWorker:
         self.final_stream_key = f"stt:{meeting_id}:final:stream"
         self.rollup_5m_key = f"meeting:{meeting_id}:mem:rollup:5m"
         self.offtopic_stream_key = f"meeting:{meeting_id}:drift:offtopic:stream"
-        self.rollup_5m_key = f"summary:{meeting_id}:mem:rollup:5m"
 
         # 마지막으로 확정된 버킷 시작 시각(회의 시간, 초)
         # 최초 버킷(0~bucket_sec)을 건너뛰지 않도록 음수로 초기화
@@ -254,17 +253,22 @@ class Rollup5mBucketWorker:
                 break
             if audio_sec >= bucket_end:
                 continue
-            if offtopic_intervals and self._is_offtopic(audio_sec, offtopic_intervals):
-                continue
+            # if offtopic_intervals and self._is_offtopic(audio_sec, offtopic_intervals):
+            #     continue
 
             speaker_raw = fields.get(b"speaker") if b"speaker" in fields else fields.get("speaker")
             start_raw = fields.get(b"start_cs") if b"start_cs" in fields else fields.get("start_cs")
             end_raw = fields.get(b"end_cs") if b"end_cs" in fields else fields.get("end_cs")
             text_raw = fields.get(b"text") if b"text" in fields else fields.get("text")
+            is_off = offtopic_intervals and self._is_offtopic(audio_sec, offtopic_intervals)
 
             text = _decode(text_raw).strip()
             if not text:
                 continue
+
+            if is_off:
+                text = f"[OFF_TOPIC] {text}"
+
 
             segs.append(
                 FinalSeg(
@@ -356,17 +360,17 @@ class Rollup5mBucketWorker:
             await asyncio.sleep(self.tick_every_sec)
 
 
-# async def main():
-#     redis = Redis(host="localhost", port=6379, decode_responses=False)
-#     worker = Rollup5mBucketWorker(
-#         redis,
-#         meeting_id="dev-meeting",
-#         tick_every_sec=5,
-#         bucket_sec=300,
-#         finalize_delay_sec=5,
-#     )
-#     await worker.run_forever()
+async def main():
+    redis = Redis(host="localhost", port=6379, decode_responses=False)
+    worker = Rollup5mBucketWorker(
+        redis,
+        meeting_id="dev-meeting",
+        tick_every_sec=5,
+        bucket_sec=300,
+        finalize_delay_sec=5,
+    )
+    await worker.run_forever()
 
 
-# if __name__ == "__main__":
-#     asyncio.run(main())
+if __name__ == "__main__":
+    asyncio.run(main())
