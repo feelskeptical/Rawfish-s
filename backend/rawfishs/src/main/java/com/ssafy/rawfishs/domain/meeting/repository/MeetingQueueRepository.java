@@ -28,7 +28,7 @@ public class MeetingQueueRepository {
 
     //  Key 생성
     public static String getMeetingQueueKey(Long meetingId) {
-        return String.format(MEETING_QUEUE_REDIS_KEY, meetingId);
+        return String.format(MEETING_QUEUE_KEY, meetingId);
     }
 
     //  Value 생성

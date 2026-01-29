@@ -19,7 +19,7 @@ public class CurrentMeetingParticipantRepository {
     private final RedisOperator redisOperator;
 
     public static String getMeetingUserKey(Long meetingId, Long userId) {
-        return String.format(MEETING_USER_REDIS_KEY, meetingId, userId);
+        return String.format(MEETING_USER_KEY, meetingId, userId);
     }
 
     public static String getUserCurrentMeetingKey(Long userId) {
@@ -27,7 +27,7 @@ public class CurrentMeetingParticipantRepository {
     }
 
     public static String getMeetingParticipantsKey(Long meetingId) {
-        return String.format(MEETING_PARTICIPANTS_REDIS_KEY, meetingId);
+        return String.format(MEETING_PARTICIPANTS_KEY, meetingId);
     }
 
     public Long getUserCurrentMeetingId(Long userId) {
