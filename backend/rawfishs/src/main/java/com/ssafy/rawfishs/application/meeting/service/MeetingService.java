@@ -107,12 +107,12 @@ public class MeetingService {
         Long joinUserId = userId;
         if (isGuest) {
             joinUserId = generateGuestUserId();
-            saveGuestParticipantCache(meetingId, joinUserId, request.nickname());
         } else {
             User user = userRepository.findById(userId)
                     .orElseThrow(() -> new BusinessException(ErrorType.USER_NOT_FOUND));
-            saveParticipantCacheForJoin(meetingId, user, request.nickname(), false);
+            joinUserId = user.getId();
         }
+        saveParticipantCacheForJoin(meetingId, joinUserId, request.nickname(), isGuest);
 
         String token = createToken(meeting.getTitle(), request.nickname());
 
@@ -166,7 +166,7 @@ public class MeetingService {
     }
 
     private void saveHostParticipantCache(Long meetingId, User user, String nickname) {
-        saveParticipantCache(meetingId, user, nickname, UserType.USER, ParticipantType.HOST);
+        saveParticipantCache(meetingId, user.getId(), nickname, UserType.USER, ParticipantType.HOST);
     }
 
     private String findHostNicknameFromCache(Long meetingId) {
@@ -184,29 +184,18 @@ public class MeetingService {
         return null;
     }
 
-    public void saveParticipantCacheForJoin(Long meetingId, User user, String nickname, boolean isGuest) {
+    public void saveParticipantCacheForJoin(Long meetingId, Long userId, String nickname, boolean isGuest) {
         UserType userType = isGuest ? UserType.GUEST : UserType.USER;
-        saveParticipantCache(meetingId, user, nickname, userType, ParticipantType.PARTICIPANT);
+        saveParticipantCache(meetingId, userId, nickname, userType, ParticipantType.PARTICIPANT);
     }
 
-    private void saveParticipantCache(Long meetingId, User user, String nickname, UserType userType, ParticipantType participantType) {
+    private void saveParticipantCache(Long meetingId, Long userId, String nickname, UserType userType, ParticipantType participantType) {
         currentMeetingParticipantRepository.saveMeetingParticipant(
                 meetingId,
-                user.getId(),
+                userId,
                 nickname,
                 userType.name(),
                 participantType.name(),
-                MEETING_CACHE_TTL
-        );
-    }
-
-    private void saveGuestParticipantCache(Long meetingId, Long guestUserId, String nickname) {
-        currentMeetingParticipantRepository.saveMeetingParticipant(
-                meetingId,
-                guestUserId,
-                nickname,
-                UserType.GUEST.name(),
-                ParticipantType.PARTICIPANT.name(),
                 MEETING_CACHE_TTL
         );
     }
