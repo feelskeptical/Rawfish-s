@@ -69,17 +69,24 @@ const JoinMeetingPage = () => {
 
     try {
       // Call API to validate meeting code
-      await meetingService.joinMeeting(formData.meetingCode);
+      const meetingInfo = await meetingService.joinMeeting(
+        formData.meetingCode,
+        formData.nickname,
+      );
 
       // Save nickname to localStorage (for guest users)
       if (!isLoggedIn) {
         localStorage.setItem('guestNickname', formData.nickname);
       }
 
+      const meetingId = meetingInfo?.meetingId ?? meetingInfo?.id;
+      const meetingCode = meetingInfo?.joinCode || meetingInfo?.code || formData.meetingCode;
+
       // Navigate to media setup page first
       navigate('/media-setup', {
         state: {
-          meetingCode: formData.meetingCode,
+          meetingCode,
+          meetingId,
           nickname: formData.nickname,
         },
       });

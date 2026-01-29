@@ -1,4 +1,4 @@
-﻿import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef } from "react";
 import { useNavigate, useLocation } from "react-router-dom";
 import {
   Box,
@@ -58,7 +58,14 @@ const MediaSetupPage = () => {
   const { meetingCode, nickname, token, roomUrl, isHost, isFirstJoin } =
     location.state || {};
 
-  console.log('🔍 MediaSetupPage received:', { meetingCode, nickname, token, roomUrl, isHost, isFirstJoin });
+  console.log("🔍 MediaSetupPage received:", {
+    meetingCode,
+    nickname,
+    token,
+    roomUrl,
+    isHost,
+    isFirstJoin,
+  });
 
   useEffect(() => {
     initializeMedia();
@@ -449,7 +456,15 @@ const MediaSetupPage = () => {
       }),
     );
 
-    console.log('🔍 MediaSetupPage navigating with:', { nickname, videoEnabled, audioEnabled, token, roomUrl, isHost, isFirstJoin });
+    console.log("🔍 MediaSetupPage navigating with:", {
+      nickname,
+      videoEnabled,
+      audioEnabled,
+      token,
+      roomUrl,
+      isHost,
+      isFirstJoin,
+    });
 
     // Navigate to meeting room
     navigate(`/meeting/${meetingCode}`, {
