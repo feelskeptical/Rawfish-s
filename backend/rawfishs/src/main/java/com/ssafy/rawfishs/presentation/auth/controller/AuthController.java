@@ -68,4 +68,13 @@ public class AuthController implements AuthApi {
                 .header(SET_COOKIE, cookie.toString())
                 .body(SuccessResponse.ok());
     }
+
+    public static ResponseEntity<?> buildTokenResponse(JwtTokenDto jwtTokenDto, Object body) {
+        ResponseCookie cookie = CookieUtil.createCookie(REFRESH_TOKEN_COOKIE_KEY, jwtTokenDto.refreshToken(), Duration.ofDays(7).toSeconds());
+
+        return ResponseEntity.ok()
+                .header(AUTHORIZATION, ACCESS_TOKEN_HEADER_PREFIX + jwtTokenDto.accessToken())
+                .header(SET_COOKIE, cookie.toString())
+                .body(body);
+    }
 }
