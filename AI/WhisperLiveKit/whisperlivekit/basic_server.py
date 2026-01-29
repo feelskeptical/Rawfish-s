@@ -13,16 +13,16 @@ import redis.asyncio as redis
 from whisperlivekit.redis_client import RedisClient
 from whisperlivekit.stt_stream_publisher import STTStreamPublisher
 
-# redis_client = RedisClient(
-#     host=os.getenv("REDIS_HOST", "localhost"),
-#     port=int(os.getenv("REDIS_PORT", "6379")),
-# )
+redis_client = RedisClient(
+    host=os.getenv("REDIS_HOST", "localhost"),
+    port=int(os.getenv("REDIS_PORT", "6379")),
+)
 
 # 외부 레디스 연결
-redis_client = redis.from_url(
-    os.environ["REDIS_URL"],
-    decode_responses=True
-)
+# redis_client = redis.from_url(
+#     os.environ["REDIS_URL"],
+#     decode_responses=True
+# )
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s - %(levelname)s - %(message)s")
 logging.getLogger().setLevel(logging.WARNING)
@@ -68,10 +68,14 @@ async def handle_websocket_results(websocket, results_generator):
         logger.exception(f"Error in WebSocket results handler: {e}")
 
 
+"""
+여기서 웹소켓으로 음성 받음
+meeting_id는 각 회의 고유번호 넣으면 됨. 이 값으로 redis에 넣을 키 만듬. 지금은 하드코딩으로 박혀있음.
+"""
 @app.websocket("/asr")
 async def websocket_endpoint(websocket: WebSocket):
     global transcription_engine
-    audio_processor = AudioProcessor(
+    audio_processor = AudioProcessor( 
         transcription_engine=transcription_engine,
     )
     await websocket.accept()

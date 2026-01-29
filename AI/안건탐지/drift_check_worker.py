@@ -1,18 +1,20 @@
-# drift_check_worker.py
+﻿# --- (기존 import들 그대로) ---
 import asyncio
 import json
+import os
 import time
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Dict, List, Optional, Tuple
 
+import httpx
+from dotenv import load_dotenv
 from redis.asyncio import Redis
-"""
-아래 코드는 LLM 호출 부분을 stub로 뺐다.
-너가 쓰는 LLM API(오픈AI든 사내든) 붙일 때는 call_llm_judge()만 바꾸면 된다.
-"""
+
+load_dotenv()
 
 # -------------------------
-# Data models
+# (기존 dataclass들 그대로)
 # -------------------------
 @dataclass
 class FinalSeg:
@@ -25,15 +27,17 @@ class FinalSeg:
 
 @dataclass
 class LLMJudgeResult:
-    off_topic: bool
-    current_topic: str
-    why: str
+    status: str
+    risk_score: int
     confidence: float
+    reason: str
+    message: str
+    current_topic: str
     recovery_suggestion: str
 
 
 # -------------------------
-# Helpers
+# (기존 헬퍼들 그대로)
 # -------------------------
 def _decode(x) -> str:
     if x is None:
@@ -48,6 +52,36 @@ def _to_int(x, default=0) -> int:
         return int(x)
     except Exception:
         return default
+
+
+def normalize_sensitivity(value: str) -> str:
+    v = (value or "").strip().lower()
+    if v in {"low", "l", "weak"}:
+        return "LOW"
+    if v in {"high", "h", "strong"}:
+        return "HIGH"
+    return "MEDIUM"
+
+
+def load_agenda_checklist(path: Path) -> List[str]:
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except Exception:
+        return []
+    raw = data.get("agenda_checklist", [])
+    items: List[str] = []
+    for item in raw:
+        text = str(item).strip()
+        if text:
+            items.append(text)
+    return items
+
+
+def build_summary_context(summaries: List[str]) -> str:
+    if not summaries:
+        return ""
+    lines = [f"{idx + 1}. {s}" for idx, s in enumerate(summaries)]
+    return "\n".join(lines)
 
 
 def build_context_window_text(lines: List[str], max_chars: int = 2500) -> str:
@@ -65,42 +99,107 @@ def build_context_window_text(lines: List[str], max_chars: int = 2500) -> str:
 
 
 # -------------------------
-# LLM (stub)
+# (기존 LLM 호출 그대로)
 # -------------------------
-async def call_llm_judge_stub(
-    agenda_title: str,
-    agenda_desc: str,
-    mem_5m: List[str],
-    mem_1m: str,
-    evidence_raw: str,
+async def call_llm_judge(
+    agenda_checklist: List[str],
+    summaries_5m: List[str],
+    recent_raw: str,
+    sensitivity: str,
 ) -> LLMJudgeResult:
-    """
-    실제 LLM API로 교체할 부분.
-    지금은 테스트용으로 '키워드가 거의 없으면 off-topic' 같은 가짜 로직.
-    """
-    # 매우 거친 더미 판정: agenda_title 단어가 evidence에 없으면 off-topic으로 치자(테스트용)
-    off = (agenda_title.strip() and agenda_title.strip() not in evidence_raw)
+    api_key = os.getenv("GMS_KEY")
+    if not api_key:
+        raise ValueError("GMS_KEY not found in environment variables")
+
+    agenda_text = "\n".join(f"- {item}" for item in agenda_checklist) if agenda_checklist else "(비어 있음)"
+    summaries_text = build_summary_context(summaries_5m) or "(비어 있음)"
+    raw_text = recent_raw.strip() or "(비어 있음)"
+
+    system_prompt = (
+        "당신은 AI 회의 진행자다. 아래 안건 체크리스트 기준으로 현재 발화가 "
+        "안건에서 벗어났는지 판단하라. 현재 안건은 제공되지 않는다. "
+        "5분 요약은 배경, 최근 raw 발화는 최신 증거로 사용한다.\n\n"
+        f"민감도: {sensitivity}\n"
+        "LOW: 가벼운 잡담 허용. MEDIUM: 보통 수준. HIGH: 엄격하게 이탈을 판정.\n\n"
+        "반드시 아래 키를 가진 JSON 객체만 반환하라:\n"
+        "- status: ON_TRACK | TRANSITION | OFF_TOPIC\n"
+        "- risk_score: 0-100 (높을수록 이탈)\n"
+        "- confidence: 0-1\n"
+        "- reason: 짧은 근거 설명\n"
+        "- message: 사용자용 안내 문구\n"
+        "- current_topic: 현재 대화 주제 요약\n"
+        "- recovery_suggestion: 안건 복귀 제안\n"
+        "정보가 부족하면 TRANSITION으로 판단하고 confidence를 낮게 설정하라."
+    )
+
+    user_prompt = (
+        "[안건 체크리스트]\n"
+        f"{agenda_text}\n\n"
+        "[5분 요약]\n"
+        f"{summaries_text}\n\n"
+        "[마지막 요약 이후 최근 Raw 발화]\n"
+        f"{raw_text}"
+    )
+
+    headers = {
+        "Content-Type": "application/json",
+        "Authorization": f"Bearer {api_key}",
+    }
+    data = {
+        "model": "gpt-4o-mini",
+        "messages": [
+            {"role": "developer", "content": system_prompt},
+            {"role": "user", "content": user_prompt},
+        ],
+        "response_format": {"type": "json_object"},
+        "temperature": 0.2,
+    }
+
+    async with httpx.AsyncClient() as client:
+        response = await client.post(
+            "https://gms.ssafy.io/gmsapi/api.openai.com/v1/chat/completions",
+            headers=headers,
+            json=data,
+            timeout=40.0,
+        )
+        response.raise_for_status()
+        result = response.json()
+        content = result["choices"][0]["message"]["content"]
+
+    try:
+        parsed = json.loads(content)
+    except Exception:
+        parsed = {}
+
+    status = str(parsed.get("status", "TRANSITION")).upper()
+    if status not in {"ON_TRACK", "TRANSITION", "OFF_TOPIC"}:
+        status = "TRANSITION"
+
+    risk_score = int(_to_int(parsed.get("risk_score", 50), 50))
+    confidence = float(parsed.get("confidence", 0.3))
+    reason = str(parsed.get("reason", "")).strip()
+    message = str(parsed.get("message", "")).strip()
+    current_topic = str(parsed.get("current_topic", "")).strip()
+    recovery_suggestion = str(parsed.get("recovery_suggestion", "")).strip()
+
     return LLMJudgeResult(
-        off_topic=off,
-        current_topic=("안건과 무관한 다른 이야기" if off else "선택 안건 관련 논의"),
-        why=("최근 발화 근거 기반(더미)" if evidence_raw else "근거 부족(더미)"),
-        confidence=(0.6 if off else 0.7),
-        recovery_suggestion=("다시 안건으로 돌아가겠습니다." if off else "계속 진행하겠습니다."),
+        status=status,
+        risk_score=risk_score,
+        confidence=confidence,
+        reason=reason,
+        message=message,
+        current_topic=current_topic,
+        recovery_suggestion=recovery_suggestion,
     )
 
 
 # -------------------------
-# Drift worker
+# 드리프트 워커 (수정)
 # -------------------------
 class DriftCheckWorker:
     """
-    1분마다:
-    - current agenda 읽기
-    - mem(1m/5m) 읽기
-    - final raw 증거 읽기
-    - 게이트 -> 필요 시 LLM
-    - 상태 머신 업데이트
-    - 상태 변경 시 이벤트 발행
+    - agenda:stream을 감시해서 최신 아젠다(특히 checklist)를 워커에 반영
+    - tick_once()는 최신 아젠다 기준으로 LLM 판단
     """
 
     def __init__(
@@ -108,9 +207,12 @@ class DriftCheckWorker:
         redis: Redis,
         meeting_id: str,
         every_sec: int = 60,
-        lookback_raw_sec: int = 60,
+        lookback_raw_sec: int = 300,
         max_read_final: int = 800,
         lock_ttl_sec: int = 50,
+        sensitivity: str = "medium",
+        warmup_sec: int = 300,
+        agenda_path: Optional[str] = None,
     ):
         self.redis = redis
         self.meeting_id = meeting_id
@@ -119,25 +221,111 @@ class DriftCheckWorker:
         self.max_read_final = max_read_final
         self.lock_ttl_sec = lock_ttl_sec
 
-        # Keys
+        # warmup은 "초기 1회"만 적용 (아젠다 바뀔 때마다 다시 5분 대기시키지 않음)
+        self.warmup_sec = warmup_sec
+        self.started_at = int(time.time())
+        self._initial_warmup_done = False
+
+        self.sensitivity = normalize_sensitivity(sensitivity)
+
+        # (fallback) 파일 기반 체크리스트
+        self.agenda_path = Path(agenda_path) if agenda_path else Path(__file__).with_name("agenda.txt")
+        self.agenda_checklist_file = load_agenda_checklist(self.agenda_path)
+
+        # (primary) 스트림으로 받은 최신 체크리스트
+        self.agenda_checklist_live: List[str] = []
+        self.agenda_live_meta: Dict[str, str] = {}
+        self._agenda_dirty = False  # 새 아젠다 이벤트 수신했는지 플래그
+        self._agenda_stream_last_id = "$"  # "$"면 지금 이후 새 메시지만
+
+        # 키
         self.final_stream_key = f"stt:{meeting_id}:final:stream"
         self.rollup_1m_key = f"meeting:{meeting_id}:mem:rollup:1m"
         self.rollup_5m_key = f"meeting:{meeting_id}:mem:rollup:5m"
         self.agenda_current_key = f"meeting:{meeting_id}:agenda:current"
+        self.agenda_stream_key = f"meeting:{meeting_id}:agenda:stream"  # <-- 추가 :contentReference[oaicite:1]{index=1}
+
         self.state_key = f"meeting:{meeting_id}:drift:state"
         self.events_channel = f"meeting:{meeting_id}:events"
+        self.events_stream_key = f"meeting:{meeting_id}:drift:events:stream"
+        self.offtopic_stream_key = f"meeting:{meeting_id}:drift:offtopic:stream"
         self.lock_key = f"meeting:{meeting_id}:drift:lock"
 
-        # 상태 머신 파라미터(시작값)
-        self.enter_suspect_score = 0.35  # 게이트 점수 낮으면 suspect
-        self.enter_off_count = 2         # suspect 연속 2회면 OFF 판정(LLM로 확정)
-        self.exit_on_high_count = 2      # high 2회면 복귀
+    # ---------- agenda stream 감시 (추가) ----------
+    def _parse_checklist_from_fields(self, fields: dict) -> list[str]:
+        raw = fields.get("agenda") or fields.get("checklist") or fields.get("items")
+        if not raw:
+            return []
 
-    # ---------- Redis reads ----------
+        s = str(raw).strip()
+        if not s:
+            return []
+
+        try:
+            obj = json.loads(s)
+            if isinstance(obj, list):
+                return [str(x).strip() for x in obj if str(x).strip()]
+        except Exception:
+            pass
+
+        if "\n" in s:
+            parts = [p.strip("- ").strip() for p in s.splitlines()]
+        else:
+            parts = [p.strip() for p in s.split(",")]
+        return [p for p in parts if p]
+
+
+    async def watch_agenda_stream(self):
+        """
+        meeting:{meeting_id}:agenda:stream을 xread로 감시.
+        새 이벤트 수신 시 self.agenda_checklist_live / meta 갱신.
+        """
+        while True:
+            try:
+                # block ms: 취소(cancellation) 가능하도록 무한(0) 대신 적당히 준다
+                resp = await self.redis.xread(
+                    {self.agenda_stream_key: self._agenda_stream_last_id},
+                    count=10,
+                    block=10_000,
+                )
+                if not resp:
+                    continue
+
+                for _stream, messages in resp:
+                    for msg_id, fields in messages:
+                        self._agenda_stream_last_id = msg_id
+
+                        checklist = self._parse_checklist_from_fields(fields)
+                        print("[agenda-watch] 새 아젠다!!!감지!!:", checklist)
+
+                        # 메타도 같이 저장(있으면)
+                        agenda_id = _decode(fields.get(b"agenda_id") if b"agenda_id" in fields else fields.get("agenda_id"))
+                        version = _decode(fields.get(b"version") if b"version" in fields else fields.get("version"))
+                        title = _decode(fields.get(b"title") if b"title" in fields else fields.get("title"))
+                        desc = _decode(fields.get(b"desc") if b"desc" in fields else fields.get("desc"))
+
+                        # checklist가 비어도 "아젠다 변경"은 의미 있을 수 있음.
+                        self.agenda_checklist_live = checklist
+                        self.agenda_live_meta = {
+                            "agenda_id": agenda_id,
+                            "version": version,
+                            "title": title,
+                            "desc": desc,
+                            "msg_id": _decode(msg_id),
+                        }
+                        self._agenda_dirty = True
+            except asyncio.CancelledError:
+                raise
+            except Exception as e:
+                print("[agenda-watch] error:", repr(e))
+                await asyncio.sleep(1)
+
+    def _get_effective_checklist(self) -> List[str]:
+        # live가 있으면 live 우선. 없으면 파일 fallback.
+        return self.agenda_checklist_live if self.agenda_checklist_live else self.agenda_checklist_file
+
+    # ---------- 레디스 읽기 (기존) ----------
     async def _get_current_agenda(self) -> Tuple[str, int, str, str]:
-        """
-        returns: (agenda_id, version, title, desc)
-        """
         h = await self.redis.hgetall(self.agenda_current_key)
         agenda_id = _decode(h.get(b"agenda_id") if b"agenda_id" in h else h.get("agenda_id"))
         version = _to_int(_decode(h.get(b"version") if b"version" in h else h.get("version")), 0)
@@ -147,228 +335,223 @@ class DriftCheckWorker:
 
     async def _get_state(self) -> Dict[str, str]:
         h = await self.redis.hgetall(self.state_key)
-        # decode to str
         out = {}
         for k, v in h.items():
             out[_decode(k)] = _decode(v)
         return out
 
     async def _set_state(self, updates: Dict[str, str]):
-        if not updates:
-            return
-        await self.redis.hset(self.state_key, mapping=updates)
+        if updates:
+            await self.redis.hset(self.state_key, mapping=updates)
 
-    async def _get_latest_rollup_1m(self) -> str:
-        items = await self.redis.xrevrange(self.rollup_1m_key, max="+", min="-", count=1)
-        if not items:
-            return ""
-        _id, fields = items[0]
-        summary = _decode(fields.get(b"summary") if b"summary" in fields else fields.get("summary"))
-        return summary.strip()
+    async def _get_all_rollup_5m(self) -> Tuple[List[str], Optional[int]]:
+        items = await self.redis.xrange(self.rollup_5m_key, min="-", max="+")
+        summaries: List[str] = []
+        last_bucket_end: Optional[int] = None
 
-    async def _get_latest_rollup_5m(self, count: int = 2) -> List[str]:
-        items = await self.redis.xrevrange(self.rollup_5m_key, max="+", min="-", count=count)
-        out: List[str] = []
-        for _id, fields in reversed(items):  # 오래된 것부터
+        for _id, fields in items:
             summary = _decode(fields.get(b"summary") if b"summary" in fields else fields.get("summary")).strip()
-            if summary:
-                out.append(summary)
-        return out
+            if not summary:
+                continue
 
-    async def _get_recent_final_raw_lines(self, now_ts: int) -> List[str]:
-        """
-        final_stream에서 최근 lookback_raw_sec 내 text만 수집
-        전제: entry에 ts 필드가 있어야 함.
-        """
-        cutoff = now_ts - self.lookback_raw_sec
+            start_raw = fields.get(b"bucket_start") if b"bucket_start" in fields else fields.get("bucket_start")
+            end_raw = fields.get(b"bucket_end") if b"bucket_end" in fields else fields.get("bucket_end")
+            if start_raw is None:
+                start_raw = fields.get(b"ts_start") if b"ts_start" in fields else fields.get("ts_start")
+            if end_raw is None:
+                end_raw = fields.get(b"ts_end") if b"ts_end" in fields else fields.get("ts_end")
+
+            bucket_start = _to_int(_decode(start_raw), 0)
+            bucket_end = _to_int(_decode(end_raw), 0)
+            if bucket_end:
+                last_bucket_end = bucket_end
+
+            if bucket_start and bucket_end:
+                summaries.append(f"[{bucket_start}-{bucket_end}] {summary}")
+            else:
+                summaries.append(summary)
+
+        return summaries, last_bucket_end
+
+    def _audio_sec_from_fields(self, fields) -> int:
+        start_raw = fields.get(b"start_cs") if b"start_cs" in fields else fields.get("start_cs")
+        end_raw = fields.get(b"end_cs") if b"end_cs" in fields else fields.get("end_cs")
+        start_cs = _to_int(_decode(start_raw), 0)
+        end_cs = _to_int(_decode(end_raw), 0)
+        audio_cs = end_cs if end_cs > 0 else start_cs
+        if audio_cs <= 0:
+            return 0
+        return int(audio_cs // 100)
+
+    async def _get_latest_audio_sec(self) -> int:
+        items = await self.redis.xrevrange(self.final_stream_key, max="+", min="-", count=1)
+        if not items:
+            return 0
+        _id, fields = items[0]
+        return self._audio_sec_from_fields(fields)
+
+    async def _get_recent_final_raw_lines(self, cutoff_audio_sec: int) -> Tuple[List[str], int, int]:
         entries = await self.redis.xrevrange(self.final_stream_key, max="+", min="-", count=self.max_read_final)
 
         lines: List[str] = []
+        min_sec: Optional[int] = None
+        max_sec: Optional[int] = None
         for _id, fields in entries:
-            ts_raw = fields.get(b"ts") if b"ts" in fields else fields.get("ts")
-            ts = _to_int(_decode(ts_raw), 0)
-            if ts == 0:
+            audio_sec = self._audio_sec_from_fields(fields)
+            if audio_sec == 0:
                 continue
-            if ts < cutoff:
+            if audio_sec < cutoff_audio_sec:
                 break
+            if max_sec is None:
+                max_sec = audio_sec
+            min_sec = audio_sec
 
             text = _decode(fields.get(b"text") if b"text" in fields else fields.get("text")).strip()
             if text:
                 lines.append(text)
 
-        lines.reverse()  # 시간순
-        return lines
+        lines.reverse()
+        return lines, (min_sec or 0), (max_sec or 0)
 
-    # ---------- Gate ----------
-    def _cheap_gate_score(self, agenda_title: str, agenda_desc: str, mem_1m: str, raw: str) -> float:
-        """
-        임베딩이 아직 없다면: '단어 겹침' 기반의 아주 싼 점수라도 써라.
-        점수는 0~1 대충.
-        """
-        # 비교 대상 텍스트: title + desc에서 단어 뽑기
-        base = f"{agenda_title} {agenda_desc}".strip()
-        if not base:
-            return 0.0
-
-        def words(s: str) -> set:
-            # 초보용 간단 토크나이저(한글은 완벽하지 않지만 게이트로는 충분)
-            s = s.replace(",", " ").replace(".", " ").replace(":", " ").replace("/", " ")
-            return {w.strip() for w in s.split() if len(w.strip()) >= 2}
-
-        a = words(base)
-        b = words(f"{mem_1m}\n{raw}")
-        if not a or not b:
-            return 0.0
-
-        inter = len(a & b)
-        # 분모는 안건 단어 수
-        return min(1.0, inter / max(1, len(a)))
-
-    # ---------- State transition ----------
-    def _transition(
-        self,
-        prev_state: str,
-        low_count: int,
-        high_count: int,
-        gate_score: float,
-        llm_off_topic: Optional[bool],
-    ) -> Tuple[str, int, int, bool]:
-        """
-        returns: (new_state, new_low_count, new_high_count, need_llm_now?)
-        """
-        state = prev_state or "ON_TRACK"
-        need_llm = False
-
-        # 1) 게이트로 SUSPECT 누적
-        if gate_score < self.enter_suspect_score:
-            low_count += 1
-            high_count = 0
-        else:
-            high_count += 1
-            low_count = 0
-
-        # 2) 상태 전이
-        if state == "ON_TRACK":
-            if low_count >= 1:
-                state = "SUSPECT"
-                # SUSPECT 들어오면 LLM은 '바로'가 아니라 2회 연속 때 권장
-        elif state == "SUSPECT":
-            if low_count >= self.enter_off_count:
-                # 여기서 LLM으로 확정 받는 게 안정적
-                need_llm = True
-            if high_count >= 1:
-                # 한 번만 좋아져도 ON_TRACK로 돌아가는 건 취향. 여기선 1회로 복귀.
-                state = "ON_TRACK"
-                low_count = 0
-                high_count = 0
-        elif state == "OFF_TRACK":
-            # OFF_TRACK은 쉽게 복귀시키면 깜빡임. high_count 2회 추천.
-            if high_count >= self.exit_on_high_count:
-                state = "ON_TRACK"
-                low_count = 0
-                high_count = 0
-
-        # 3) LLM 결과가 있으면 반영(확정)
-        if llm_off_topic is not None:
-            if llm_off_topic:
-                state = "OFF_TRACK"
-                low_count = 0
-                high_count = 0
-            else:
-                state = "ON_TRACK"
-                low_count = 0
-                high_count = 0
-
-        return state, low_count, high_count, need_llm
-
-    # ---------- Event ----------
+    # ---------- 이벤트 (기존) ----------
     async def _publish_event(self, payload: Dict):
         await self.redis.publish(self.events_channel, json.dumps(payload, ensure_ascii=False))
 
-    # ---------- Lock ----------
+    async def _record_transition_event(self, payload: Dict):
+        event = {
+            "type": payload.get("type", "AGENDA_DRIFT"),
+            "meetingId": str(payload.get("meetingId", "")),
+            "agendaId": str(payload.get("agendaId", "")),
+            "state": str(payload.get("state", "")),
+            "prevState": str(payload.get("prevState", "")),
+            "ts": str(payload.get("ts", "")),
+            "sensitivity": str(payload.get("sensitivity", "")),
+            "summaryCount": str(payload.get("summaryCount", "")),
+        }
+        if "status" in payload:
+            event.update(
+                {
+                    "status": str(payload.get("status", "")),
+                    "riskScore": str(payload.get("riskScore", "")),
+                    "confidence": str(payload.get("confidence", "")),
+                    "reason": str(payload.get("reason", "")),
+                    "message": str(payload.get("message", "")),
+                    "currentTopic": str(payload.get("currentTopic", "")),
+                    "recoverySuggestion": str(payload.get("recoverySuggestion", "")),
+                }
+            )
+        await self.redis.xadd(self.events_stream_key, event, maxlen=2000, approximate=True)
+
+    async def _record_offtopic_window(self, start_sec: int, end_sec: int, payload: Dict):
+        if start_sec <= 0 or end_sec <= 0 or end_sec < start_sec:
+            return
+        event = {
+            "meetingId": str(payload.get("meetingId", "")),
+            "start_sec": str(start_sec),
+            "end_sec": str(end_sec),
+            "ts": str(payload.get("ts", "")),
+            "status": str(payload.get("status", "")),
+            "riskScore": str(payload.get("riskScore", "")),
+            "confidence": str(payload.get("confidence", "")),
+            "summaryCount": str(payload.get("summaryCount", "")),
+        }
+        await self.redis.xadd(self.offtopic_stream_key, event, maxlen=5000, approximate=True)
+
+    # ---------- 락 ----------
     async def _acquire_lock(self) -> bool:
-        # SET key value NX EX ttl
         ok = await self.redis.set(self.lock_key, str(int(time.time())), nx=True, ex=self.lock_ttl_sec)
         return bool(ok)
 
     async def tick_once(self):
         now_ts = int(time.time())
 
-        # 멀티 인스턴스 방지 락
         if not await self._acquire_lock():
             return
 
-        agenda_id, agenda_ver, agenda_title, agenda_desc = await self._get_current_agenda()
-        if not agenda_id:
-            # 안건 선택이 없으면 판단하지 않는다.
-            return
+        # 초기 warmup은 1회만
+        if not self._initial_warmup_done:
+            if now_ts - self.started_at < self.warmup_sec:
+                await self._set_state(
+                    {
+                        "state": "WARMUP",
+                        "warmup_until": str(self.started_at + self.warmup_sec),
+                        "last_checked_ts": str(now_ts),
+                    }
+                )
+                return
+            self._initial_warmup_done = True
 
-        # 상태 읽기
+        # agenda current hash는 계속 참고(agenda_id/version 동기화용)
+        agenda_id, agenda_ver, agenda_title, agenda_desc = await self._get_current_agenda()
+        agenda_id = agenda_id or (self.agenda_live_meta.get("agenda_id") if self.agenda_live_meta else "") or "unknown"
+
         st = await self._get_state()
         prev_state = st.get("state", "ON_TRACK")
-        low_count = _to_int(st.get("low_count", "0"), 0)
-        high_count = _to_int(st.get("high_count", "0"), 0)
-        agenda_seen = _to_int(st.get("agenda_version_seen", "0"), 0)
+        if prev_state == "SUSPECT":
+            prev_state = "ON_TRACK"
+        if prev_state not in {"ON_TRACK", "OFF_TRACK"}:
+            prev_state = "ON_TRACK"
 
-        # 안건 바뀌었으면 상태 초기화
+        # 아젠다 변경 이벤트를 받았으면, 이전 상태를 ON_TRACK 기준으로 리셋(이벤트 노이즈 줄이기)
+        if self._agenda_dirty:
+            prev_state = "ON_TRACK"
+            self._agenda_dirty = False
+
+        agenda_seen = _to_int(st.get("agenda_version_seen", "0"), 0)
         if agenda_ver != 0 and agenda_seen != agenda_ver:
             prev_state = "ON_TRACK"
-            low_count = 0
-            high_count = 0
 
-        # 메모리/근거 수집
-        mem_1m = await self._get_latest_rollup_1m()
-        mem_5m = await self._get_latest_rollup_5m(count=2)
-        raw_lines = await self._get_recent_final_raw_lines(now_ts)
+        mem_5m, last_bucket_end = await self._get_all_rollup_5m()
+        latest_audio_sec = await self._get_latest_audio_sec()
+        if latest_audio_sec <= 0:
+            return
+
+        cutoff_audio_sec = last_bucket_end if last_bucket_end else max(0, latest_audio_sec - self.lookback_raw_sec)
+        raw_lines, raw_min_sec, raw_max_sec = await self._get_recent_final_raw_lines(cutoff_audio_sec)
         evidence_raw = build_context_window_text(raw_lines, max_chars=2500)
 
-        # 게이트 점수
-        gate_score = self._cheap_gate_score(agenda_title, agenda_desc, mem_1m, evidence_raw)
+        # ✅ 여기서 "최신 아젠다(스트림)" 체크리스트를 우선 사용
+        effective_checklist = self._get_effective_checklist()
 
-        # 1차 전이(LLM 없이)
-        new_state, new_low, new_high, need_llm = self._transition(
-            prev_state=prev_state,
-            low_count=low_count,
-            high_count=high_count,
-            gate_score=gate_score,
-            llm_off_topic=None,
+        llm_res = await call_llm_judge(
+            agenda_checklist=effective_checklist,
+            summaries_5m=mem_5m,
+            recent_raw=evidence_raw,
+            sensitivity=self.sensitivity,
         )
 
-        llm_res: Optional[LLMJudgeResult] = None
+        new_state = "OFF_TRACK" if llm_res.status == "OFF_TOPIC" else "ON_TRACK"
 
-        # LLM 호출 조건:
-        # - SUSPECT에서 low_count 누적이 충분할 때
-        # - 또는 gate_score가 아주 낮을 때(원하면 추가)
-        if need_llm:
-            llm_res = await call_llm_judge_stub(
-                agenda_title=agenda_title,
-                agenda_desc=agenda_desc,
-                mem_5m=mem_5m,
-                mem_1m=mem_1m,
-                evidence_raw=evidence_raw,
-            )
-            # LLM 결과 반영
-            new_state, new_low, new_high, _ = self._transition(
-                prev_state=new_state,
-                low_count=new_low,
-                high_count=new_high,
-                gate_score=gate_score,
-                llm_off_topic=llm_res.off_topic,
+        if llm_res.status == "OFF_TOPIC" and raw_min_sec and raw_max_sec:
+            await self._record_offtopic_window(
+                raw_min_sec,
+                raw_max_sec,
+                {
+                    "meetingId": self.meeting_id,
+                    "ts": now_ts,
+                    "status": llm_res.status,
+                    "riskScore": llm_res.risk_score,
+                    "confidence": llm_res.confidence,
+                    "summaryCount": len(mem_5m),
+                },
             )
 
-        # 상태 저장
-        await self._set_state(
-            {
-                "state": new_state,
-                "low_count": str(new_low),
-                "high_count": str(new_high),
-                "last_checked_ts": str(now_ts),
-                "agenda_version_seen": str(agenda_ver),
-                "gate_score": f"{gate_score:.3f}",
-            }
-        )
+        if any(k in st for k in ("low_count", "high_count", "gate_score")):
+            await self.redis.hdel(self.state_key, "low_count", "high_count", "gate_score")
 
-        # 상태 변화가 있을 때만 이벤트 발행
+        state_updates = {
+            "state": new_state,
+            "last_checked_ts": str(now_ts),
+            "agenda_version_seen": str(agenda_ver),
+            "sensitivity": self.sensitivity,
+            "summary_count": str(len(mem_5m)),
+            "last_llm_status": llm_res.status,
+            "last_llm_risk": str(llm_res.risk_score),
+            "last_llm_confidence": f"{llm_res.confidence:.3f}",
+            "agenda_checklist_source": "LIVE" if self.agenda_checklist_live else "FILE",
+        }
+        await self._set_state(state_updates)
+
         if new_state != prev_state:
             payload = {
                 "type": "AGENDA_DRIFT",
@@ -376,33 +559,53 @@ class DriftCheckWorker:
                 "agendaId": agenda_id,
                 "state": new_state,
                 "prevState": prev_state,
-                "gateScore": gate_score,
                 "ts": now_ts,
+                "sensitivity": self.sensitivity,
+                "summaryCount": len(mem_5m),
+                "status": llm_res.status,
+                "riskScore": llm_res.risk_score,
+                "confidence": llm_res.confidence,
+                "reason": llm_res.reason,
+                "message": llm_res.message,
+                "currentTopic": llm_res.current_topic,
+                "recoverySuggestion": llm_res.recovery_suggestion,
+                "offTopic": llm_res.status == "OFF_TOPIC",
+                "agendaTitle": agenda_title,
+                "agendaDesc": agenda_desc,
+                "agendaLiveMeta": self.agenda_live_meta,
             }
-            if llm_res:
-                payload.update(
-                    {
-                        "offTopic": llm_res.off_topic,
-                        "currentTopic": llm_res.current_topic,
-                        "why": llm_res.why,
-                        "confidence": llm_res.confidence,
-                        "recoverySuggestion": llm_res.recovery_suggestion,
-                    }
-                )
             await self._publish_event(payload)
+            if new_state == "OFF_TRACK" or prev_state == "OFF_TRACK":
+                await self._record_transition_event(payload)
 
     async def run_forever(self):
-        while True:
+        # ✅ 아젠다 스트림 감시 태스크를 함께 실행
+        agenda_task = asyncio.create_task(self.watch_agenda_stream())
+        try:
+            while True:
+                try:
+                    await self.tick_once()
+                except Exception as e:
+                    print("[drift-check] error:", repr(e))
+                await asyncio.sleep(self.every_sec)
+        finally:
+            agenda_task.cancel()
             try:
-                await self.tick_once()
-            except Exception as e:
-                print("[drift-check] error:", repr(e))
-            await asyncio.sleep(self.every_sec)
+                await agenda_task
+            except Exception:
+                pass
 
 
 async def main():
-    redis = Redis(host="localhost", port=6379, decode_responses=False)
-    worker = DriftCheckWorker(redis, meeting_id="dev-meeting", every_sec=60)
+    redis = Redis(host="localhost", port=6379, decode_responses=True)
+    sensitivity = os.getenv("DRIFT_SENSITIVITY", "medium")
+    worker = DriftCheckWorker(
+        redis,
+        meeting_id="dev-meeting",
+        every_sec=60,
+        sensitivity=sensitivity,
+        warmup_sec=300,
+    )
     await worker.run_forever()
 
 

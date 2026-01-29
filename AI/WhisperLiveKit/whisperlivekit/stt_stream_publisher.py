@@ -146,16 +146,34 @@ class STTStreamPublisher:
             # final 확정했으니 pending에서 제거
             self._pending_ts.pop((speaker, start_cs), None)
 
+
     async def _emit_final_if_new(self, speaker: int, start_cs: int, end_cs: int, text: str, status: str, now: float):
         key = (speaker, start_cs)
         prev_final = self._finalized.get(key)
-        if prev_final is not None:
-            prev_end, prev_text = prev_final
-            if prev_end == end_cs and prev_text == text:
-                return  # 이미 같은 내용 final 발행함
 
+        prev_text = prev_final[1] if prev_final else ""
+        prev_end = prev_final[0] if prev_final else None
+
+        # (1) 완전히 동일하면 스킵
+        if prev_final is not None and prev_end == end_cs and prev_text == text:
+            return
+
+        # (2) "증분(delta)"만 추출
+        if prev_text and text.startswith(prev_text):
+            delta = text[len(prev_text):].strip()
+        else:
+            # prefix가 아니면(중간 수정/리셋 등) 안전하게 전체를 새 엔트리로 남김
+            delta = text.strip()
+
+        if not delta:
+            # 늘어난 게 없으면 쓸 게 없음
+            self._finalized[key] = (end_cs, text)
+            return
+
+        # (3) finalized에는 "full text"를 저장 (다음 delta 계산용)
         self._finalized[key] = (end_cs, text)
 
+        # (4) stream에는 delta만 쌓기 + 필요하면 full_text도 같이 넣어라(디버깅용)
         await self.redis.xadd(
             self.final_stream_key,
             {
@@ -164,23 +182,26 @@ class STTStreamPublisher:
                 "speaker": str(speaker),
                 "start_cs": str(start_cs),
                 "end_cs": str(end_cs),
-                "text": text,
+                "text": delta,          # ✅ 여기: 증분만
+                # "full_text": text,      # (선택) 전체 스냅샷
                 "status": status,
                 "ts": str(int(now)),
             },
             maxlen=self.maxlen,
         )
 
+        # hash에는 최신 스냅샷(full) 유지 (원하면 delta로 바꿔도 됨)
         field = f"{speaker}:{start_cs}"
         value = json.dumps(
             {
                 "speaker": speaker,
                 "start_cs": start_cs,
                 "end_cs": end_cs,
-                "text": text,
+                "text": text,   # ✅ 스냅샷은 full 유지
                 "status": status,
                 "ts": int(now),
             },
             ensure_ascii=False,
         )
         await self.redis.hset(self.final_latest_key, field, value)
+
