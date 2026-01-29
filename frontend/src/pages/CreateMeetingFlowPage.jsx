@@ -189,6 +189,7 @@ const CreateMeetingFlowPage = () => {
       const meetingData = await meetingService.createMeeting({
         title: formData.title.trim(),
         nickname: formData.nickname.trim(),
+        description: formData.description.trim(),
       });
 
       const meetingPayload = meetingData?.data ?? meetingData;
