@@ -164,10 +164,10 @@ class MeetingWsService {
     if (!eventType) {
       if (Array.isArray(payload)) {
         const looksLikeAgenda = payload.some(
-          (a) => a?.title || a?.estimatedMinutes || a?.sortOrder
+          (a) => a?.title || a?.estimatedMinutes || a?.sortOrder,
         );
         const looksLikeQueue = payload.some(
-          (u) => u?.order !== undefined || u?.enqueuedAt || u?.name
+          (u) => u?.order !== undefined || u?.enqueuedAt || u?.name,
         );
         if (looksLikeAgenda) this.onAgendas?.(payload);
         if (looksLikeQueue) this.onQueue?.(payload);
@@ -198,7 +198,8 @@ class MeetingWsService {
       case MEETING_EVENT.AGENDA_UPDATE:
       case MEETING_EVENT.AGENDA_REMOVE:
       case MEETING_EVENT.AGENDA_CHECK: {
-        const list = message.agendas || (Array.isArray(payload) ? payload : null);
+        const list =
+          message.agendas || (Array.isArray(payload) ? payload : null);
         if (Array.isArray(list)) this.onAgendas?.(list);
         break;
       }

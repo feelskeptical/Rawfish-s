@@ -6,11 +6,7 @@ import MeetingWsService from "../services/meetingWsService";
 import { authService } from "../services/authService";
 import { getAccessToken, isTokenExpired } from "../utils/authUtils";
 
-export const useMeetingSocket = ({
-  wsBaseUrl,
-  meetingId,
-  enabled = false,
-}) => {
+export const useMeetingSocket = ({ wsBaseUrl, meetingId, enabled = false }) => {
   const [isConnected, setIsConnected] = useState(false);
   const [error, setError] = useState(null);
   const [queueUsers, setQueueUsers] = useState([]);
@@ -53,7 +49,7 @@ export const useMeetingSocket = ({
       setAuthReady(false);
       setError(new Error(authError?.message || "Authentication failed"));
     },
-    [setError]
+    [setError],
   );
 
   useEffect(() => {
@@ -205,31 +201,46 @@ export const useMeetingSocket = ({
     serviceRef.current?.agendaSync?.();
   }, [enabled]);
 
-  const agendaAdd = useCallback((payload) => {
-    if (!enabled) return;
-    serviceRef.current?.agendaAdd?.(payload);
-  }, [enabled]);
+  const agendaAdd = useCallback(
+    (payload) => {
+      if (!enabled) return;
+      serviceRef.current?.agendaAdd?.(payload);
+    },
+    [enabled],
+  );
 
-  const agendaUpdate = useCallback((payload) => {
-    if (!enabled) return;
-    serviceRef.current?.agendaUpdate?.(payload);
-  }, [enabled]);
+  const agendaUpdate = useCallback(
+    (payload) => {
+      if (!enabled) return;
+      serviceRef.current?.agendaUpdate?.(payload);
+    },
+    [enabled],
+  );
 
-  const agendaRemove = useCallback((payload) => {
-    if (!enabled) return;
-    serviceRef.current?.agendaRemove?.(payload);
-  }, [enabled]);
+  const agendaRemove = useCallback(
+    (payload) => {
+      if (!enabled) return;
+      serviceRef.current?.agendaRemove?.(payload);
+    },
+    [enabled],
+  );
 
-  const agendaCheck = useCallback((payload) => {
-    if (!enabled) return;
-    serviceRef.current?.agendaCheck?.(payload);
-  }, [enabled]);
+  const agendaCheck = useCallback(
+    (payload) => {
+      if (!enabled) return;
+      serviceRef.current?.agendaCheck?.(payload);
+    },
+    [enabled],
+  );
 
-  const agendaReorder = useCallback((reorderedAgendas) => {
-    if (!enabled) return;
-    // server reorder endpoint 필요 시 구현
-    // serviceRef.current?.agendaReorder?.(reorderedAgendas);
-  }, [enabled]);
+  const agendaReorder = useCallback(
+    (reorderedAgendas) => {
+      if (!enabled) return;
+      // server reorder endpoint 필요 시 구현
+      // serviceRef.current?.agendaReorder?.(reorderedAgendas);
+    },
+    [enabled],
+  );
 
   const effectiveConnected = enabled ? isConnected : false;
   const effectiveError = enabled ? error : null;
