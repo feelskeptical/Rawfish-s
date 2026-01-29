@@ -152,7 +152,7 @@ const Step3MediaSetup = ({
           )}
         </Box>
       )}
-      {videoEnabled && audioEnabled ? (
+      {canUseMedia ? (
         <Box>
           <Typography variant="subtitle1" sx={{ mb: 2, fontWeight: 600 }}>
             <Video
