@@ -23,8 +23,9 @@ pipeline {
                         echo "VITE_API_BASE_URL=https://i14d207.p.ssafy.io/api/v1" > .env
                         echo "VITE_OPENVIDU_SERVER_URL=wss://i14d207.p.ssafy.io/livekit" >> .env
                         echo "VITE_MOCK_MODE=false" >> .env
-                        echo "VITE_WS_BASE_URL=wss://i14d207.p.ssafy.io/ws" >> .env
-                        echo "VITE_AI_SERVER_URL=ws://i14d207.p.ssafy.io:8000/asr" >> .env
+                        echo "VITE_WS_BASE_URL=wss://i14d207.p.ssafy.io" >> .env
+                        # AI 서버는 나중에 설정
+                        # echo "VITE_AI_SERVER_URL=wss://[AI_SERVER_URL]/asr" >> .env
                     '''
                 }
             }
