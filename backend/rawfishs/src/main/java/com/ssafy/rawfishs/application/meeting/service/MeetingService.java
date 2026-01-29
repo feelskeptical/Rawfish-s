@@ -98,8 +98,8 @@ public class MeetingService {
     }
 
     @Transactional
-    public MeetingJoinDto.JoinResponse joinMeeting(MeetingJoinDto.Request request, Long userId, boolean isGuest) {
-        Meeting meeting = getActiveMeetingByJoinCode(request.joinCode());
+    public MeetingJoinDto.JoinResponse joinMeeting(String joinCode, MeetingJoinDto.Request request, Long userId, boolean isGuest) {
+        Meeting meeting = getActiveMeetingByJoinCode(joinCode);
         Long meetingId = meeting.getId();
 
         Long joinUserId = userId;

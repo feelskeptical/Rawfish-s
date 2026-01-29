@@ -53,6 +53,7 @@ public interface MeetingApi {
     @PostMapping("/join")
     ResponseEntity<?> joinMeeting(
             @AuthenticationPrincipal CustomUserDetails userDetails,
+            @RequestParam("code") String joinCode,
             @RequestBody @Valid MeetingJoinDto.Request request
     );
 }

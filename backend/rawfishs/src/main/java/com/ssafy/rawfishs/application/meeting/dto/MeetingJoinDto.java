@@ -6,10 +6,6 @@ import jakarta.validation.constraints.NotBlank;
 public class MeetingJoinDto {
     @Schema(name = "MeetingJoinDto.Request", description = "미팅 참여 요청")
     public record Request(
-            @Schema(description = "Join code", example = "AB12CD34")
-            @NotBlank
-            String joinCode,
-
             @Schema(description = "Participant nickname", example = "길동이")
             @NotBlank
             String nickname

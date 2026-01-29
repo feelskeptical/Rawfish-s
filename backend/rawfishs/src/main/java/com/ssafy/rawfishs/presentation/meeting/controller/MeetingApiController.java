@@ -50,12 +50,13 @@ public class MeetingApiController implements MeetingApi {
     @PostMapping("/join")
     public ResponseEntity<?> joinMeeting(
             @AuthenticationPrincipal CustomUserDetails userDetails,
+            @RequestParam("code") String joinCode,
             @RequestBody @Valid MeetingJoinDto.Request request
     ) {
         boolean isGuest = userDetails == null;
         Long userId = isGuest ? null : userDetails.getUserId();
 
-        MeetingJoinDto.JoinResponse response = meetingService.joinMeeting(request, userId, isGuest);
+        MeetingJoinDto.JoinResponse response = meetingService.joinMeeting(joinCode, request, userId, isGuest);
         return ResponseEntity.ok(SuccessResponse.from(response));
     }
 }
