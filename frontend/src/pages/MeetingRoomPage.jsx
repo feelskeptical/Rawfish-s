@@ -50,7 +50,6 @@ const MeetingRoomPage = () => {
     userId: null,
   };
 
-  console.log('🔍 MeetingRoomPage received:', { nickname, videoEnabled, audioEnabled, token, roomUrl, isHost, isFirstJoin, meetingId, userId });
   // OpenVidu hook
   const {
     participants,
@@ -69,7 +68,7 @@ const MeetingRoomPage = () => {
   const [isScreenSharing, setIsScreenSharing] = useState(false);
   const [meetingInfoOpen, setMeetingInfoOpen] = useState(false);
   const [deviceSettingsOpen, setDeviceSettingsOpen] = useState(false);
-  const [showInviteModal, setShowInviteModal] = useState(isHost && isFirstJoin);
+  const [showInviteModal, setShowInviteModal] = useState(Boolean(isHost && isFirstJoin));
   const [availableDevices, setAvailableDevices] = useState({
     videoDevices: [],
     audioDevices: [],
@@ -154,17 +153,20 @@ const MeetingRoomPage = () => {
     agendaSync?.();
   }, [isMeetingWsConnected, getQueue, agendaSync]);
 
-  // ✅ AI 전사 연결 상태 로깅
+  // ✅ AI 전사 연결 상태 로깅 (에러 발생 시에만)
   useEffect(() => {
-    console.log('[MeetingRoom] AI Transcription:', {
-      enabled: isAiTranscriptionEnabled,
-      connected: isAiConnected,
-      audioTrack: !!localAudioTrack,
-      userId: userId || localUserId,
-      meetingId: meetingId || meetingCode,
-      meetingCode
-    });
-  }, [isAiTranscriptionEnabled, isAiConnected, localAudioTrack, localUserId, userId, meetingId, meetingCode]);
+    if (aiError) {
+      console.log('[MeetingRoom] AI Transcription Error:', {
+        enabled: isAiTranscriptionEnabled,
+        connected: isAiConnected,
+        audioTrack: !!localAudioTrack,
+        userId: userId || localUserId,
+        meetingId: meetingId || meetingCode,
+        meetingCode,
+        error: aiError
+      });
+    }
+  }, [aiError, isAiTranscriptionEnabled, isAiConnected, localAudioTrack, localUserId, userId, meetingId, meetingCode]);
 
   /**
    */
@@ -230,13 +232,6 @@ const MeetingRoomPage = () => {
   useEffect(() => {
     const initSession = async () => {
       try {
-        console.log("[MeetingRoomPage] joinSession params:", {
-          meetingCode,
-          nickname,
-          videoEnabled,
-          audioEnabled,
-          token,
-        });
         // Pass token if available (from meeting creation)
         await joinSession(
           meetingCode,
