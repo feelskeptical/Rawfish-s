@@ -15,7 +15,7 @@ import FloatingTimer from "../components/meeting/FloatingTimer";
 import InviteCodeModal from "../components/create/InviteCodeModal";
 
 import DeviceSettingsDialog from "../components/meeting/DeviceSettingsDialog";
-import { useLiveKit as useOpenVidu } from "../hooks/useLiveKit"; // ??LiveKit (OpenVidu 3.x compatible)
+import { useLiveKit as useOpenVidu } from "../hooks/useLiveKit"; // LiveKit (OpenVidu 3.x compatible)
 import { useMeetingSocket } from "../hooks/useMeetingSocket";
 import { useAiTranscription } from "../hooks/useAiTranscription";
 import livekitService from "../services/livekitService";
