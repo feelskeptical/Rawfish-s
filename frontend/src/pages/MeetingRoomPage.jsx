@@ -27,16 +27,6 @@ const MeetingRoomPage = () => {
   const navigate = useNavigate();
   const { roomId: meetingCode } = useParams();
 
-  // Validate meeting code format BEFORE rendering (8 characters, not a route keyword)
-  if (!meetingCode || meetingCode.length !== 8 || meetingCode === 'join' || meetingCode === 'end') {
-    console.error('Invalid meeting code:', meetingCode);
-    navigate('/join', {
-      replace: true,
-      state: { error: 'Invalid meeting code. Please enter a valid 8-character code.' }
-    });
-    return null; // Don't render anything
-  }
-
   // Get nickname, media settings, token, meetingId, and userId from router state
   const {
     nickname = "Guest",
@@ -228,8 +218,24 @@ const MeetingRoomPage = () => {
     setIsTimerDialogOpen(false);
   }, []);
 
+  // Validate meeting code format (8 characters, not a route keyword)
+  useEffect(() => {
+    if (!meetingCode || meetingCode.length !== 8 || meetingCode === 'join' || meetingCode === 'end') {
+      console.error('Invalid meeting code:', meetingCode);
+      navigate('/join', {
+        replace: true,
+        state: { error: 'Invalid meeting code. Please enter a valid 8-character code.' }
+      });
+    }
+  }, []); // Run only once on mount
+
   // OpenVidu session management
   useEffect(() => {
+    // Skip if invalid meeting code
+    if (!meetingCode || meetingCode.length !== 8 || meetingCode === 'join' || meetingCode === 'end') {
+      return;
+    }
+
     const initSession = async () => {
       try {
         // Pass token if available (from meeting creation)
@@ -243,7 +249,8 @@ const MeetingRoomPage = () => {
       } catch (error) {
         console.error("Failed to join session:", error);
         // Navigate back to join page on error
-        navigate("/meeting/join", {
+        navigate("/join", {
+          replace: true,
           state: { error: "Failed to join meeting. Please try again." },
         });
       }
