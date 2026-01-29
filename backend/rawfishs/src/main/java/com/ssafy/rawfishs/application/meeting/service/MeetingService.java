@@ -141,7 +141,7 @@ public class MeetingService {
                 .orElseThrow(() -> new BusinessException(ErrorType.MEETING_NOT_FOUND));
 
         if (!meeting.isActive() || meeting.getEndedAt() != null) {
-            throw new BusinessException(ErrorType.MEETING_ACCESS_DENIED);
+            throw new BusinessException(ErrorType.MEETING_NOT_ACTIVE);
         }
         return meeting;
     }

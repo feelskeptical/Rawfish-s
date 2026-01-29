@@ -31,6 +31,7 @@ public enum ErrorType implements BaseErrorType {
 
     // MEETING
     MEETING_NOT_FOUND(NOT_FOUND, "MEETING_001", "해당 회의가 존재하지 않습니다."),
+    MEETING_NOT_ACTIVE(CONFLICT, "MEETING_002", "현재 회의가 진행 중이 아닙니다."),
 
     // MEETING QUEUE
     ALREADY_JOINED_QUEUE(CONFLICT, "MEETING_QUEUE_001", "이미 발언 대기열에 등록된 사용자입니다."),
