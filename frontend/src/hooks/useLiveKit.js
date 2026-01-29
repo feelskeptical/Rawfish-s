@@ -14,6 +14,7 @@ import {
 
 const LIVEKIT_SERVER_URL = import.meta.env.VITE_OPENVIDU_SERVER_URL || 'ws://localhost:7880';
 const MOCK_MODE = false;
+const DEBUG_MODE = import.meta.env.MODE === 'development' && false; // Set to true to enable debug logs
 
 export const useLiveKit = () => {
   const [session, setSession] = useRecoilState(openViduSessionState);
@@ -92,7 +93,7 @@ export const useLiveKit = () => {
    */
   const handleParticipantConnected = useCallback(
     (participant) => {
-      console.log('Participant connected:', participant.identity);
+      if (DEBUG_MODE) console.log('Participant connected:', participant.identity);
 
       // Store raw participant in service
       livekitService.participants.set(participant.sid, participant);
@@ -108,7 +109,7 @@ export const useLiveKit = () => {
    */
   const handleParticipantDisconnected = useCallback(
     (participant) => {
-      console.log('Participant disconnected:', participant.identity);
+      if (DEBUG_MODE) console.log('Participant disconnected:', participant.identity);
 
       stopAudioMonitoring(participant.sid);
 
@@ -125,7 +126,7 @@ export const useLiveKit = () => {
    */
   const handleTrackSubscribed = useCallback(
     (track, publication, participant) => {
-      console.log('Track subscribed:', track.kind, participant.identity);
+      if (DEBUG_MODE) console.log('Track subscribed:', track.kind, participant.identity);
 
       // Update participant state
       setParticipants((prev) =>
@@ -154,7 +155,7 @@ export const useLiveKit = () => {
    */
   const handleTrackUnsubscribed = useCallback(
     (track, publication, participant) => {
-      console.log('Track unsubscribed:', track.kind, participant.identity);
+      if (DEBUG_MODE) console.log('Track unsubscribed:', track.kind, participant.identity);
 
       if (track.kind === Track.Kind.Audio) {
         stopAudioMonitoring(participant.sid);
@@ -181,13 +182,12 @@ export const useLiveKit = () => {
    */
   const handleLocalTrackPublished = useCallback(
     (publication) => {
-      console.log('Local track published:', publication.kind);
+      if (DEBUG_MODE) console.log('Local track published:', publication.kind);
 
       // Start audio monitoring for local audio track
       if (publication.kind === Track.Kind.Audio && publication.track) {
         const localParticipant = livekitService.getLocalParticipant();
         if (localParticipant) {
-          console.log('🎤 Starting audio monitoring for local participant');
           startAudioMonitoring(publication.track, localParticipant.sid);
         }
       }
@@ -213,7 +213,7 @@ export const useLiveKit = () => {
    */
   const handleLocalTrackUnpublished = useCallback(
     (publication) => {
-      console.log('Local track unpublished:', publication.kind);
+      if (DEBUG_MODE) console.log('Local track unpublished:', publication.kind);
 
       setParticipants((prev) =>
         prev.map((p) => {
@@ -235,7 +235,7 @@ export const useLiveKit = () => {
    * Handle disconnected event
    */
   const handleDisconnected = useCallback(() => {
-    console.log('Disconnected from room');
+    if (DEBUG_MODE) console.log('Disconnected from room');
 
     // Clear all audio monitors
     audioMonitorsRef.current.forEach((stopFn) => stopFn());
@@ -255,8 +255,6 @@ export const useLiveKit = () => {
   const connectToLiveKitRoom = useCallback(
     async (token, videoEnabled, audioEnabled) => {
       try {
-        console.log('Connecting to LiveKit room...');
-
         // Update media device state with initial values
         setMediaDevice((prev) => ({
           ...prev,
@@ -293,15 +291,37 @@ export const useLiveKit = () => {
         localParticipant.isCameraOn = videoEnabled;
         setParticipants([localParticipant]);
 
-        // Add existing remote participants
+        // Add existing remote participants and process their existing tracks
         room.remoteParticipants.forEach((participant) => {
+          if (DEBUG_MODE) console.log(`Processing existing participant: ${participant.identity}`);
+
+          // Store participant in service
+          livekitService.participants.set(participant.sid, participant);
+
           const remoteParticipant = parseParticipant(participant, false);
+
+          // Process existing video tracks
+          participant.videoTracks.forEach((publication) => {
+            if (publication.isSubscribed && publication.track) {
+              remoteParticipant.isCameraOn = true;
+            }
+          });
+
+          // Process existing audio tracks
+          participant.audioTracks.forEach((publication) => {
+            if (publication.isSubscribed && publication.track) {
+              remoteParticipant.isMicOn = true;
+              // Start audio monitoring for speaking detection
+              startAudioMonitoring(publication.track, participant.sid);
+            }
+          });
+
           setParticipants((prev) => [...prev, remoteParticipant]);
         });
 
-        console.log('Connected to LiveKit room successfully');
+        console.log('✅ Connected to meeting room');
       } catch (error) {
-        console.error('Error connecting to LiveKit room:', error);
+        console.error('❌ Error connecting to LiveKit room:', error);
         throw error;
       }
     },
@@ -317,6 +337,8 @@ export const useLiveKit = () => {
       setParticipants,
       mediaDevice.selectedAudioDevice,
       mediaDevice.selectedVideoDevice,
+      setMediaDevice,
+      startAudioMonitoring,
     ]
   );
 
@@ -377,16 +399,12 @@ export const useLiveKit = () => {
   const joinSession = useCallback(
     async (meetingCode, nickname, videoEnabled, audioEnabled, existingToken) => {
       try {
-        console.log('🔍 useLiveKit.joinSession received:', { meetingCode, nickname, videoEnabled, audioEnabled, existingToken });
-
         if (MOCK_MODE) {
           return await joinSessionMock(meetingCode, nickname, videoEnabled, audioEnabled);
         }
 
         let token = existingToken;
         let joinCode = meetingCode;
-
-        console.log('🔍 useLiveKit.joinSession - token value:', token);
 
         // If no token provided, this is external participant joining
         if (!token) {
@@ -409,7 +427,7 @@ export const useLiveKit = () => {
           nickname,
         });
       } catch (error) {
-        console.error('Error joining session:', error);
+        console.error('❌ Error joining session:', error);
         throw error;
       }
     },
@@ -462,8 +480,6 @@ export const useLiveKit = () => {
   const toggleMicrophone = useCallback(
     async (enabled) => {
       try {
-        console.log('🎤 toggleMicrophone called:', enabled);
-
         if (MOCK_MODE) {
           setParticipants((prev) =>
             prev.map((p) => (p.isLocal ? { ...p, isMicOn: enabled } : p))
@@ -473,7 +489,6 @@ export const useLiveKit = () => {
         }
 
         await livekitService.toggleMicrophone(enabled, mediaDevice.selectedAudioDevice);
-        console.log('✅ Microphone toggled successfully');
 
         setParticipants((prev) =>
           prev.map((p) => (p.isLocal ? { ...p, isMicOn: enabled } : p))
@@ -494,8 +509,6 @@ export const useLiveKit = () => {
   const toggleCamera = useCallback(
     async (enabled) => {
       try {
-        console.log('📹 toggleCamera called:', enabled);
-
         if (MOCK_MODE) {
           setParticipants((prev) =>
             prev.map((p) => (p.isLocal ? { ...p, isCameraOn: enabled } : p))
@@ -505,7 +518,6 @@ export const useLiveKit = () => {
         }
 
         await livekitService.toggleCamera(enabled, mediaDevice.selectedVideoDevice);
-        console.log('✅ Camera toggled successfully');
 
         setParticipants((prev) =>
           prev.map((p) => (p.isLocal ? { ...p, isCameraOn: enabled } : p))

@@ -17,7 +17,7 @@ public class UserDetailsServiceImpl implements UserDetailsService {
     @Override
     public UserDetails loadUserByUsername(String userId) throws UsernameNotFoundException {
         return userRepository.findById(Long.parseLong(userId))
-                .map(CustomUserDetails::from)
+                .map((user)-> CustomUserDetails.of(user.getId(), user.getUsername()))
                 .orElseThrow(()-> new BusinessException(ErrorType.USER_NOT_FOUND));
     }
 }

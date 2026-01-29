@@ -77,9 +77,20 @@ const Step1EnterCode = ({ meetingCode, onChange, errors, isLoggedIn }) => {
         }}
       />
 
-      {!isLoggedIn && (
+      {!isLoggedIn ? (
         <Alert severity="info" sx={{ mt: 1 }}>
-          게스트로 참가하시는 경우, 일부 기능이 제한될 수 있습니다.
+          <Typography variant="body2" sx={{ fontWeight: 600, mb: 0.5 }}>
+            게스트로 참가 중
+          </Typography>
+          <Typography variant="body2">
+            로그인하지 않은 상태입니다. 회의 참가는 가능하지만 일부 기능이 제한될 수 있습니다.
+          </Typography>
+        </Alert>
+      ) : (
+        <Alert severity="success" sx={{ mt: 1 }}>
+          <Typography variant="body2">
+            로그인된 상태로 회의에 참가합니다.
+          </Typography>
         </Alert>
       )}
     </Box>
