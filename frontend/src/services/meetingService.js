@@ -170,6 +170,32 @@ export const meetingService = {
     });
   },
 
+  createAgendas: async (meetingId, agendas) => {
+    const isMockMode = import.meta.env.VITE_MOCK_MODE === "true";
+
+    if (isMockMode) {
+      return new Promise((resolve) => {
+        setTimeout(() => {
+          resolve({
+            agendas: (agendas || []).map((agenda, index) => ({
+              id: index + 1,
+              title: agenda.title,
+              isChecked: false,
+              sortOrder: agenda.sortOrder ?? index + 1,
+              estimatedMinutes: agenda.estimatedMinutes ?? 0,
+            })),
+          });
+        }, 300);
+      });
+    }
+
+    const response = await apiClient.post(
+      `/meetings/${meetingId}/agendas`,
+      agendas,
+    );
+    return response.data?.data ?? response.data;
+  },
+
   // OpenVidu Session Management
   createOpenViduSession: async (meetingCode) => {
     const response = await apiClient.post(`/meetings/${meetingCode}/session`);
