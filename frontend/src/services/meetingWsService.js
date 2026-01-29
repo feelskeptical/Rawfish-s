@@ -101,11 +101,7 @@ class MeetingWsService {
   sendEvent(eventType, payload) {
     if (!this._appDestination) return false;
     const body =
-      payload && typeof payload === "object" && !Array.isArray(payload)
-        ? { eventType, ...payload }
-        : payload !== undefined
-          ? { eventType, payload }
-          : { eventType };
+      payload === undefined ? { eventType } : { eventType, payload };
     return this.client.send(this._appDestination, body);
   }
 
@@ -153,6 +149,10 @@ class MeetingWsService {
 
     const eventType = message.eventType || message.type;
     const payload = message.payload ?? message.data ?? message.body ?? message;
+    const payloadObject =
+      payload && typeof payload === "object" && !Array.isArray(payload)
+        ? payload
+        : null;
 
     if (message?.agendas && Array.isArray(message.agendas)) {
       this.onAgendas?.(message.agendas);
@@ -162,6 +162,18 @@ class MeetingWsService {
     }
 
     if (!eventType) {
+      const agendaList = message?.agendas || payloadObject?.agendas;
+      const queueList =
+        message?.queueUsers ||
+        message?.queue ||
+        message?.users ||
+        payloadObject?.queueUsers ||
+        payloadObject?.queue ||
+        payloadObject?.users;
+
+      if (Array.isArray(agendaList)) this.onAgendas?.(agendaList);
+      if (Array.isArray(queueList)) this.onQueue?.(queueList);
+
       if (Array.isArray(payload)) {
         const looksLikeAgenda = payload.some(
           (a) => a?.title || a?.estimatedMinutes || a?.sortOrder
@@ -186,9 +198,9 @@ class MeetingWsService {
           message.queueUsers ||
           message.queue ||
           message.users ||
-          payload?.queueUsers ||
-          payload?.queue ||
-          payload?.users ||
+          payloadObject?.queueUsers ||
+          payloadObject?.queue ||
+          payloadObject?.users ||
           (Array.isArray(payload) ? payload : null);
         if (Array.isArray(list)) this.onQueue?.(list);
         break;
@@ -198,7 +210,10 @@ class MeetingWsService {
       case MEETING_EVENT.AGENDA_UPDATE:
       case MEETING_EVENT.AGENDA_REMOVE:
       case MEETING_EVENT.AGENDA_CHECK: {
-        const list = message.agendas || (Array.isArray(payload) ? payload : null);
+        const list =
+          message.agendas ||
+          payloadObject?.agendas ||
+          (Array.isArray(payload) ? payload : null);
         if (Array.isArray(list)) this.onAgendas?.(list);
         break;
       }
