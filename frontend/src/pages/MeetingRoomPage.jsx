@@ -27,28 +27,28 @@ const MeetingRoomPage = () => {
   const navigate = useNavigate();
   const { roomId: meetingCode } = useParams();
 
+  // Validate meeting code format (8 characters, not a route keyword)
+  useEffect(() => {
+    if (!meetingCode || meetingCode.length !== 8 || meetingCode === 'join') {
+      console.error('Invalid meeting code:', meetingCode);
+      navigate('/join', {
+        state: { error: 'Invalid meeting code. Please enter a valid 8-character code.' }
+      });
+    }
+  }, [meetingCode, navigate]);
+
   // Get nickname, media settings, token, meetingId, and userId from router state
   const {
-    nickname,
-    videoEnabled,
-    audioEnabled,
-    token,
-    roomUrl,
-    isHost,
-    isFirstJoin,
-    meetingId,
-    userId,
-  } = location.state || {
-    nickname: "Guest",
-    videoEnabled: true,
-    audioEnabled: true,
-    token: null,
-    roomUrl: null,
-    isHost: false,
-    isFirstJoin: false,
-    meetingId: null,
-    userId: null,
-  };
+    nickname = "Guest",
+    videoEnabled = true,
+    audioEnabled = true,
+    token = null,
+    roomUrl = null,
+    isHost = false,
+    isFirstJoin = false,
+    meetingId = null,
+    userId = null,
+  } = location.state || {};
 
   // OpenVidu hook
   const {
