@@ -50,7 +50,18 @@ const MeetingRoomPage = () => {
     userId: null,
   };
 
-  console.log('🔍 MeetingRoomPage received:', { nickname, videoEnabled, audioEnabled, token, roomUrl, isHost, isFirstJoin, meetingId, userId });
+  console.log("🔍 MeetingRoomPage received:", {
+    nickname,
+    videoEnabled,
+    audioEnabled,
+    token,
+    roomUrl,
+    isHost,
+    isFirstJoin,
+    meetingId,
+    userId,
+  });
+
   // OpenVidu hook
   const {
     participants,
@@ -111,15 +122,12 @@ const MeetingRoomPage = () => {
   }, [sessionState.isConnected, mediaDevice.audioEnabled]);
 
   // ✅ AI 전사 Hook 사용
-  const {
-    isConnected: isAiConnected,
-    error: aiError
-  } = useAiTranscription({
+  const { isConnected: isAiConnected, error: aiError } = useAiTranscription({
     aiServerUrl: import.meta.env.VITE_AI_SERVER_URL,
     meetingId: meetingId || meetingCode,
     userId: userId || localUserId,
     audioTrack: localAudioTrack,
-    enabled: isAiTranscriptionEnabled
+    enabled: isAiTranscriptionEnabled,
   });
 
   const isMeetingWsEnabled = useMemo(() => {
@@ -133,6 +141,7 @@ const MeetingRoomPage = () => {
     agendas,
     enqueue,
     getQueue,
+    dequeue,
     agendaSync,
     agendaAdd,
     agendaUpdate,
@@ -154,15 +163,23 @@ const MeetingRoomPage = () => {
 
   // ✅ AI 전사 연결 상태 로깅
   useEffect(() => {
-    console.log('[MeetingRoom] AI Transcription:', {
+    console.log("[MeetingRoom] AI Transcription:", {
       enabled: isAiTranscriptionEnabled,
       connected: isAiConnected,
       audioTrack: !!localAudioTrack,
       userId: userId || localUserId,
       meetingId: meetingId || meetingCode,
-      meetingCode
+      meetingCode,
     });
-  }, [isAiTranscriptionEnabled, isAiConnected, localAudioTrack, localUserId, userId, meetingId, meetingCode]);
+  }, [
+    isAiTranscriptionEnabled,
+    isAiConnected,
+    localAudioTrack,
+    localUserId,
+    userId,
+    meetingId,
+    meetingCode,
+  ]);
 
   /**
    */
@@ -228,7 +245,7 @@ const MeetingRoomPage = () => {
   useEffect(() => {
     const initSession = async () => {
       try {
-        console.log("[MeetingRoomPage] joinSession params:", {
+        console.log("🔍 MeetingRoomPage calling joinSession with:", {
           meetingCode,
           nickname,
           videoEnabled,
@@ -320,6 +337,10 @@ const MeetingRoomPage = () => {
     }));
   }, [queueUsers]);
 
+  const isUserInQueue = useMemo(() => {
+    return (queueUsers || []).some((u) => u?.name === nickname);
+  }, [queueUsers, nickname]);
+
   const agendasForAgendaPanel = useMemo(() => {
     return (agendas || []).map((a) => ({
       id: a.id,
@@ -398,10 +419,13 @@ const MeetingRoomPage = () => {
 
   const handleSpeakRequest = useCallback(() => {
     if (!guardMeetingWs()) return;
-
-    enqueue?.();
+    if (isUserInQueue) {
+      dequeue?.();
+    } else {
+      enqueue?.();
+    }
     getQueue?.();
-  }, [guardMeetingWs, enqueue, getQueue]);
+  }, [guardMeetingWs, isUserInQueue, dequeue, enqueue, getQueue]);
 
   // Handle media toggle
   const handleMicToggle = () => {
@@ -485,6 +509,7 @@ const MeetingRoomPage = () => {
   }
 
   const meetingDataForDialog = {
+    meetingId: meetingId ?? meetingId,
     title: `Meeting (${meetingCode})`,
     currentAgenda: currentAgendaTitle,
     focusStatus: "focus",
@@ -526,7 +551,8 @@ const MeetingRoomPage = () => {
       {aiError && (
         <Box sx={{ px: 2, pt: 1 }}>
           <Alert severity="warning">
-            AI 전사 오류: {aiError.message || "AI 전사 연결 오류가 발생했습니다."}
+            AI 전사 오류:{" "}
+            {aiError.message || "AI 전사 연결 오류가 발생했습니다."}
           </Alert>
         </Box>
       )}
@@ -590,6 +616,7 @@ const MeetingRoomPage = () => {
           isMicOn={mediaDevice.audioEnabled}
           isCameraOn={mediaDevice.videoEnabled}
           isScreenSharing={isScreenSharing}
+          isHandRaised={isUserInQueue}
           onMicToggle={handleMicToggle}
           onCameraToggle={handleCameraToggle}
           onScreenShareToggle={() => setIsScreenSharing(!isScreenSharing)}
@@ -656,4 +683,3 @@ const MeetingRoomPage = () => {
 };
 
 export default MeetingRoomPage;
-

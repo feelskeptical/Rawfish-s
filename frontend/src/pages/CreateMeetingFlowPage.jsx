@@ -120,7 +120,7 @@ const CreateMeetingFlowPage = () => {
     setAgendas(
       newAgendas.map((agenda, index) => ({
         ...agenda,
-        id: Date.now() + index,
+        id: Date.now() + index, // 고유 ID 생성
       })),
     );
   };
@@ -187,14 +187,14 @@ const CreateMeetingFlowPage = () => {
 
     try {
       const meetingData = await meetingService.createMeeting({
-        title: formData.title,
-        description: formData.description,
-        agendas: agendas.filter((a) => a.title.trim()),
-        nickname: formData.nickname,
+        title: formData.title.trim(),
+        nickname: formData.nickname.trim(),
       });
 
-      const { joinCode, token, roomUrl } = meetingData.data || {};
-      const meetingCode = joinCode || meetingData.roomId;
+      const meetingPayload = meetingData?.data ?? meetingData;
+      const { meetingId, joinCode, token, roomUrl } = meetingPayload || {};
+      const meetingCode =
+        joinCode || meetingPayload?.roomId || meetingData?.roomId;
 
       navigate(`/meeting/${meetingCode}`, {
         state: {
@@ -203,6 +203,7 @@ const CreateMeetingFlowPage = () => {
           audioEnabled: mediaSettings.audioEnabled,
           isHost: true,
           isFirstJoin: true,
+          meetingId,
           token,
           roomUrl,
         },
