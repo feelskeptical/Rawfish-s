@@ -287,7 +287,8 @@ const JoinMeetingFlowPage = () => {
           display: "flex",
           alignItems: "center",
           justifyContent: "center",
-          py: { xs: 4, sm: 6, md: 8 },
+          pt: { xs: 2, sm: 3, md: 4 },
+          pb: { xs: 4, sm: 6, md: 8 },
           px: { xs: 2, sm: 3 },
         }}
       >

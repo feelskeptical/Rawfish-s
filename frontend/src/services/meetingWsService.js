@@ -18,7 +18,7 @@ export const MEETING_EVENT = {
 };
 
 class MeetingWsService {
-  constructor({ client, meetingId, onQueue, onAgendas }) {
+  constructor({ client, meetingId, onQueue, onAgendas, onErrorMessage }) {
     if (!client) {
       throw new Error("MeetingWsService requires a client instance");
     }
@@ -26,32 +26,69 @@ class MeetingWsService {
     this.meetingId = meetingId;
     this.onQueue = onQueue;
     this.onAgendas = onAgendas;
+    this.onErrorMessage = onErrorMessage;
 
-    this._topic = meetingId ? `/topic/meetings/${meetingId}` : null;
+    this._publicTopic = meetingId ? `/topic/meetings/${meetingId}` : null;
+    this._privateTopic = "/user/queue/meeting";
+    this._errorTopic = "/user/queue/error";
     this._appDestination = meetingId ? `/app/meetings/${meetingId}` : null;
-    this._subscription = null;
+    this._subscriptions = {
+      public: null,
+      private: null,
+      error: null,
+    };
   }
 
   setMeetingId(meetingId) {
     this.meetingId = meetingId;
-    this._topic = meetingId ? `/topic/meetings/${meetingId}` : null;
+    if (this._subscriptions.public) {
+      try {
+        this._subscriptions.public.unsubscribe?.();
+      } finally {
+        this._subscriptions.public = null;
+      }
+    }
+    this._publicTopic = meetingId ? `/topic/meetings/${meetingId}` : null;
     this._appDestination = meetingId ? `/app/meetings/${meetingId}` : null;
   }
 
   subscribe() {
-    if (!this._topic) return null;
-    if (this._subscription) return this._subscription;
-    this._subscription = this.client.subscribe(this._topic, (msg) =>
-      this._handleMessage(msg)
-    );
-    return this._subscription;
+    const next = { ...this._subscriptions };
+
+    if (this._publicTopic && !next.public) {
+      next.public = this.client.subscribe(this._publicTopic, (msg) =>
+        this._handleMessage(msg),
+      );
+    }
+
+    if (!next.private) {
+      next.private = this.client.subscribe(this._privateTopic, (msg) =>
+        this._handleMessage(msg),
+      );
+    }
+
+    if (!next.error) {
+      next.error = this.client.subscribe(this._errorTopic, (msg) =>
+        this._handleErrorMessage(msg),
+      );
+    }
+
+    this._subscriptions = next;
+    return this._subscriptions;
   }
 
   unsubscribe() {
+    const subs = this._subscriptions;
     try {
-      this._subscription?.unsubscribe?.();
+      subs.public?.unsubscribe?.();
+      subs.private?.unsubscribe?.();
+      subs.error?.unsubscribe?.();
     } finally {
-      this._subscription = null;
+      this._subscriptions = {
+        public: null,
+        private: null,
+        error: null,
+      };
     }
   }
 
@@ -152,6 +189,26 @@ class MeetingWsService {
       default:
         break;
     }
+  }
+
+  _handleErrorMessage(message) {
+    if (!message) return;
+
+    const payload = message.payload ?? message.data ?? message.body ?? message;
+    const errorMessage =
+      message.message ||
+      message.error ||
+      message.detail ||
+      (typeof payload === "string" ? payload : null) ||
+      "WebSocket error";
+
+    const error = new Error(errorMessage);
+    const code = message.code ?? message.errorCode ?? message.status;
+    if (code !== undefined) {
+      error.code = code;
+    }
+
+    this.onErrorMessage?.(error, message);
   }
 }
 export default MeetingWsService;

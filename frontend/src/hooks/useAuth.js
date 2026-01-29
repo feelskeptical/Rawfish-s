@@ -10,7 +10,7 @@ export const useAuth = () => {
   // Check authentication status
   useEffect(() => {
     const checkAuth = () => {
-      const token = localStorage.getItem('accessToken');
+      const token = sessionStorage.getItem('accessToken');
       const user = localStorage.getItem('user');
 
       if (token && user) {
@@ -35,8 +35,7 @@ export const useAuth = () => {
 
   // Logout function
   const logout = useCallback((redirectTo = '/login') => {
-    localStorage.removeItem('accessToken');
-    localStorage.removeItem('refreshToken');
+    sessionStorage.removeItem('accessToken');
     localStorage.removeItem('user');
     setIsAuthenticated(false);
     setUsername('');

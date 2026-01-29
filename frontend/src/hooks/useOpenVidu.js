@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef } from 'react';
+﻿import { useCallback, useEffect, useRef } from 'react';
 import { useRecoilState } from 'recoil';
 import openViduService from '../services/openViduService';
 import { meetingService } from '../services/meetingService';
@@ -445,7 +445,7 @@ export const useOpenVidu = () => {
   const createMeetingAndJoin = useCallback(
     async (title, nickname, videoEnabled = true, audioEnabled = true) => {
       // Check if MOCK_MODE is enabled
-      const isMockMode = import.meta.env.VITE_MOCK_MODE === 'true';
+      const isMockMode = false;
 
       if (isMockMode) {
         console.log('[MOCK MODE] Enabled - Using local media only');
@@ -521,7 +521,7 @@ export const useOpenVidu = () => {
   const joinSession = useCallback(
     async (meetingCode, nickname, videoEnabled = true, audioEnabled = true, existingToken = null) => {
       // Check if MOCK_MODE is enabled
-      const isMockMode = import.meta.env.VITE_MOCK_MODE === 'true';
+      const isMockMode = false;
 
       if (isMockMode) {
         console.log('[MOCK MODE] Enabled - Using local media only');
@@ -543,7 +543,7 @@ export const useOpenVidu = () => {
         // TODO: Implement /meetings/join API for external participants
         // For now, only meeting creators (with token) can join
         if (!token) {
-          throw new Error('외부 참가자 입장 기능은 아직 구현되지 않았습니다. 회의를 생성한 후 입장해주세요.');
+          throw new Error('?몃? 李멸????낆옣 湲곕뒫? ?꾩쭅 援ы쁽?섏? ?딆븯?듬땲?? ?뚯쓽瑜??앹꽦?????낆옣?댁＜?몄슂.');
 
           // This will be implemented later when backend adds /meetings/join endpoint
           // let meetingData;
@@ -616,7 +616,7 @@ export const useOpenVidu = () => {
         audioMonitorsRef.current.forEach((stopFn) => stopFn());
         audioMonitorsRef.current.clear();
 
-        const isMockMode = import.meta.env.VITE_MOCK_MODE === 'true';
+        const isMockMode = false;
 
         if (isMockMode) {
           // Stop local media tracks
@@ -675,7 +675,7 @@ export const useOpenVidu = () => {
   const toggleMicrophone = useCallback(
     async (enabled) => {
       // Check if in mock mode
-      const isMockMode = import.meta.env.VITE_MOCK_MODE === 'true';
+      const isMockMode = false;
 
       try {
         if (isMockMode && localStream) {
@@ -756,7 +756,7 @@ export const useOpenVidu = () => {
   const toggleCamera = useCallback(
     async (enabled) => {
       // Check if in mock mode
-      const isMockMode = import.meta.env.VITE_MOCK_MODE === 'true';
+      const isMockMode = false;
 
       try {
         if (isMockMode && localStream) {
@@ -822,7 +822,7 @@ export const useOpenVidu = () => {
    */
   const getDevices = useCallback(async () => {
     try {
-      const isMockMode = import.meta.env.VITE_MOCK_MODE === 'true';
+      const isMockMode = false;
 
       if (isMockMode) {
         // Use native enumerateDevices in mock mode
@@ -845,7 +845,7 @@ export const useOpenVidu = () => {
   const switchVideoDevice = useCallback(
     async (deviceId) => {
       try {
-        const isMockMode = import.meta.env.VITE_MOCK_MODE === 'true';
+        const isMockMode = false;
 
         if (isMockMode && localStream) {
           // Get new video stream with selected device
@@ -888,7 +888,7 @@ export const useOpenVidu = () => {
   const switchAudioDevice = useCallback(
     async (deviceId) => {
       try {
-        const isMockMode = import.meta.env.VITE_MOCK_MODE === 'true';
+        const isMockMode = false;
 
         if (isMockMode && localStream) {
           // Get new audio stream with selected device
@@ -951,3 +951,4 @@ export const useOpenVidu = () => {
     switchAudioDevice,
   };
 };
+
