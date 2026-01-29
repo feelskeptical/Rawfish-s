@@ -10,7 +10,7 @@ pipeline {
     stages {
         stage('Checkout') {
             steps {
-                git branch: 'master',
+                git branch: 'FE_dev',
                     credentialsId: "${GITLAB_CREDENTIAL_ID}",
                     url: 'https://lab.ssafy.com/s14-webmobile1-sub1/S14P11D207.git'
             }
@@ -20,10 +20,11 @@ pipeline {
             steps {
                 dir('frontend') {
                     sh '''
-                        echo "VITE_API_BASE_URL=http://192.168.100.156:8080/api/v1" > .env
-                        echo "VITE_OPENVIDU_SERVER_URL=ws://192.168.100.156:7880" >> .env
+                        echo "VITE_API_BASE_URL=https://i14d207.p.ssafy.io/api/v1" > .env
+                        echo "VITE_OPENVIDU_SERVER_URL=ws://i14d207.p.ssafy.io:7880" >> .env
                         echo "VITE_MOCK_MODE=false" >> .env
-                        echo "VITE_WS_BASE_URL=ws://192.168.100.156:8080" >> .env
+                        echo "VITE_WS_BASE_URL=wss://i14d207.p.ssafy.io/ws" >> .env
+                        echo "VITE_AI_SERVER_URL=ws://i14d207.p.ssafy.io:8000/asr" >> .env
                     '''
                 }
             }
