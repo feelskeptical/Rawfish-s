@@ -90,6 +90,7 @@ const MeetingRoomPage = () => {
   // Temporary meeting elapsed timer groundwork (replace with WS start time later)
   const meetingStartRef = useRef(null);
   const [meetingElapsedSeconds, setMeetingElapsedSeconds] = useState(0);
+  const [isQueueRequested, setIsQueueRequested] = useState(false);
 
   const localParticipantId = participants.find((p) => p.isLocal)?.id || null;
 
@@ -315,11 +316,31 @@ const MeetingRoomPage = () => {
   const speakQueueForSidePanel = useMemo(() => {
     return (queueUsers || []).map((u) => ({
       id: `${u.name}-${u.order}`,
-      name: u.name,
+      name: u.name || `참가자 ${u.order ?? ""}`.trim(),
       waitTime: u.enqueuedAt ?? "", // server time string (if provided)
       order: u.order,
+      userId: u.userId ?? u.id,
     }));
   }, [queueUsers]);
+
+  const isCurrentUserQueued = useMemo(() => {
+    if (!queueUsers?.length) return false;
+    const currentUserId = userId || localUserId;
+    return queueUsers.some((u) => {
+      if (currentUserId !== null && currentUserId !== undefined) {
+        if (u.userId === currentUserId || u.id === currentUserId) return true;
+      }
+      if (nickname && u.name === nickname) return true;
+      return false;
+    });
+  }, [queueUsers, userId, localUserId, nickname]);
+
+  useEffect(() => {
+    const currentUserId = userId || localUserId;
+    const hasIdentifier = Boolean(currentUserId || nickname);
+    if (!hasIdentifier) return;
+    setIsQueueRequested(isCurrentUserQueued);
+  }, [isCurrentUserQueued, userId, localUserId, nickname]);
 
   const agendasForAgendaPanel = useMemo(() => {
     return (agendas || []).map((a) => ({
@@ -400,9 +421,21 @@ const MeetingRoomPage = () => {
   const handleSpeakRequest = useCallback(() => {
     if (!guardMeetingWs()) return;
 
-    enqueue?.();
+    if (isQueueRequested) {
+      dequeue?.();
+      setIsQueueRequested(false);
+    } else {
+      enqueue?.();
+      setIsQueueRequested(true);
+    }
     getQueue?.();
-  }, [guardMeetingWs, enqueue, getQueue]);
+  }, [
+    guardMeetingWs,
+    isQueueRequested,
+    enqueue,
+    dequeue,
+    getQueue,
+  ]);
 
   // Handle media toggle
   const handleMicToggle = () => {
@@ -591,6 +624,7 @@ const MeetingRoomPage = () => {
           isMicOn={mediaDevice.audioEnabled}
           isCameraOn={mediaDevice.videoEnabled}
           isScreenSharing={isScreenSharing}
+          isHandRaised={isQueueRequested}
           onMicToggle={handleMicToggle}
           onCameraToggle={handleCameraToggle}
           onScreenShareToggle={() => setIsScreenSharing(!isScreenSharing)}
