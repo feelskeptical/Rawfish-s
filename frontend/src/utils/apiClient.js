@@ -34,7 +34,16 @@ apiClient.interceptors.response.use(
   async (error) => {
     const originalRequest = error.config;
 
-    if (error.response?.status === 401 && !originalRequest._retry) {
+    // 로그인/회원가입 등 인증 전 요청은 토큰 재발급 로직 제외
+    const isAuthRequest =
+      originalRequest.url?.includes("/auth/sign-in") ||
+      originalRequest.url?.includes("/auth/sign-up");
+
+    if (
+      error.response?.status === 401 &&
+      !originalRequest._retry &&
+      !isAuthRequest
+    ) {
       originalRequest._retry = true;
 
       // 동시 401 방지
