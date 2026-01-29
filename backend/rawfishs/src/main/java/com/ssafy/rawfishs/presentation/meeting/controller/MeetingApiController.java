@@ -1,6 +1,7 @@
 package com.ssafy.rawfishs.presentation.meeting.controller;
 
 import com.ssafy.rawfishs.application.meeting.dto.MeetingCreateDto;
+import com.ssafy.rawfishs.application.meeting.dto.MeetingJoinDto;
 import com.ssafy.rawfishs.application.meeting.service.MeetingService;
 import com.ssafy.rawfishs.common.auth.security.userdetails.CustomUserDetails;
 import com.ssafy.rawfishs.common.response.success.SuccessResponse;
@@ -13,6 +14,8 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.GetMapping;
 
 @RestController
 @RequestMapping("/api/v1/meetings")
@@ -31,6 +34,29 @@ public class MeetingApiController implements MeetingApi {
                 userDetails.getUserId(),
                 userDetails.getUsername()
         );
+        return ResponseEntity.ok(SuccessResponse.from(response));
+    }
+
+    @Override
+    @GetMapping("/join")
+    public ResponseEntity<?> joinMeeting(
+            @RequestParam("code") String joinCode
+    ) {
+        MeetingJoinDto.Response response = meetingService.getMeetingJoinInfo(joinCode);
+        return ResponseEntity.ok(SuccessResponse.from(response));
+    }
+
+    @Override
+    @PostMapping("/join")
+    public ResponseEntity<?> joinMeeting(
+            @AuthenticationPrincipal CustomUserDetails userDetails,
+            @RequestParam("code") String joinCode,
+            @RequestBody @Valid MeetingJoinDto.Request request
+    ) {
+        boolean isGuest = userDetails == null;
+        Long userId = isGuest ? null : userDetails.getUserId();
+
+        MeetingJoinDto.JoinResponse response = meetingService.joinMeeting(joinCode, request, userId, isGuest);
         return ResponseEntity.ok(SuccessResponse.from(response));
     }
 }

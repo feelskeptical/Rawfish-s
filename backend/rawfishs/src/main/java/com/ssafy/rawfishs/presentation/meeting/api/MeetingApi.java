@@ -1,6 +1,7 @@
 package com.ssafy.rawfishs.presentation.meeting.api;
 
 import com.ssafy.rawfishs.application.meeting.dto.MeetingCreateDto;
+import com.ssafy.rawfishs.application.meeting.dto.MeetingJoinDto;
 import com.ssafy.rawfishs.common.auth.security.userdetails.CustomUserDetails;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.media.Content;
@@ -12,8 +13,11 @@ import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
 
-@Tag(name = "Meeting", description = "Meeting API")
+@Tag(name = "Meeting", description = "미팅 API")
 public interface MeetingApi {
     @Operation(summary = "미팅 생성", description = "미팅 생성")
     @ApiResponse(responseCode = "200", description = "미팅 생성 완료",
@@ -25,5 +29,31 @@ public interface MeetingApi {
     ResponseEntity<?> createMeeting(
             @AuthenticationPrincipal CustomUserDetails userDetails,
             @RequestBody @Valid MeetingCreateDto.Request request
+    );
+
+    @Operation(summary = "Meeting join", description = "참여 코드로 미팅 참여")
+    @ApiResponse(responseCode = "200", description = "미팅에 정상적으로 참여 되었습니다.",
+            content = @Content(
+                    mediaType = MediaType.APPLICATION_JSON_VALUE,
+                    schema = @Schema(implementation = MeetingJoinDto.Response.class)
+            )
+    )
+    @GetMapping("/join")
+    ResponseEntity<?> joinMeeting(
+            @RequestParam("code") String joinCode
+    );
+
+    @Operation(summary = "Meeting join token", description = "미팅 참여 토큰 발급")
+    @ApiResponse(responseCode = "200", description = "미팅 참여 토큰 발급 완료",
+            content = @Content(
+                    mediaType = MediaType.APPLICATION_JSON_VALUE,
+                    schema = @Schema(implementation = MeetingJoinDto.JoinResponse.class)
+            )
+    )
+    @PostMapping("/join")
+    ResponseEntity<?> joinMeeting(
+            @AuthenticationPrincipal CustomUserDetails userDetails,
+            @RequestParam("code") String joinCode,
+            @RequestBody @Valid MeetingJoinDto.Request request
     );
 }

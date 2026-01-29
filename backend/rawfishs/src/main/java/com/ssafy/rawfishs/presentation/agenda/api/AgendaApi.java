@@ -22,4 +22,11 @@ public interface AgendaApi {
             @PathVariable Long meetingId,
             @Parameter(hidden = true) @AuthenticationPrincipal CustomUserDetails userDetails
     );
+
+    @Operation(summary = "아젠다 전체 조회", description = "미팅에 대한 아젠다를 DB에서 전체 조회합니다.")
+    @ApiResponse(responseCode = "200", description = "아젠다 전체 조회 완료")
+    ResponseEntity<?> getAgendas(
+            @Parameter(description = "미팅 ID") @PathVariable Long meetingId,
+            @Parameter(hidden = true) @AuthenticationPrincipal CustomUserDetails userDetails
+    );
 }

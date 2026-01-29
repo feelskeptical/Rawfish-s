@@ -4,6 +4,8 @@ import { Mic, MicOff, VideoOff } from 'lucide-react';
 import { Track } from 'livekit-client';
 import livekitService from '../../services/livekitService';
 
+const DEBUG_MODE = import.meta.env.MODE === 'development' && false; // Set to true to enable debug logs
+
 /**
  * ParticipantVideoCard - Renders video/audio for LiveKit participant
  *
@@ -28,34 +30,21 @@ const ParticipantVideoCard = ({ participant, compact = false }) => {
 
       if (!videoElement) return;
 
-      console.log(`🎥 [${participant.name}] Attaching video:`, {
-        hasVideoTracks: !!livekitParticipant.videoTracks,
-        videoTracksCount: livekitParticipant.videoTracks?.size,
-        isCameraOn: participant.isCameraOn,
-        isLocal: participant.isLocal,
-      });
-
       // ✅ For local participant, use direct track reference from livekitService
       if (participant.isLocal && participant.isCameraOn) {
         const localVideoTrack = livekitService.localVideoTrack;
         if (localVideoTrack) {
-          console.log(`✅ [${participant.name}] Attaching LOCAL video track`);
           localVideoTrack.attach(videoElement);
-        } else {
-          console.warn(`⚠️ [${participant.name}] Local video track not found in service`);
+        } else if (DEBUG_MODE) {
+          console.warn(`⚠️ [${participant.name}] Local video track not found`);
         }
       }
       // ✅ For remote participants, use videoTracks from participant
       else if (!participant.isLocal && livekitParticipant.videoTracks && participant.isCameraOn) {
         const videoPublication = Array.from(livekitParticipant.videoTracks.values())[0];
-        console.log(`📹 [${participant.name}] Video publication:`, {
-          hasPublication: !!videoPublication,
-          hasTrack: !!videoPublication?.track,
-        });
 
         if (videoPublication && videoPublication.track) {
           const videoTrack = videoPublication.track;
-          console.log(`✅ [${participant.name}] Attaching REMOTE video track`);
           videoTrack.attach(videoElement);
         }
       }
@@ -65,7 +54,6 @@ const ParticipantVideoCard = ({ participant, compact = false }) => {
         const audioPublication = Array.from(livekitParticipant.audioTracks.values())[0];
         if (audioPublication && audioPublication.track) {
           const audioTrack = audioPublication.track;
-          console.log(`✅ [${participant.name}] Attaching REMOTE audio track`);
           audioTrack.attach(audioElement);
         }
       }

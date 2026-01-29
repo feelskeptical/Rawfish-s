@@ -8,6 +8,8 @@ import {
   createLocalAudioTrack,
 } from 'livekit-client';
 
+const DEBUG_MODE = import.meta.env.MODE === 'development' && false; // Set to true to enable debug logs
+
 class LiveKitService {
   constructor() {
     this.room = null;
@@ -49,7 +51,7 @@ class LiveKitService {
         this.participants.set(p.sid, p);
       });
 
-      console.log('Connected to LiveKit room:', this.room.name);
+      if (DEBUG_MODE) console.log('Connected to LiveKit room:', this.room.name);
       return this.room;
     } catch (error) {
       console.error('Error connecting to room:', error);
@@ -81,8 +83,6 @@ class LiveKitService {
     videoDeviceId = undefined
   ) {
     try {
-      console.log('🎥 createAndPublishLocalTracks called:', { audioEnabled, videoEnabled, audioDeviceId, videoDeviceId });
-
       if (!this.room) {
         throw new Error('Room not connected');
       }
@@ -91,7 +91,6 @@ class LiveKitService {
 
       // Create video track
       if (videoEnabled) {
-        console.log('📹 Creating video track...');
         try {
           const videoTrack = await createLocalVideoTrack({
             deviceId: videoDeviceId,
@@ -99,7 +98,6 @@ class LiveKitService {
           });
           this.localVideoTrack = videoTrack;
           tracks.push(videoTrack);
-          console.log('✅ Video track created:', videoTrack);
         } catch (videoError) {
           console.error('❌ Failed to create video track:', videoError);
           // Continue without video
@@ -108,14 +106,12 @@ class LiveKitService {
 
       // Create audio track
       if (audioEnabled) {
-        console.log('🎤 Creating audio track...');
         try {
           const audioTrack = await createLocalAudioTrack({
             deviceId: audioDeviceId,
           });
           this.localAudioTrack = audioTrack;
           tracks.push(audioTrack);
-          console.log('✅ Audio track created:', audioTrack);
         } catch (audioError) {
           console.error('❌ Failed to create audio track:', audioError);
           // Continue without audio
@@ -123,10 +119,8 @@ class LiveKitService {
       }
 
       // Publish tracks
-      console.log(`📤 Publishing ${tracks.length} track(s)...`);
       for (const track of tracks) {
         await this.room.localParticipant.publishTrack(track);
-        console.log(`✅ Published ${track.kind} track`);
       }
 
       return {
@@ -134,7 +128,7 @@ class LiveKitService {
         videoTrack: this.localVideoTrack,
       };
     } catch (error) {
-      console.error('Error creating local tracks:', error);
+      console.error('❌ Error creating local tracks:', error);
       throw error;
     }
   }
@@ -271,9 +265,9 @@ class LiveKitService {
       }
 
       await this.localVideoTrack.setDeviceId(deviceId);
-      console.log('Switched to video device:', deviceId);
+      if (DEBUG_MODE) console.log('Switched to video device:', deviceId);
     } catch (error) {
-      console.error('Error switching video device:', error);
+      console.error('❌ Error switching video device:', error);
       throw error;
     }
   }
@@ -289,9 +283,9 @@ class LiveKitService {
       }
 
       await this.localAudioTrack.setDeviceId(deviceId);
-      console.log('Switched to audio device:', deviceId);
+      if (DEBUG_MODE) console.log('Switched to audio device:', deviceId);
     } catch (error) {
-      console.error('Error switching audio device:', error);
+      console.error('❌ Error switching audio device:', error);
       throw error;
     }
   }
@@ -378,9 +372,9 @@ class LiveKitService {
       // Clear participants map
       this.participants.clear();
 
-      console.log('Disconnected from LiveKit room');
+      if (DEBUG_MODE) console.log('Disconnected from LiveKit room');
     } catch (error) {
-      console.error('Error disconnecting:', error);
+      console.error('❌ Error disconnecting:', error);
       throw error;
     }
   }

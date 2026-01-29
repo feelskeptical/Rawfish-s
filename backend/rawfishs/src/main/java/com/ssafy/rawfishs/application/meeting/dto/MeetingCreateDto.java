@@ -4,26 +4,29 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.NotBlank;
 
 public class MeetingCreateDto {
-    @Schema(name = "MeetingCreateDto.Request", description = "Create meeting request")
+    @Schema(name = "MeetingCreateDto.Request", description = "미팅 생성 요청")
     public record Request(
-            @Schema(description = "Meeting title", example = "Team Sync")
+            @Schema(description = "Meeting title", example = "미팅 제목")
             @NotBlank
             String title,
 
-            @Schema(description = "Meeting description", example = "Weekly alignment and planning")
+            @Schema(description = "Meeting description", example = "미팅 설명")
             @NotBlank
             String description,
 
-            @Schema(description = "Host nickname", example = "HostUser")
+            @Schema(description = "Host nickname", example = "닉네임")
             @NotBlank
             String nickname
     ) {
     }
 
-    @Schema(name = "MeetingCreateDto.Response", description = "Create meeting response")
+    @Schema(name = "MeetingCreateDto.Response", description = "미팅 생성 응답")
     public record Response(
             @Schema(description = "Meeting id", example = "1")
             Long meetingId,
+
+            @Schema(description = "Host user id", example = "10")
+            Long userId,
 
             @Schema(description = "Join code", example = "AB12CD34")
             String joinCode,
@@ -31,13 +34,13 @@ public class MeetingCreateDto {
             @Schema(description = "Host token", example = "eyJhbGciOiJIUzI1NiJ9...")
             String token,
 
-            @Schema(description = "title", example = "Team Sync")
+            @Schema(description = "title", example = "미팅 제목")
             String title,
 
-            @Schema(description = "description", example = "Weekly alignment and planning")
+            @Schema(description = "description", example = "미팅 설명")
             String description,
 
-            @Schema(description = "nickname", example = "HostUser")
+            @Schema(description = "nickname", example = "닉네임")
             String nickname
     ) {
     }
