@@ -78,6 +78,9 @@ export const meetingService = {
     // Check if MOCK_MODE is enabled
     const isMockMode = import.meta.env.VITE_MOCK_MODE === "true";
 
+    // Debug logging
+    console.log("🔍 [joinMeeting] code:", code, "| nickname:", nickname);
+
     if (isMockMode) {
       // Mock 구현
       return new Promise((resolve, reject) => {
@@ -96,9 +99,11 @@ export const meetingService = {
     }
 
     // Real API call - POST 요청으로 실제 입장
-    const response = await apiClient.post(`/meetings/join?code=${code}`, {
-      nickname,
-    });
+    const payload = { nickname };
+    console.log("🔍 [joinMeeting] Sending payload:", JSON.stringify(payload));
+
+    const response = await apiClient.post(`/meetings/join?code=${code}`, payload);
+    console.log("✅ [joinMeeting] Response:", response.data);
     return response.data?.data;
     // Expected request: POST /api/v1/meetings/join?code={code}
     // Request body: { nickname: "닉네임" }
