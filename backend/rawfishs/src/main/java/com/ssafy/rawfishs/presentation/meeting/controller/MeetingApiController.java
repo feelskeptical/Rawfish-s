@@ -1,9 +1,13 @@
 package com.ssafy.rawfishs.presentation.meeting.controller;
 
 import com.ssafy.rawfishs.application.meeting.dto.MeetingCreateDto;
+import com.ssafy.rawfishs.application.meeting.dto.MeetingJoinDto;
 import com.ssafy.rawfishs.application.meeting.service.MeetingService;
+import com.ssafy.rawfishs.common.auth.jwt.JwtHelper;
 import com.ssafy.rawfishs.common.auth.security.userdetails.CustomUserDetails;
 import com.ssafy.rawfishs.common.response.success.SuccessResponse;
+import com.ssafy.rawfishs.domain.user.type.UserType;
+import com.ssafy.rawfishs.presentation.auth.controller.AuthController;
 import com.ssafy.rawfishs.presentation.meeting.api.MeetingApi;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -13,12 +17,16 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.GetMapping;
+
 
 @RestController
 @RequestMapping("/api/v1/meetings")
 @RequiredArgsConstructor
 public class MeetingApiController implements MeetingApi {
     private final MeetingService meetingService;
+    private final JwtHelper jwtHelper;
 
     @Override
     @PostMapping
@@ -32,5 +40,35 @@ public class MeetingApiController implements MeetingApi {
                 userDetails.getUsername()
         );
         return ResponseEntity.ok(SuccessResponse.from(response));
+    }
+
+    @Override
+    @GetMapping("/join")
+    public ResponseEntity<?> joinMeeting(
+            @RequestParam("code") String joinCode
+    ) {
+        MeetingJoinDto.Response response = meetingService.getMeetingJoinInfo(joinCode);
+        return ResponseEntity.ok(SuccessResponse.from(response));
+    }
+
+    @Override
+    @PostMapping("/join")
+    public ResponseEntity<?> joinMeeting(
+            @AuthenticationPrincipal CustomUserDetails userDetails,
+            @RequestParam("code") String joinCode,
+            @RequestBody @Valid MeetingJoinDto.Request request
+    ) {
+        boolean isGuest = userDetails == null;
+        Long userId = isGuest ? null : userDetails.getUserId();
+
+        MeetingJoinDto.JoinResponse response = meetingService.joinMeeting(joinCode, request, userId, isGuest);
+        if (!isGuest) {
+            return ResponseEntity.ok(SuccessResponse.from(response));
+        }
+
+        return AuthController.buildTokenResponse(
+                jwtHelper.createToken(response.userId(), request.nickname(), UserType.GUEST.name()),
+                SuccessResponse.from(response)
+        );
     }
 }
