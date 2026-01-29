@@ -9,6 +9,7 @@ from dotenv import load_dotenv
 
 from redis.asyncio import Redis
 
+
 # .env 파일 로드
 load_dotenv()
 
@@ -106,7 +107,7 @@ async def summarize_text_stub(text: str) -> Tuple[str, List[str]]:
             else:
                 summary = content.strip()
                 keywords = ""
-                
+
             print(f"result: {result}")
             print(f"summary: {summary}")
 
@@ -152,7 +153,7 @@ class Rollup5mWorker:
         self.max_chars = max_chars
 
         self.final_stream_key = f"stt:{meeting_id}:final:stream"
-        self.rollup_5m_key = f"meeting:{meeting_id}:mem:rollup:5m"
+        self.rollup_5m_key = f"summary:{meeting_id}:mem:rollup:5m"
 
         # 마지막으로 저장한 "5분 버킷 시작 시각"
         self._last_bucket_start: int = 0
@@ -249,8 +250,16 @@ class Rollup5mWorker:
 
 
 async def main():
-    redis = Redis(host="localhost", port=6379, decode_responses=False)
-    worker = Rollup5mWorker(redis, meeting_id="dev-meeting", every_sec=10)  # 테스트는 10초 추천
+    redis_client = Redis.from_url(
+        os.environ["REDIS_URL"],
+        decode_responses=False
+    )
+
+    worker = Rollup5mWorker(
+        redis_client,
+        meeting_id="dev-meeting",
+        every_sec=10
+    )
     await worker.run_forever()
 
 

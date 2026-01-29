@@ -2,8 +2,11 @@
 import asyncio
 import os
 import time
+import os
+import httpx
 from dataclasses import dataclass
-from typing import List, Tuple
+from typing import List, Tuple, Optional
+from dotenv import load_dotenv
 
 import httpx
 from dotenv import load_dotenv
@@ -11,6 +14,12 @@ from redis.asyncio import Redis
 
 load_dotenv()
 
+from datetime import datetime
+
+# .env 파일 로드
+load_dotenv()
+
+api_call_time = 0
 
 @dataclass
 class FinalSeg:
@@ -63,7 +72,12 @@ async def summarize_text_stub(text: str) -> Tuple[str, List[str]]:
         api_key = os.getenv("GMS_KEY")
         if not api_key:
             raise ValueError("GMS_KEY not found in environment variables")
-
+        print(f"5분 요약 api호출!!! {datetime.now(timezone.utc).isoformat()}")
+        global api_call_time
+        api_call_time += 1
+        print(f"[Rollup5mBucketWorker] API Call Count: {api_call_time}")
+        
+        
         url = "https://gms.ssafy.io/gmsapi/api.openai.com/v1/chat/completions"
         headers = {
             "Content-Type": "application/json",
@@ -95,8 +109,14 @@ async def summarize_text_stub(text: str) -> Tuple[str, List[str]]:
 
             if "**Keywords:**" in content:
                 summary_part, keywords_part = content.split("**Keywords:**", 1)
+
                 summary = summary_part.strip()
-                keywords = keywords_part.strip()
+
+                # 1. 줄바꿈 제거
+                keywords_text = keywords_part.replace("\n", " ")
+
+                # 2. 콤마 기준 분리 → 리스트
+                keywords = [k.strip() for k in keywords_text.split(",") if k.strip()]
             else:
                 summary = content.strip()
                 keywords = ""
@@ -147,6 +167,7 @@ class Rollup5mBucketWorker:
         self.final_stream_key = f"stt:{meeting_id}:final:stream"
         self.rollup_5m_key = f"meeting:{meeting_id}:mem:rollup:5m"
         self.offtopic_stream_key = f"meeting:{meeting_id}:drift:offtopic:stream"
+        self.rollup_5m_key = f"summary:{meeting_id}:mem:rollup:5m"
 
         # 마지막으로 확정된 버킷 시작 시각(회의 시간, 초)
         # 최초 버킷(0~bucket_sec)을 건너뛰지 않도록 음수로 초기화
@@ -313,7 +334,8 @@ class Rollup5mBucketWorker:
         if not context.strip():
             self._last_finalized_bucket_start = just_finished_bucket_start
             return
-
+        
+        print(f"요약전 원본: {context}")  # 디버그용 출력
         summary, keywords = await summarize_text_stub(context)
 
         await self._write_rollup(

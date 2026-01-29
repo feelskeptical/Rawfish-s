@@ -1,4 +1,4 @@
-﻿# 안건 이탈 감지 워커
+﻿# --- (기존 import들 그대로) ---
 import asyncio
 import json
 import os
@@ -12,13 +12,9 @@ from dotenv import load_dotenv
 from redis.asyncio import Redis
 
 load_dotenv()
-"""
-참고: LLM 호출 로직은 call_llm_judge()에 있다.
-LLM 공급자를 바꾸면 이 함수만 교체하면 된다.
-"""
 
 # -------------------------
-# 데이터 모델
+# (기존 dataclass들 그대로)
 # -------------------------
 @dataclass
 class FinalSeg:
@@ -41,7 +37,7 @@ class LLMJudgeResult:
 
 
 # -------------------------
-# 헬퍼
+# (기존 헬퍼들 그대로)
 # -------------------------
 def _decode(x) -> str:
     if x is None:
@@ -103,7 +99,7 @@ def build_context_window_text(lines: List[str], max_chars: int = 2500) -> str:
 
 
 # -------------------------
-# 대형 언어 모델
+# (기존 LLM 호출 그대로)
 # -------------------------
 async def call_llm_judge(
     agenda_checklist: List[str],
@@ -198,15 +194,12 @@ async def call_llm_judge(
 
 
 # -------------------------
-# 드리프트 워커
+# 드리프트 워커 (수정)
 # -------------------------
 class DriftCheckWorker:
     """
-    주기적으로 안건 이탈 여부를 확인한다:
-    - 안건/체크리스트 컨텍스트 로드
-    - 5분 요약 + 최근 raw 발화 로드
-    - LLM으로 바로 판단
-    - 상태 업데이트 및 이벤트 발행
+    - agenda:stream을 감시해서 최신 아젠다(특히 checklist)를 워커에 반영
+    - tick_once()는 최신 아젠다 기준으로 LLM 판단
     """
 
     def __init__(
@@ -227,29 +220,112 @@ class DriftCheckWorker:
         self.lookback_raw_sec = lookback_raw_sec
         self.max_read_final = max_read_final
         self.lock_ttl_sec = lock_ttl_sec
+
+        # warmup은 "초기 1회"만 적용 (아젠다 바뀔 때마다 다시 5분 대기시키지 않음)
         self.warmup_sec = warmup_sec
         self.started_at = int(time.time())
+        self._initial_warmup_done = False
 
         self.sensitivity = normalize_sensitivity(sensitivity)
+
+        # (fallback) 파일 기반 체크리스트
         self.agenda_path = Path(agenda_path) if agenda_path else Path(__file__).with_name("agenda.txt")
-        self.agenda_checklist = load_agenda_checklist(self.agenda_path)
+        self.agenda_checklist_file = load_agenda_checklist(self.agenda_path)
+
+        # (primary) 스트림으로 받은 최신 체크리스트
+        self.agenda_checklist_live: List[str] = []
+        self.agenda_live_meta: Dict[str, str] = {}
+        self._agenda_dirty = False  # 새 아젠다 이벤트 수신했는지 플래그
+        self._agenda_stream_last_id = "$"  # "$"면 지금 이후 새 메시지만
 
         # 키
         self.final_stream_key = f"stt:{meeting_id}:final:stream"
         self.rollup_1m_key = f"meeting:{meeting_id}:mem:rollup:1m"
         self.rollup_5m_key = f"meeting:{meeting_id}:mem:rollup:5m"
         self.agenda_current_key = f"meeting:{meeting_id}:agenda:current"
+        self.agenda_stream_key = f"meeting:{meeting_id}:agenda:stream"  # <-- 추가 :contentReference[oaicite:1]{index=1}
+
         self.state_key = f"meeting:{meeting_id}:drift:state"
         self.events_channel = f"meeting:{meeting_id}:events"
         self.events_stream_key = f"meeting:{meeting_id}:drift:events:stream"
         self.offtopic_stream_key = f"meeting:{meeting_id}:drift:offtopic:stream"
         self.lock_key = f"meeting:{meeting_id}:drift:lock"
 
-    # ---------- 레디스 읽기 ----------
+    # ---------- agenda stream 감시 (추가) ----------
+    def _parse_checklist_from_fields(self, fields: dict) -> list[str]:
+        raw = fields.get("agenda") or fields.get("checklist") or fields.get("items")
+        if not raw:
+            return []
+
+        s = str(raw).strip()
+        if not s:
+            return []
+
+        try:
+            obj = json.loads(s)
+            if isinstance(obj, list):
+                return [str(x).strip() for x in obj if str(x).strip()]
+        except Exception:
+            pass
+
+        if "\n" in s:
+            parts = [p.strip("- ").strip() for p in s.splitlines()]
+        else:
+            parts = [p.strip() for p in s.split(",")]
+        return [p for p in parts if p]
+
+
+    async def watch_agenda_stream(self):
+        """
+        meeting:{meeting_id}:agenda:stream을 xread로 감시.
+        새 이벤트 수신 시 self.agenda_checklist_live / meta 갱신.
+        """
+        while True:
+            try:
+                # block ms: 취소(cancellation) 가능하도록 무한(0) 대신 적당히 준다
+                resp = await self.redis.xread(
+                    {self.agenda_stream_key: self._agenda_stream_last_id},
+                    count=10,
+                    block=10_000,
+                )
+                if not resp:
+                    continue
+
+                for _stream, messages in resp:
+                    for msg_id, fields in messages:
+                        self._agenda_stream_last_id = msg_id
+
+                        checklist = self._parse_checklist_from_fields(fields)
+                        print("[agenda-watch] 새 아젠다!!!감지!!:", checklist)
+
+                        # 메타도 같이 저장(있으면)
+                        agenda_id = _decode(fields.get(b"agenda_id") if b"agenda_id" in fields else fields.get("agenda_id"))
+                        version = _decode(fields.get(b"version") if b"version" in fields else fields.get("version"))
+                        title = _decode(fields.get(b"title") if b"title" in fields else fields.get("title"))
+                        desc = _decode(fields.get(b"desc") if b"desc" in fields else fields.get("desc"))
+
+                        # checklist가 비어도 "아젠다 변경"은 의미 있을 수 있음.
+                        self.agenda_checklist_live = checklist
+                        self.agenda_live_meta = {
+                            "agenda_id": agenda_id,
+                            "version": version,
+                            "title": title,
+                            "desc": desc,
+                            "msg_id": _decode(msg_id),
+                        }
+                        self._agenda_dirty = True
+            except asyncio.CancelledError:
+                raise
+            except Exception as e:
+                print("[agenda-watch] error:", repr(e))
+                await asyncio.sleep(1)
+
+    def _get_effective_checklist(self) -> List[str]:
+        # live가 있으면 live 우선. 없으면 파일 fallback.
+        return self.agenda_checklist_live if self.agenda_checklist_live else self.agenda_checklist_file
+
+    # ---------- 레디스 읽기 (기존) ----------
     async def _get_current_agenda(self) -> Tuple[str, int, str, str]:
-        """
-        반환: (agenda_id, version, title, desc)
-        """
         h = await self.redis.hgetall(self.agenda_current_key)
         agenda_id = _decode(h.get(b"agenda_id") if b"agenda_id" in h else h.get("agenda_id"))
         version = _to_int(_decode(h.get(b"version") if b"version" in h else h.get("version")), 0)
@@ -259,33 +335,14 @@ class DriftCheckWorker:
 
     async def _get_state(self) -> Dict[str, str]:
         h = await self.redis.hgetall(self.state_key)
-        # 바이트 -> 문자열
         out = {}
         for k, v in h.items():
             out[_decode(k)] = _decode(v)
         return out
 
     async def _set_state(self, updates: Dict[str, str]):
-        if not updates:
-            return
-        await self.redis.hset(self.state_key, mapping=updates)
-
-    async def _get_latest_rollup_1m(self) -> str:
-        items = await self.redis.xrevrange(self.rollup_1m_key, max="+", min="-", count=1)
-        if not items:
-            return ""
-        _id, fields = items[0]
-        summary = _decode(fields.get(b"summary") if b"summary" in fields else fields.get("summary"))
-        return summary.strip()
-
-    async def _get_latest_rollup_5m(self, count: int = 2) -> List[str]:
-        items = await self.redis.xrevrange(self.rollup_5m_key, max="+", min="-", count=count)
-        out: List[str] = []
-        for _id, fields in reversed(items):  # 오래된 -> 최신
-            summary = _decode(fields.get(b"summary") if b"summary" in fields else fields.get("summary")).strip()
-            if summary:
-                out.append(summary)
-        return out
+        if updates:
+            await self.redis.hset(self.state_key, mapping=updates)
 
     async def _get_all_rollup_5m(self) -> Tuple[List[str], Optional[int]]:
         items = await self.redis.xrange(self.rollup_5m_key, min="-", max="+")
@@ -334,10 +391,6 @@ class DriftCheckWorker:
         return self._audio_sec_from_fields(fields)
 
     async def _get_recent_final_raw_lines(self, cutoff_audio_sec: int) -> Tuple[List[str], int, int]:
-        """
-        cutoff_audio_sec 이후의 final_stream 텍스트만 수집한다.
-        entry에 start_cs/end_cs가 있다고 가정한다.
-        """
         entries = await self.redis.xrevrange(self.final_stream_key, max="+", min="-", count=self.max_read_final)
 
         lines: List[str] = []
@@ -357,10 +410,10 @@ class DriftCheckWorker:
             if text:
                 lines.append(text)
 
-        lines.reverse()  # 시간순
+        lines.reverse()
         return lines, (min_sec or 0), (max_sec or 0)
 
-    # ---------- 이벤트 ----------
+    # ---------- 이벤트 (기존) ----------
     async def _publish_event(self, payload: Dict):
         await self.redis.publish(self.events_channel, json.dumps(payload, ensure_ascii=False))
 
@@ -406,58 +459,69 @@ class DriftCheckWorker:
 
     # ---------- 락 ----------
     async def _acquire_lock(self) -> bool:
-        # 레디스 설정 명령(옵션 포함)
         ok = await self.redis.set(self.lock_key, str(int(time.time())), nx=True, ex=self.lock_ttl_sec)
         return bool(ok)
 
     async def tick_once(self):
         now_ts = int(time.time())
 
-        # 멀티 인스턴스 충돌 방지용 락
         if not await self._acquire_lock():
             return
 
-        agenda_id, agenda_ver, agenda_title, agenda_desc = await self._get_current_agenda()
-        if now_ts - self.started_at < self.warmup_sec:
-            await self._set_state(
-                {
-                    "state": "WARMUP",
-                    "warmup_until": str(self.started_at + self.warmup_sec),
-                    "last_checked_ts": str(now_ts),
-                }
-            )
-            return
-        agenda_id = agenda_id or "unknown"
+        # 초기 warmup은 1회만
+        if not self._initial_warmup_done:
+            if now_ts - self.started_at < self.warmup_sec:
+                await self._set_state(
+                    {
+                        "state": "WARMUP",
+                        "warmup_until": str(self.started_at + self.warmup_sec),
+                        "last_checked_ts": str(now_ts),
+                    }
+                )
+                return
+            self._initial_warmup_done = True
 
-        # 이전 상태 로드
+        # agenda current hash는 계속 참고(agenda_id/version 동기화용)
+        agenda_id, agenda_ver, agenda_title, agenda_desc = await self._get_current_agenda()
+        agenda_id = agenda_id or (self.agenda_live_meta.get("agenda_id") if self.agenda_live_meta else "") or "unknown"
+
         st = await self._get_state()
         prev_state = st.get("state", "ON_TRACK")
         if prev_state == "SUSPECT":
             prev_state = "ON_TRACK"
         if prev_state not in {"ON_TRACK", "OFF_TRACK"}:
             prev_state = "ON_TRACK"
-        agenda_seen = _to_int(st.get("agenda_version_seen", "0"), 0)
 
-        # 안건 버전 변경 시 상태 초기화
+        # 아젠다 변경 이벤트를 받았으면, 이전 상태를 ON_TRACK 기준으로 리셋(이벤트 노이즈 줄이기)
+        if self._agenda_dirty:
+            prev_state = "ON_TRACK"
+            self._agenda_dirty = False
+
+        agenda_seen = _to_int(st.get("agenda_version_seen", "0"), 0)
         if agenda_ver != 0 and agenda_seen != agenda_ver:
             prev_state = "ON_TRACK"
 
-        # 5분 요약 전체 + 마지막 요약 이후 원문
         mem_5m, last_bucket_end = await self._get_all_rollup_5m()
         latest_audio_sec = await self._get_latest_audio_sec()
         if latest_audio_sec <= 0:
             return
+
         cutoff_audio_sec = last_bucket_end if last_bucket_end else max(0, latest_audio_sec - self.lookback_raw_sec)
         raw_lines, raw_min_sec, raw_max_sec = await self._get_recent_final_raw_lines(cutoff_audio_sec)
         evidence_raw = build_context_window_text(raw_lines, max_chars=2500)
 
+        # ✅ 여기서 "최신 아젠다(스트림)" 체크리스트를 우선 사용
+        effective_checklist = self._get_effective_checklist()
+
         llm_res = await call_llm_judge(
-            agenda_checklist=self.agenda_checklist,
+            agenda_checklist=effective_checklist,
             summaries_5m=mem_5m,
             recent_raw=evidence_raw,
             sensitivity=self.sensitivity,
         )
+
         new_state = "OFF_TRACK" if llm_res.status == "OFF_TOPIC" else "ON_TRACK"
+
         if llm_res.status == "OFF_TOPIC" and raw_min_sec and raw_max_sec:
             await self._record_offtopic_window(
                 raw_min_sec,
@@ -472,9 +536,9 @@ class DriftCheckWorker:
                 },
             )
 
-        # 상태 저장
         if any(k in st for k in ("low_count", "high_count", "gate_score")):
             await self.redis.hdel(self.state_key, "low_count", "high_count", "gate_score")
+
         state_updates = {
             "state": new_state,
             "last_checked_ts": str(now_ts),
@@ -484,10 +548,10 @@ class DriftCheckWorker:
             "last_llm_status": llm_res.status,
             "last_llm_risk": str(llm_res.risk_score),
             "last_llm_confidence": f"{llm_res.confidence:.3f}",
+            "agenda_checklist_source": "LIVE" if self.agenda_checklist_live else "FILE",
         }
         await self._set_state(state_updates)
 
-        # 상태가 바뀐 경우에만 이벤트 발행
         if new_state != prev_state:
             payload = {
                 "type": "AGENDA_DRIFT",
@@ -506,22 +570,34 @@ class DriftCheckWorker:
                 "currentTopic": llm_res.current_topic,
                 "recoverySuggestion": llm_res.recovery_suggestion,
                 "offTopic": llm_res.status == "OFF_TOPIC",
+                "agendaTitle": agenda_title,
+                "agendaDesc": agenda_desc,
+                "agendaLiveMeta": self.agenda_live_meta,
             }
             await self._publish_event(payload)
             if new_state == "OFF_TRACK" or prev_state == "OFF_TRACK":
                 await self._record_transition_event(payload)
 
     async def run_forever(self):
-        while True:
+        # ✅ 아젠다 스트림 감시 태스크를 함께 실행
+        agenda_task = asyncio.create_task(self.watch_agenda_stream())
+        try:
+            while True:
+                try:
+                    await self.tick_once()
+                except Exception as e:
+                    print("[drift-check] error:", repr(e))
+                await asyncio.sleep(self.every_sec)
+        finally:
+            agenda_task.cancel()
             try:
-                await self.tick_once()
-            except Exception as e:
-                print("[drift-check] error:", repr(e))
-            await asyncio.sleep(self.every_sec)
+                await agenda_task
+            except Exception:
+                pass
 
 
 async def main():
-    redis = Redis(host="localhost", port=6379, decode_responses=False)
+    redis = Redis(host="localhost", port=6379, decode_responses=True)
     sensitivity = os.getenv("DRIFT_SENSITIVITY", "medium")
     worker = DriftCheckWorker(
         redis,
@@ -535,11 +611,3 @@ async def main():
 
 if __name__ == "__main__":
     asyncio.run(main())
-
-
-
-
-
-
-
-
