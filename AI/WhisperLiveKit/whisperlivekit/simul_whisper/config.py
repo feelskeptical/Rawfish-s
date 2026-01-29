@@ -11,7 +11,7 @@ class AlignAttConfig():
     audio_max_len: float = 20.0
     cif_ckpt_path: str = ""
     never_fire: bool = False
-    language: str = field(default="zh")
+    language: str = field(default="ko")
     nonspeech_prob: float = 0.5
     audio_min_len: float = 1.0
     decoder_type: Literal["greedy","beam"] = "greedy"
