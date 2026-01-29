@@ -7,6 +7,7 @@ import {
   createLocalVideoTrack,
   createLocalAudioTrack,
 } from 'livekit-client';
+import { getTurnCredentials } from './turnService';
 
 const DEBUG_MODE = import.meta.env.MODE === 'development' && false; // Set to true to enable debug logs
 
@@ -37,8 +38,15 @@ class LiveKitService {
         });
       }
 
+      // Get TURN credentials from Metered.ca
+      const iceServers = await getTurnCredentials();
+
       await this.room.connect(url, token, {
         autoSubscribe: true,
+        rtcConfig: {
+          iceTransportPolicy: 'relay', // Force TURN usage
+          iceServers: iceServers,
+        },
       });
 
       // Track local participant
