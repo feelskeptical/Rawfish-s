@@ -39,6 +39,9 @@ RUN pip3 install --upgrade pip setuptools wheel && \
             --index-url https://download.pytorch.org/whl/cu124 \
             torch torchvision torchaudio)
 
+
+# 추가 라이브러리 설치 (시간이 오래 걸리므로 캐싱 활용을 위해 코드 복사 전에 수행)
+RUN pip3 install redis
 # 4. 소스코드 복사
 COPY . .
 
