@@ -63,6 +63,7 @@ public class JwtAuthenticationInterceptor implements ChannelInterceptor {
                 throw new WebSocketException(MEETING_ACCESS_DENIED);
             }
         }
+
         return message;
     }
 }

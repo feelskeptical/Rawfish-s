@@ -72,6 +72,7 @@ public class MeetingInfoService {
         messageTemplate.convertAndSendToUser(username, "/queue" + MEETING_PRIVATE_CHANNEL, response);
     }
 
+    @Transactional
     public void leaveMeeting(Long meetingId, MeetingDto.Request request, Long userId) {
         String userType = currentMeetingParticipantRepository.getMeetingParticipantInfo(meetingId, userId, "userType");
 
