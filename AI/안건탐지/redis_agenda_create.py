@@ -6,7 +6,7 @@ def push_agendas_every_10m(
     redis_url: str,
     meeting_code: str,
     agendas: list[str],
-    interval_sec: int = 600,   # 10분 = 600초
+
 ):
     r = redis.Redis.from_url(redis_url, decode_responses=True)
 
@@ -14,8 +14,8 @@ def push_agendas_every_10m(
     agenda_stream_key = f"meeting:{meeting_code}:agenda:stream"
 
     idx = 0
-    # for _ in range(len(agendas)):
     while True:
+    # for i in range(len(agendas)):
         agenda = agendas[idx % len(agendas)]
         idx += 1
 
@@ -30,20 +30,32 @@ def push_agendas_every_10m(
         })
 
         print(f"[{datetime.now().isoformat(timespec='seconds')}] SET {now_agenda_key} = {agenda}")
-        time.sleep(interval_sec)
+        # if i == 0:
+        #     time.sleep()
+        # elif i == 1:
+        #     time.sleep(347)
+        # elif i == 2:
+        #     time.sleep(352)
+        # elif i == 3:
+        #     time.sleep(311)
+        # elif i == 4:
+        #     time.sleep(267)
+        time.sleep(5)  # 10분 대기
+            
 
 if __name__ == "__main__":
     agendas = [
-        "오프닝 / 오늘 목표 공유",
-        "지난주 액션 아이템 점검",
-        "이번 주 개발 진행 상황",
-        "리스크/이슈 논의",
-        "다음 액션 결정 & 마무리",
+        "안건 이탈 감지의 정의 합의",
+        "약함/중간/강함 3단계 기준 수립",
+        "Redis Stream 기반 실시간 처리 흐름 설계",
+        "토픽/키워드/유사도 조합 방식 결정",
+        "경고(알림) UX 및 트리거 조건 결정",
+        "테스트 시나리오 및 평가 지표 확정"
     ]
 
     push_agendas_every_10m(
         redis_url="redis://localhost:6379/0",
         meeting_code="dev-meeting",
         agendas=agendas,
-        interval_sec=10,  # 테스트는 10초로 돌려봐라. 실전은 600
+
     )
