@@ -197,6 +197,30 @@ const CreateMeetingFlowPage = () => {
       const meetingCode =
         joinCode || meetingPayload?.roomId || meetingData?.roomId;
 
+      const agendaPayload = (agendas || [])
+        .map((agenda, index) => {
+          const title = String(agenda.title || "").trim();
+          if (!title) return null;
+          const rawMinutes = String(agenda.estimatedTime || "");
+          const minutesMatch = rawMinutes.match(/\d+/);
+          const estimatedMinutes = minutesMatch ? Number(minutesMatch[0]) : 5;
+          return {
+            title,
+            sortOrder: index + 1,
+            estimatedMinutes,
+          };
+        })
+        .filter(Boolean);
+
+      if (agendaPayload.length > 0) {
+        if (!meetingId) {
+          setError("회의 ID가 없어 안건을 생성할 수 없습니다.");
+          setLoading(false);
+          return;
+        }
+        await meetingService.createAgendas(meetingId, agendaPayload);
+      }
+
       navigate(`/meeting/${meetingCode}`, {
         state: {
           nickname: formData.nickname,
