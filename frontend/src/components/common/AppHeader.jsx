@@ -64,20 +64,32 @@ const AppHeader = ({
         borderBottom: `1px solid ${theme.palette.border.primary}`,
       }}
     >
-      <Toolbar sx={{ justifyContent: 'space-between', py: 1 }}>
-        <Typography
-          variant="h5"
-          sx={{
-            fontWeight: 700,
-            background: `linear-gradient(135deg, ${theme.palette.primary.main} 0%, ${theme.palette.primary.light} 100%)`,
-            WebkitBackgroundClip: 'text',
-            WebkitTextFillColor: 'transparent',
-            cursor: 'pointer',
-          }}
+      <Toolbar sx={{ justifyContent: 'space-between', py: 1.5 }}>
+        <Box
           onClick={handleLogoClick}
+          sx={{
+            cursor: "pointer",
+            transition: "all 0.3s ease",
+            "&:hover": {
+              transform: "translateY(-2px)",
+            },
+          }}
         >
-          RawFish's
-        </Typography>
+          <Typography
+            variant="h4"
+            sx={{
+              fontWeight: 900,
+              fontSize: { xs: "1.5rem", sm: "1.75rem", md: "2rem" },
+              background: `linear-gradient(135deg, ${theme.palette.primary.main} 0%, ${theme.palette.primary.light} 50%, ${theme.palette.secondary.main} 100%)`,
+              WebkitBackgroundClip: 'text',
+              WebkitTextFillColor: 'transparent',
+              letterSpacing: "0.02em",
+              textShadow: `0 2px 10px ${alpha(theme.palette.primary.main, 0.3)}`,
+            }}
+          >
+            로피시즈
+          </Typography>
+        </Box>
 
         {isAuthenticated ? (
           <Box sx={{ display: 'flex', alignItems: 'center', gap: 2 }}>

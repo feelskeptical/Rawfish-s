@@ -52,16 +52,36 @@ const FeaturesSection = () => {
   ];
 
   const itemVariants = {
-    hidden: { opacity: 0, y: 30 },
-    visible: {
+    hidden: { opacity: 0, y: 40, scale: 0.9, rotateX: -15 },
+    visible: (index) => ({
       opacity: 1,
       y: 0,
-      transition: { duration: 0.5 },
-    },
+      scale: 1,
+      rotateX: 0,
+      transition: {
+        duration: 0.7,
+        delay: index * 0.12,
+        ease: [0.25, 0.46, 0.45, 0.94],
+      },
+    }),
   };
 
   return (
-    <Box sx={{ py: { xs: 8, sm: 12, md: 16 } }}>
+    <Box
+      sx={{
+        py: { xs: 8, sm: 12, md: 16 },
+        position: "relative",
+        "&::before": {
+          content: '""',
+          position: "absolute",
+          top: "10%",
+          left: "0",
+          right: "0",
+          height: "2px",
+          background: `linear-gradient(90deg, transparent, ${alpha(theme.palette.primary.main, 0.3)}, transparent)`,
+        },
+      }}
+    >
       <Container maxWidth="lg">
         <motion.div
           initial={{ opacity: 0, y: 20 }}
@@ -108,40 +128,89 @@ const FeaturesSection = () => {
           {features.map((feature, index) => (
             <motion.div
               key={feature.title}
+              custom={index}
               variants={itemVariants}
               initial="hidden"
               whileInView="visible"
               viewport={{ once: true, margin: '-50px' }}
-              transition={{ delay: index * 0.1 }}
-              whileHover={{ y: -8, transition: { duration: 0.2 } }}
+              whileHover={{
+                y: -12,
+                scale: 1.03,
+                rotateY: 5,
+                transition: { duration: 0.3, type: "spring", stiffness: 300 }
+              }}
             >
               <Card
                 sx={{
                   height: '100%',
                   bgcolor: theme.palette.background.card,
-                  borderRadius: 3,
-                  border: `1px solid ${theme.palette.border.primary}`,
-                  transition: 'all 0.3s ease',
+                  borderRadius: 4,
+                  border: `2px solid ${theme.palette.border.primary}`,
+                  transition: 'all 0.4s cubic-bezier(0.34, 1.56, 0.64, 1)',
+                  position: "relative",
+                  overflow: "hidden",
+                  background: `linear-gradient(135deg, ${alpha(theme.palette.background.card, 1)} 0%, ${alpha(theme.palette.background.default, 1)} 100%)`,
+                  "&::before": {
+                    content: '""',
+                    position: "absolute",
+                    top: 0,
+                    left: 0,
+                    right: 0,
+                    height: "4px",
+                    background: `linear-gradient(90deg, ${feature.color}, ${alpha(feature.color, 0.5)})`,
+                    transform: "scaleX(0)",
+                    transformOrigin: "left",
+                    transition: "transform 0.4s ease",
+                  },
                   '&:hover': {
                     borderColor: feature.color,
-                    boxShadow: `0 8px 24px ${alpha(feature.color, 0.15)}`,
+                    boxShadow: `0 12px 40px ${alpha(feature.color, 0.25)}, inset 0 1px 0 ${alpha(feature.color, 0.1)}`,
+                    transform: "translateY(-4px)",
+                    bgcolor: alpha(feature.bgColor, 0.5),
+                    "&::before": {
+                      transform: "scaleX(1)",
+                    },
                   },
                 }}
               >
                 <CardContent sx={{ p: { xs: 3, sm: 4 } }}>
                   <Box
                     sx={{
-                      width: 56,
-                      height: 56,
-                      borderRadius: 2,
+                      width: 64,
+                      height: 64,
+                      borderRadius: 3,
                       bgcolor: feature.bgColor,
                       display: 'flex',
                       alignItems: 'center',
                       justifyContent: 'center',
                       mb: 3,
+                      border: `2px solid ${alpha(feature.color, 0.2)}`,
+                      boxShadow: `0 4px 12px ${alpha(feature.color, 0.15)}, inset 0 1px 0 ${alpha(feature.color, 0.2)}`,
+                      transition: "all 0.3s ease",
+                      position: "relative",
+                      "&::before": {
+                        content: '""',
+                        position: "absolute",
+                        top: "-2px",
+                        left: "-2px",
+                        right: "-2px",
+                        bottom: "-2px",
+                        borderRadius: 3,
+                        background: `linear-gradient(135deg, ${feature.color}, transparent)`,
+                        opacity: 0,
+                        transition: "opacity 0.3s ease",
+                        zIndex: -1,
+                      },
+                      "& .MuiCard-root:hover &": {
+                        transform: "scale(1.1) rotate(5deg)",
+                        boxShadow: `0 8px 20px ${alpha(feature.color, 0.3)}`,
+                        "&::before": {
+                          opacity: 0.3,
+                        },
+                      },
                     }}
                   >
-                    <feature.icon size={28} color={feature.color} />
+                    <feature.icon size={32} color={feature.color} strokeWidth={2.5} />
                   </Box>
                   <Typography
                     variant="h5"
