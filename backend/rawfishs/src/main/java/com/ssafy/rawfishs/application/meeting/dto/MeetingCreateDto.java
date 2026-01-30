@@ -1,5 +1,6 @@
 package com.ssafy.rawfishs.application.meeting.dto;
 
+import com.ssafy.rawfishs.domain.meetingparticipant.type.ParticipantType;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.NotBlank;
 
@@ -41,7 +42,10 @@ public class MeetingCreateDto {
             String description,
 
             @Schema(description = "nickname", example = "닉네임")
-            String nickname
+            String nickname,
+
+            @Schema(description = "participant type", example = "HOST")
+            ParticipantType participantType
     ) {
     }
 }
