@@ -16,6 +16,7 @@ import AudioProcessor from '../services/audioProcessor';
  * @param {Object} config
  * @param {string} config.aiServerUrl - AI 서버 URL (예: wss://ai.flipped.cloud/asr)
  * @param {string} config.speakerId - 화자 ID (user ID)
+ * @param {string} config.meetingId - 회의 ID
  * @param {LocalAudioTrack} config.audioTrack - Livekit LocalAudioTrack
  * @param {boolean} config.enabled - 활성화 여부 (기본: true)
  * @returns {{isConnected: boolean, error: Error|null}}
@@ -23,6 +24,7 @@ import AudioProcessor from '../services/audioProcessor';
 export const useAiTranscription = ({
   aiServerUrl,
   speakerId,
+  meetingId,
   audioTrack,
   enabled = true
 }) => {
@@ -46,7 +48,7 @@ export const useAiTranscription = ({
   // WebSocket 클라이언트 초기화 및 연결
   useEffect(() => {
     // 필수 조건 확인
-    if (!enabled || !aiServerUrl || !speakerId || !audioTrack) {
+    if (!enabled || !aiServerUrl || !speakerId || !meetingId || !audioTrack) {
       // 조건 미충족 시 정리
       if (processorRef.current) {
         processorRef.current.stop();
@@ -63,6 +65,7 @@ export const useAiTranscription = ({
     console.log('[useAiTranscription] Initializing...', {
       aiServerUrl,
       speakerId,
+      meetingId,
       hasAudioTrack: !!audioTrack
     });
 
@@ -104,6 +107,7 @@ export const useAiTranscription = ({
       clientRef.current = new AiTranscriptionClient({
         baseUrl: aiServerUrl,
         speakerId,
+        meetingId,
         onConnected: () => {
           console.log('[useAiTranscription] WebSocket connected');
           setIsConnected(true);
@@ -160,7 +164,7 @@ export const useAiTranscription = ({
 
       setIsConnected(false);
     };
-  }, [enabled, aiServerUrl, speakerId, audioTrack]);
+  }, [enabled, aiServerUrl, speakerId, meetingId, audioTrack]);
 
   return {
     isConnected,

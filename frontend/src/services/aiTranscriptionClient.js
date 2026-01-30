@@ -22,6 +22,7 @@ class AiTranscriptionClient {
   constructor({
     baseUrl,
     speakerId,
+    meetingId,
     onConnected,
     onDisconnected,
     onError,
@@ -30,6 +31,7 @@ class AiTranscriptionClient {
   }) {
     this.baseUrl = baseUrl;
     this.speakerId = speakerId;
+    this.meetingId = meetingId;
     this.onConnected = onConnected;
     this.onDisconnected = onDisconnected;
     this.onError = onError;
@@ -41,8 +43,8 @@ class AiTranscriptionClient {
     this.shouldReconnect = true;
     this.reconnectTimer = null;
 
-    // AI 팀 가이드 형식: ?speaker_id={USER_ID}
-    this.wsUrl = `${this.baseUrl}?speaker_id=${this.speakerId}`;
+    // AI 서버 형식: ?speaker_id={USER_ID}&meeting_id={MEETING_ID}
+    this.wsUrl = `${this.baseUrl}?speaker_id=${this.speakerId}&meeting_id=${this.meetingId}`;
   }
 
   /**
