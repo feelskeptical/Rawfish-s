@@ -96,8 +96,8 @@ export const useLiveKit = () => {
       console.log('👥 Participant connected:', {
         identity: participant.identity,
         sid: participant.sid,
-        videoTracks: participant.videoTracks,
-        audioTracks: participant.audioTracks,
+        videoTrackPublications: participant.videoTrackPublications,
+        audioTrackPublications: participant.audioTrackPublications,
       });
 
       // Store raw participant in service
@@ -311,8 +311,8 @@ export const useLiveKit = () => {
               identity: participant.identity,
               isMicrophoneEnabled: participant.isMicrophoneEnabled,
               isCameraEnabled: participant.isCameraEnabled,
-              videoTracks: participant.videoTracks,
-              audioTracks: participant.audioTracks,
+              videoTrackPublications: participant.videoTrackPublications,
+              audioTrackPublications: participant.audioTrackPublications,
               trackPublications: participant.trackPublications,
             });
           }
@@ -323,8 +323,8 @@ export const useLiveKit = () => {
           const remoteParticipant = parseParticipant(participant, false);
 
           // Process existing video tracks
-          if (participant.videoTracks) {
-            participant.videoTracks.forEach((publication) => {
+          if (participant.videoTrackPublications) {
+            participant.videoTrackPublications.forEach((publication) => {
               if (publication.isSubscribed && publication.track) {
                 remoteParticipant.isCameraOn = true;
               }
@@ -332,8 +332,8 @@ export const useLiveKit = () => {
           }
 
           // Process existing audio tracks
-          if (participant.audioTracks) {
-            participant.audioTracks.forEach((publication) => {
+          if (participant.audioTrackPublications) {
+            participant.audioTrackPublications.forEach((publication) => {
               if (publication.isSubscribed && publication.track) {
                 remoteParticipant.isMicOn = true;
                 // Start audio monitoring for speaking detection
