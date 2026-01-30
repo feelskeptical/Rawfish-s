@@ -8,7 +8,7 @@ import {
 } from "@mui/material";
 import { alpha } from "@mui/material/styles";
 import { motion } from "framer-motion";
-import { Plus, LogIn } from "lucide-react";
+import { Plus, LogIn, Check } from "lucide-react";
 import { useNavigate } from 'react-router-dom';
 import HeroVisual from "./HeroVisual";
 
@@ -145,6 +145,29 @@ const HeroSection = ({
               </Stack>
             </motion.div>
 
+            {!isAuthenticated && (
+              <motion.div variants={itemVariants}>
+                <Box
+                  sx={{
+                    display: "flex",
+                    alignItems: "center",
+                    gap: 1,
+                    color: theme.palette.success.main,
+                  }}
+                >
+                  <Check size={18} />
+                  <Typography
+                    variant="body2"
+                    sx={{
+                      fontSize: "0.9375rem",
+                      fontWeight: 500,
+                    }}
+                  >
+                    로그인 없이도 바로 시작할 수 있습니다
+                  </Typography>
+                </Box>
+              </motion.div>
+            )}
           </motion.div>
 
           {/* Right Visual */}
