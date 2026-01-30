@@ -36,6 +36,9 @@ public class MeetingSttRepository {
         return String.format(MEETING_STT_ENTRY_INDEX_KEY, meetingId);
     }
 
+    public static String getMeetingSttStreamKey(Long meetingId) {
+        return String.format(MEETING_STT_STREAM_KEY, meetingId);
+    }
     // entry_id를 index에 저장
     public void saveMeetingSttEntry(Long meetingId, String entryId, Long timestamp) {
         String meetingSttEntryIndex = getMeetingSttEntryIndexKey(meetingId);
