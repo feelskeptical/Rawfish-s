@@ -1,8 +1,11 @@
 package com.ssafy.rawfishs.application.meeting.dto;
 
 import com.ssafy.rawfishs.domain.meetingparticipant.type.ParticipantType;
+import com.fasterxml.jackson.annotation.JsonFormat;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.NotBlank;
+
+import java.time.LocalTime;
 
 public class MeetingJoinDto {
     @Schema(name = "MeetingJoinDto.Request", description = "미팅 참여 요청")
@@ -38,7 +41,15 @@ public class MeetingJoinDto {
             String token,
 
             @Schema(description = "participant type", example = "PARTICIPANT")
-            ParticipantType participantType
+            ParticipantType participantType,
+
+            @JsonFormat(pattern = "HH:mm:ss")
+            @Schema(description = "meeting start time", example = "18:00:00")
+            LocalTime meetingStartTime,
+
+            @JsonFormat(pattern = "HH:mm:ss")
+            @Schema(description = "server current time", example = "18:03:42")
+            LocalTime serverNow
     ) {
     }
 }
