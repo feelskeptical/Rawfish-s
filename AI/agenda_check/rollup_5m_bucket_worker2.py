@@ -164,7 +164,7 @@ class Rollup5mBucketWorker:
         self.max_read = max_read
         self.max_chars = max_chars
 
-        self.final_stream_key = f"stt:{meeting_id}:final:stream"
+        self.final_stream_key = f"meeting:{meeting_id}:final:stream"
         self.rollup_5m_key = f"meeting:{meeting_id}:mem:rollup:5m"
         self.offtopic_stream_key = f"meeting:{meeting_id}:drift:offtopic:stream"
 
