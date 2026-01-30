@@ -17,6 +17,7 @@ public class WebSocketConfig implements WebSocketMessageBrokerConfigurer {
     private String[] corsAllowOrigins;
 
     private final JwtAuthenticationInterceptor jwtAuthenticationInterceptor;
+    private final AuthorizationInterceptor authorizationInterceptor;
     private final WebSocketErrorHandler webSocketErrorHandler;
 
     @Override
@@ -37,6 +38,7 @@ public class WebSocketConfig implements WebSocketMessageBrokerConfigurer {
 
     @Override
     public void configureClientInboundChannel(ChannelRegistration registration) {
-        registration.interceptors(jwtAuthenticationInterceptor);
+        registration.interceptors(jwtAuthenticationInterceptor)
+                .interceptors(authorizationInterceptor);
     }
 }
