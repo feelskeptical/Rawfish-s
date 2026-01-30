@@ -140,14 +140,13 @@ const MeetingRoomPage = () => {
     return livekitService.getLocalAudioTrack();
   }, [sessionState.isConnected, mediaDevice.audioEnabled]);
 
-  // ✅ AI 전사 Hook 사용
+  // ✅ AI 전사 Hook 사용 (AI 팀 가이드: speaker_id만 전달)
   const {
     isConnected: isAiConnected,
     error: aiError
   } = useAiTranscription({
     aiServerUrl: import.meta.env.VITE_AI_SERVER_URL,
-    meetingId: effectiveMeetingId,
-    userId: userId || localUserId,
+    speakerId: userId || localUserId,
     audioTrack: localAudioTrack,
     enabled: isAiTranscriptionEnabled
   });

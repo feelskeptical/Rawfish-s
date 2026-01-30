@@ -1,43 +1,38 @@
 /**
  * 오디오 프로세서
  *
- * Livekit AudioTrack에서 PCM 오디오 데이터를 추출하여 AI 서버로 전송합니다.
- * - AudioContext + ScriptProcessorNode 사용
- * - Float32 → Int16 변환
- * - 16kHz 샘플레이트
- * - 4096 버퍼 크기
+ * Livekit AudioTrack에서 오디오 데이터를 추출하여 AI 서버로 전송합니다.
+ * - MediaRecorder 사용 (audio/webm;codecs=opus)
+ * - 250ms 간격으로 청크 전송
+ * - AI 팀 가이드 스펙 준수
  */
 
 class AudioProcessor {
   /**
    * @param {Object} config
    * @param {LocalAudioTrack} config.audioTrack - Livekit LocalAudioTrack
-   * @param {Function} config.onAudioData - 오디오 데이터 콜백 (ArrayBuffer)
+   * @param {Function} config.onAudioData - 오디오 데이터 콜백 (Blob)
    * @param {Function} config.onError - 에러 콜백
-   * @param {number} config.sampleRate - 샘플레이트 (기본: 16000 Hz)
-   * @param {number} config.bufferSize - 버퍼 크기 (기본: 4096)
+   * @param {number} config.timeslice - 전송 간격 (기본: 250ms)
    */
   constructor({
     audioTrack,
     onAudioData,
     onError,
-    sampleRate = 16000,
-    bufferSize = 4096
+    timeslice = 250
   }) {
     this.audioTrack = audioTrack;
     this.onAudioData = onAudioData;
     this.onError = onError;
-    this.sampleRate = sampleRate;
-    this.bufferSize = bufferSize;
+    this.timeslice = timeslice;
 
-    this.audioContext = null;
-    this.mediaStreamSource = null;
-    this.scriptProcessorNode = null;
+    this.mediaRecorder = null;
+    this.stream = null;
     this.isRunning = false;
   }
 
   /**
-   * 오디오 처리 시작
+   * 오디오 녹음 및 전송 시작
    */
   async start() {
     if (this.isRunning) {
@@ -52,61 +47,57 @@ class AudioProcessor {
         throw new Error('No MediaStreamTrack available');
       }
 
-      const stream = new MediaStream([mediaStreamTrack]);
+      this.stream = new MediaStream([mediaStreamTrack]);
 
-      // 2. AudioContext 생성
-      this.audioContext = new (window.AudioContext || window.webkitAudioContext)({
-        sampleRate: this.sampleRate
-      });
-
-      console.log('[AudioProcessor] AudioContext created:', {
-        sampleRate: this.audioContext.sampleRate,
-        state: this.audioContext.state
-      });
-
-      // 3. MediaStreamSource 생성
-      this.mediaStreamSource = this.audioContext.createMediaStreamSource(stream);
-
-      // 4. ScriptProcessorNode 생성
-      // bufferSize는 256, 512, 1024, 2048, 4096, 8192, 16384 중 하나여야 함
-      this.scriptProcessorNode = this.audioContext.createScriptProcessor(
-        this.bufferSize,
-        1, // mono input
-        1  // mono output (passthrough)
-      );
-
-      // 5. 오디오 처리 콜백
-      this.scriptProcessorNode.onaudioprocess = (event) => {
-        if (!this.isRunning) {
-          return;
-        }
-
-        try {
-          // Float32Array 가져오기 (-1.0 ~ 1.0 범위)
-          const audioData = event.inputBuffer.getChannelData(0);
-
-          // Float32 → Int16 변환
-          const int16Data = new Int16Array(audioData.length);
-          for (let i = 0; i < audioData.length; i++) {
-            // -1.0 ~ 1.0 범위를 -32768 ~ 32767로 변환
-            const s = Math.max(-1, Math.min(1, audioData[i]));
-            int16Data[i] = s < 0 ? s * 0x8000 : s * 0x7FFF;
+      // 2. MIME 타입 결정 (브라우저 호환성)
+      let mimeType = 'audio/webm;codecs=opus';
+      if (!MediaRecorder.isTypeSupported(mimeType)) {
+        mimeType = 'audio/webm';
+        if (!MediaRecorder.isTypeSupported(mimeType)) {
+          mimeType = 'audio/ogg;codecs=opus';
+          if (!MediaRecorder.isTypeSupported(mimeType)) {
+            throw new Error('No supported audio MIME type found');
           }
+        }
+      }
 
-          // ArrayBuffer로 전송
-          this.onAudioData(int16Data.buffer);
-        } catch (error) {
-          console.error('[AudioProcessor] Process error:', error);
-          this.onError?.(error);
+      console.log('[AudioProcessor] Using MIME type:', mimeType);
+
+      // 3. MediaRecorder 생성
+      this.mediaRecorder = new MediaRecorder(this.stream, { mimeType });
+
+      // 4. 데이터 이벤트 핸들러
+      this.mediaRecorder.ondataavailable = async (event) => {
+        console.log('[AudioProcessor] ondataavailable:', {
+          size: event.data.size,
+          type: event.data.type,
+          isRunning: this.isRunning
+        });
+
+        if (event.data.size > 0 && this.isRunning) {
+          try {
+            // Blob을 ArrayBuffer로 변환하여 전송
+            const arrayBuffer = await event.data.arrayBuffer();
+            console.log('[AudioProcessor] Sending audio chunk:', arrayBuffer.byteLength, 'bytes');
+            this.onAudioData(arrayBuffer);
+          } catch (error) {
+            console.error('[AudioProcessor] Data processing error:', error);
+            this.onError?.(error);
+          }
         }
       };
 
-      // 6. 연결
-      this.mediaStreamSource.connect(this.scriptProcessorNode);
-      this.scriptProcessorNode.connect(this.audioContext.destination);
+      // 5. 에러 핸들러
+      this.mediaRecorder.onerror = (event) => {
+        console.error('[AudioProcessor] MediaRecorder error:', event.error);
+        this.onError?.(event.error);
+      };
 
+      // 6. 녹음 시작 (timeslice ms 간격으로 ondataavailable 발생)
+      this.mediaRecorder.start(this.timeslice);
       this.isRunning = true;
-      console.log('[AudioProcessor] Started');
+
+      console.log('[AudioProcessor] Started with timeslice:', this.timeslice, 'ms');
 
     } catch (error) {
       console.error('[AudioProcessor] Start error:', error);
@@ -116,46 +107,30 @@ class AudioProcessor {
   }
 
   /**
-   * 오디오 처리 중지 및 정리
+   * 오디오 녹음 중지 및 정리
    */
   stop() {
-    if (!this.isRunning) {
+    if (!this.isRunning && !this.mediaRecorder) {
       return;
     }
 
     console.log('[AudioProcessor] Stopping...');
     this.isRunning = false;
 
-    // ScriptProcessorNode 정리
-    if (this.scriptProcessorNode) {
+    // MediaRecorder 정리
+    if (this.mediaRecorder) {
       try {
-        this.scriptProcessorNode.onaudioprocess = null;
-        this.scriptProcessorNode.disconnect();
+        if (this.mediaRecorder.state !== 'inactive') {
+          this.mediaRecorder.stop();
+        }
       } catch (error) {
-        console.error('[AudioProcessor] Error disconnecting scriptProcessorNode:', error);
+        console.error('[AudioProcessor] Error stopping MediaRecorder:', error);
       }
-      this.scriptProcessorNode = null;
+      this.mediaRecorder = null;
     }
 
-    // MediaStreamSource 정리
-    if (this.mediaStreamSource) {
-      try {
-        this.mediaStreamSource.disconnect();
-      } catch (error) {
-        console.error('[AudioProcessor] Error disconnecting mediaStreamSource:', error);
-      }
-      this.mediaStreamSource = null;
-    }
-
-    // AudioContext 정리
-    if (this.audioContext && this.audioContext.state !== 'closed') {
-      try {
-        this.audioContext.close();
-      } catch (error) {
-        console.error('[AudioProcessor] Error closing audioContext:', error);
-      }
-      this.audioContext = null;
-    }
+    // Stream은 정리하지 않음 (LiveKit에서 관리)
+    this.stream = null;
 
     console.log('[AudioProcessor] Stopped');
   }

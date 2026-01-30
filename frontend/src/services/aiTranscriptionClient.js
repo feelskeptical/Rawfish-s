@@ -3,37 +3,37 @@
  *
  * Livekit에서 추출한 오디오 데이터를 AI 서버로 실시간 전송합니다.
  * - Native WebSocket 사용 (STOMP 없음)
- * - 바이너리 오디오 데이터 전송 (ArrayBuffer)
+ * - 바이너리 오디오 데이터 전송 (ArrayBuffer - WebM/Opus)
  * - 자동 재연결 기능
- * - 회의 정보를 URL 쿼리 파라미터로 전달
+ * - AI 팀 가이드 스펙: wss://ai.flipped.cloud/asr?speaker_id={USER_ID}
  */
 
 class AiTranscriptionClient {
   /**
    * @param {Object} config
-   * @param {string} config.baseUrl - AI 서버 기본 URL (예: ws://host:port/asr)
-   * @param {string} config.meetingId - 회의 ID
-   * @param {string} config.userId - 사용자 ID
+   * @param {string} config.baseUrl - AI 서버 기본 URL (예: wss://ai.flipped.cloud/asr)
+   * @param {string} config.speakerId - 화자 ID (speaker_id 쿼리 파라미터)
    * @param {Function} config.onConnected - 연결 성공 콜백
    * @param {Function} config.onDisconnected - 연결 해제 콜백
    * @param {Function} config.onError - 에러 콜백
+   * @param {Function} config.onMessage - 메시지 수신 콜백 (선택)
    * @param {number} config.reconnectDelay - 재연결 대기 시간 (ms)
    */
   constructor({
     baseUrl,
-    meetingId,
-    userId,
+    speakerId,
     onConnected,
     onDisconnected,
     onError,
+    onMessage,
     reconnectDelay = 3000
   }) {
     this.baseUrl = baseUrl;
-    this.meetingId = meetingId;
-    this.userId = userId;
+    this.speakerId = speakerId;
     this.onConnected = onConnected;
     this.onDisconnected = onDisconnected;
     this.onError = onError;
+    this.onMessage = onMessage;
     this.reconnectDelay = reconnectDelay;
 
     this.websocket = null;
@@ -41,8 +41,8 @@ class AiTranscriptionClient {
     this.shouldReconnect = true;
     this.reconnectTimer = null;
 
-    // 쿼리 파라미터 포함한 WebSocket URL 생성
-    this.wsUrl = `${this.baseUrl}?meetingId=${this.meetingId}&userId=${this.userId}`;
+    // AI 팀 가이드 형식: ?speaker_id={USER_ID}
+    this.wsUrl = `${this.baseUrl}?speaker_id=${this.speakerId}`;
   }
 
   /**
@@ -50,51 +50,51 @@ class AiTranscriptionClient {
    */
   connect() {
     if (this.websocket) {
-      console.warn('[AI WS] Already connected or connecting');
+      console.warn('[AI STT] Already connected or connecting');
       return;
     }
 
     try {
-      console.log(`[AI WS] Connecting to ${this.wsUrl}`);
+      console.log(`[AI STT] Connecting to ${this.wsUrl}`);
 
       this.websocket = new WebSocket(this.wsUrl);
       this.websocket.binaryType = 'arraybuffer';
 
       this.websocket.onopen = () => {
         this.isConnected = true;
-        console.log(`[AI WS] Connected to ${this.wsUrl}`);
+        console.log(`[AI STT] Connected`);
         this.onConnected?.();
       };
 
       this.websocket.onmessage = (event) => {
         // AI 서버로부터 오는 메시지 처리
-        // STT 결과는 Redis로 직접 전송되므로 프론트는 로깅만 수행
         try {
           if (typeof event.data === 'string') {
             const data = JSON.parse(event.data);
-            console.log('[AI WS] Received:', data.type || 'message', data);
+            console.log('[AI STT] Received:', data.type || 'message', data);
+            this.onMessage?.(data);
           } else {
-            console.log('[AI WS] Received binary data:', event.data.byteLength, 'bytes');
+            console.log('[AI STT] Received binary:', event.data.byteLength, 'bytes');
           }
         } catch (e) {
-          console.warn('[AI WS] Non-JSON message:', event.data);
+          console.warn('[AI STT] Non-JSON message:', event.data);
         }
       };
 
       this.websocket.onerror = (error) => {
-        console.error('[AI WS] Error:', error);
-        this.onError?.(error);
+        console.error('[AI STT] WebSocket error:', error);
+        this.onError?.(new Error('WebSocket connection error'));
       };
 
       this.websocket.onclose = (event) => {
         this.isConnected = false;
-        console.log(`[AI WS] Closed (code: ${event.code}, reason: ${event.reason || 'none'})`);
+        console.log(`[AI STT] Closed (code: ${event.code}, reason: ${event.reason || 'none'})`);
         this.websocket = null;
         this.onDisconnected?.();
 
         // 비정상 종료 시 재연결 (code 1000은 정상 종료)
         if (event.code !== 1000 && this.shouldReconnect) {
-          console.log(`[AI WS] Reconnecting in ${this.reconnectDelay}ms...`);
+          console.log(`[AI STT] Reconnecting in ${this.reconnectDelay}ms...`);
           this.reconnectTimer = setTimeout(() => {
             this.reconnectTimer = null;
             this.connect();
@@ -103,30 +103,28 @@ class AiTranscriptionClient {
       };
 
     } catch (error) {
-      console.error('[AI WS] Connect error:', error);
+      console.error('[AI STT] Connect error:', error);
       this.onError?.(error);
     }
   }
 
   /**
    * 바이너리 오디오 데이터 전송
-   * @param {ArrayBuffer} arrayBuffer - Int16 PCM 데이터
+   * @param {ArrayBuffer} arrayBuffer - WebM/Opus 오디오 데이터
    */
   sendAudioData(arrayBuffer) {
     if (!this.isConnected || !this.websocket) {
-      console.warn('[AI WS] Not connected, skipping audio data');
-      return;
+      return; // 연결 안됐으면 조용히 무시
     }
 
     if (this.websocket.readyState !== WebSocket.OPEN) {
-      console.warn('[AI WS] WebSocket not in OPEN state:', this.websocket.readyState);
       return;
     }
 
     try {
       this.websocket.send(arrayBuffer);
     } catch (error) {
-      console.error('[AI WS] Send error:', error);
+      console.error('[AI STT] Send error:', error);
       this.onError?.(error);
     }
   }
@@ -135,7 +133,7 @@ class AiTranscriptionClient {
    * 연결 해제 및 정리
    */
   disconnect() {
-    console.log('[AI WS] Disconnecting...');
+    console.log('[AI STT] Disconnecting...');
     this.shouldReconnect = false;
 
     if (this.reconnectTimer) {
@@ -147,12 +145,13 @@ class AiTranscriptionClient {
       try {
         this.websocket.close(1000, 'Client disconnect');
       } catch (error) {
-        console.error('[AI WS] Disconnect error:', error);
+        console.error('[AI STT] Disconnect error:', error);
       }
       this.websocket = null;
     }
 
     this.isConnected = false;
+    console.log('[AI STT] Disconnected');
   }
 
   /**
