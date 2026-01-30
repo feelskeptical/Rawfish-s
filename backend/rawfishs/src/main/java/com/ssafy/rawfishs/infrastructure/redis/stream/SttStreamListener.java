@@ -57,7 +57,7 @@ public class SttStreamListener implements StreamListener<String, MapRecord<Strin
         messagingTemplate.convertAndSend("/topic"+ MEETING_PUBLIC_CHANNEL + meetingId, response);
     }
 
-    private static String getSpokenAt(long relativeTime) {
+    public static String getSpokenAt(long relativeTime) {
         Duration duration = Duration.ofSeconds(relativeTime);
         long hours = duration.toHours();
         long minutes = duration.toMinutesPart();

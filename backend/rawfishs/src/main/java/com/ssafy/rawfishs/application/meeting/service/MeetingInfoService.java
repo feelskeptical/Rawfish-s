@@ -177,12 +177,12 @@ public class MeetingInfoService {
         meetingParticipantStateRepository.deleteMeetingParticipantsInBatch(meetingId);
 
         // stt 저장 및 삭제
-        List<SttMessagesDto.SttMessageDto> meetingSttHistory = meetingSttRepository.getMeetingSttHistory(meetingId);
-        byte[] file = jsonMapper.writeValueAsBytes(meetingSttHistory);
-        String scriptUrl = fileStorageClient.upload("/scripts", file, String.format("meeting_%d", meetingId));
-        meetingSttRepository.deleteMeetingSttHistory(meetingId);
-
-        meeting.endMeeting(scriptUrl, false, LocalDateTime.now());
+//        List<SttMessagesDto.SttMessageDto> meetingSttHistory = meetingSttRepository.getMeetingSttHistory(meetingId);
+//        byte[] file = jsonMapper.writeValueAsBytes(meetingSttHistory);
+//        String scriptUrl = fileStorageClient.upload("/scripts", file, String.format("meeting_%d", meetingId));
+//        meetingSttRepository.deleteMeetingSttHistory(meetingId);
+//
+//        meeting.endMeeting(scriptUrl, false, LocalDateTime.now());
 
         MeetingDto.Response response = MeetingDto.Response.of(request.eventType(), null);
         pubSubService.publish(MEETING_PUBLIC_CHANNEL + meetingId, jsonConverter.serialize(response));
