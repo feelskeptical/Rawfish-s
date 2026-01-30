@@ -16,6 +16,7 @@ class LiveKitService {
     this.room = null;
     this.localVideoTrack = null;
     this.localAudioTrack = null;
+    this.localScreenTrack = null; // 화면 공유 트랙
     this.participants = new Map(); // Store raw participant instances here
   }
 
@@ -112,11 +113,14 @@ class LiveKitService {
         }
       }
 
-      // Create audio track
+      // Create audio track with noise suppression
       if (audioEnabled) {
         try {
           const audioTrack = await createLocalAudioTrack({
             deviceId: audioDeviceId,
+            echoCancellation: true,       // 에코 제거
+            noiseSuppression: true,       // 노이즈 억제 (Krisp처럼)
+            autoGainControl: true,        // 자동 볼륨 조절
           });
           this.localAudioTrack = audioTrack;
           tracks.push(audioTrack);
@@ -154,9 +158,12 @@ class LiveKitService {
 
       if (enabled) {
         if (!this.localAudioTrack) {
-          // Create new audio track
+          // Create new audio track with noise suppression
           const audioTrack = await createLocalAudioTrack({
             deviceId: deviceId,
+            echoCancellation: true,       // 에코 제거
+            noiseSuppression: true,       // 노이즈 억제
+            autoGainControl: true,        // 자동 볼륨 조절
           });
           this.localAudioTrack = audioTrack;
           await this.room.localParticipant.publishTrack(audioTrack);
@@ -299,6 +306,171 @@ class LiveKitService {
   }
 
   /**
+   * Toggle screen sharing
+   * @param {boolean} enabled - Enable/disable screen sharing
+   * @returns {Promise<boolean>} - Returns true if successful, false if user cancelled
+   */
+  async toggleScreenShare(enabled) {
+    try {
+      if (!this.room) {
+        throw new Error('Room not connected');
+      }
+
+      if (enabled) {
+        try {
+          // LiveKit 2.x: Use setScreenShareEnabled method
+          const tracks = await this.room.localParticipant.setScreenShareEnabled(true, {
+            audio: false, // 화면 오디오는 필요시 true로 변경
+            resolution: VideoPresets.h1080.resolution, // 1080p 화면 공유
+          });
+
+          if (tracks && tracks.length > 0) {
+            // Store the screen share track
+            this.localScreenTrack = tracks.find(track => track.kind === Track.Kind.Video);
+
+            if (this.localScreenTrack) {
+              // Listen for track ended event (user stopped sharing via browser UI)
+              this.localScreenTrack.mediaStreamTrack.addEventListener('ended', async () => {
+                console.log('Screen share ended by user');
+                await this.toggleScreenShare(false);
+              });
+
+              // 화면 공유 후 카메라/마이크가 unpublish되었는지 확인하고 다시 publish
+              await this.ensureCameraAndMicPublished();
+
+              if (DEBUG_MODE) console.log('✅ Screen sharing started');
+              return true;
+            }
+          }
+        } catch (error) {
+          // User cancelled screen share dialog
+          if (error.name === 'NotAllowedError' || error.name === 'AbortError') {
+            console.log('User cancelled screen share');
+            return false;
+          }
+          throw error;
+        }
+      } else {
+        // LiveKit 2.x: Use setScreenShareEnabled(false) to stop
+        await this.room.localParticipant.setScreenShareEnabled(false);
+        this.localScreenTrack = null;
+
+        // 화면 공유 종료 후 카메라/마이크 복구
+        await this.ensureCameraAndMicPublished();
+
+        if (DEBUG_MODE) console.log('✅ Screen sharing stopped');
+        return true;
+      }
+    } catch (error) {
+      console.error('❌ Error toggling screen share:', error);
+      throw error;
+    }
+  }
+
+  /**
+   * Ensure camera and mic are published (re-publish if needed)
+   * Uses LiveKit's built-in setCameraEnabled/setMicrophoneEnabled for proper track lifecycle management
+   * Also checks actual MediaStreamTrack state since isCameraEnabled can return true even when track is ended
+   * @private
+   */
+  async ensureCameraAndMicPublished() {
+    try {
+      if (!this.room) return;
+
+      const localParticipant = this.room.localParticipant;
+
+      console.log('🔍 ensureCameraAndMicPublished called');
+
+      // LiveKit 내장 메서드의 상태 확인
+      const isCameraEnabled = localParticipant.isCameraEnabled;
+      const isMicEnabled = localParticipant.isMicrophoneEnabled;
+
+      // 실제 MediaStreamTrack 상태 확인 (isCameraEnabled가 true여도 track이 ended일 수 있음)
+      const videoTrackState = this.localVideoTrack?.mediaStreamTrack?.readyState;
+      const audioTrackState = this.localAudioTrack?.mediaStreamTrack?.readyState;
+
+      console.log('  - isCameraEnabled:', isCameraEnabled);
+      console.log('  - isMicEnabled:', isMicEnabled);
+      console.log('  - Video track state:', videoTrackState || 'no track');
+      console.log('  - Audio track state:', audioTrackState || 'no track');
+
+      // 카메라 트랙이 ended 상태이거나 없으면 다시 생성
+      const needCameraRestore = this.localVideoTrack &&
+        (videoTrackState === 'ended' || !isCameraEnabled);
+
+      if (needCameraRestore) {
+        console.log('🔄 Camera track needs restore (state:', videoTrackState, ')');
+
+        // 기존 트랙이 ended 상태면 먼저 정리
+        if (videoTrackState === 'ended') {
+          console.log('  - Cleaning up ended camera track');
+          try {
+            await localParticipant.unpublishTrack(this.localVideoTrack);
+          } catch (e) {
+            // 이미 unpublish된 경우 무시
+            console.log('  - Track already unpublished:', e.message);
+          }
+          this.localVideoTrack = null;
+        }
+
+        // 새 카메라 트랙 생성 및 publish
+        console.log('  - Creating new camera track');
+        const videoTrack = await createLocalVideoTrack({
+          resolution: VideoPresets.h720.resolution,
+        });
+        this.localVideoTrack = videoTrack;
+        await localParticipant.publishTrack(videoTrack);
+        console.log('✅ Camera restored with new track');
+      }
+
+      // 마이크 트랙이 ended 상태이거나 없으면 다시 생성
+      const needMicRestore = this.localAudioTrack &&
+        (audioTrackState === 'ended' || !isMicEnabled);
+
+      if (needMicRestore) {
+        console.log('🔄 Microphone track needs restore (state:', audioTrackState, ')');
+
+        // 기존 트랙이 ended 상태면 먼저 정리
+        if (audioTrackState === 'ended') {
+          console.log('  - Cleaning up ended audio track');
+          try {
+            await localParticipant.unpublishTrack(this.localAudioTrack);
+          } catch (e) {
+            // 이미 unpublish된 경우 무시
+            console.log('  - Track already unpublished:', e.message);
+          }
+          this.localAudioTrack = null;
+        }
+
+        // 새 마이크 트랙 생성 및 publish
+        console.log('  - Creating new audio track');
+        const audioTrack = await createLocalAudioTrack({
+          echoCancellation: true,
+          noiseSuppression: true,
+          autoGainControl: true,
+        });
+        this.localAudioTrack = audioTrack;
+        await localParticipant.publishTrack(audioTrack);
+        console.log('✅ Microphone restored with new track');
+      }
+
+      if (!needCameraRestore && !needMicRestore) {
+        console.log('✅ Camera and microphone are already working properly');
+      }
+    } catch (error) {
+      console.error('❌ Error ensuring camera/mic published:', error);
+    }
+  }
+
+  /**
+   * Check if screen sharing is active
+   * @returns {boolean}
+   */
+  isScreenSharing() {
+    return this.localScreenTrack !== null;
+  }
+
+  /**
    * Monitor audio level of a track
    * @param {Track} track - Audio track to monitor
    * @param {Function} callback - Callback function to receive audio level (0-100)
@@ -369,6 +541,10 @@ class LiveKitService {
       if (this.localAudioTrack) {
         this.localAudioTrack.stop();
         this.localAudioTrack = null;
+      }
+      if (this.localScreenTrack) {
+        this.localScreenTrack.stop();
+        this.localScreenTrack = null;
       }
 
       // Disconnect room

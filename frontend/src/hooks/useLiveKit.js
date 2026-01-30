@@ -146,7 +146,8 @@ export const useLiveKit = () => {
             return {
               ...p,
               isMicOn: track.kind === Track.Kind.Audio ? true : p.isMicOn,
-              isCameraOn: track.kind === Track.Kind.Video ? true : p.isCameraOn,
+              // 화면 공유 트랙은 카메라로 간주하지 않음
+              isCameraOn: track.kind === Track.Kind.Video && publication.source !== 'screen_share' ? true : p.isCameraOn,
             };
           }
           return p;
@@ -178,7 +179,8 @@ export const useLiveKit = () => {
             return {
               ...p,
               isMicOn: track.kind === Track.Kind.Audio ? false : p.isMicOn,
-              isCameraOn: track.kind === Track.Kind.Video ? false : p.isCameraOn,
+              // 화면 공유 트랙은 카메라로 간주하지 않음
+              isCameraOn: track.kind === Track.Kind.Video && publication.source !== 'screen_share' ? false : p.isCameraOn,
             };
           }
           return p;
@@ -209,7 +211,8 @@ export const useLiveKit = () => {
             return {
               ...p,
               isMicOn: publication.kind === Track.Kind.Audio ? true : p.isMicOn,
-              isCameraOn: publication.kind === Track.Kind.Video ? true : p.isCameraOn,
+              // 화면 공유 트랙은 카메라로 간주하지 않음
+              isCameraOn: publication.kind === Track.Kind.Video && publication.source !== 'screen_share' ? true : p.isCameraOn,
             };
           }
           return p;
@@ -232,7 +235,8 @@ export const useLiveKit = () => {
             return {
               ...p,
               isMicOn: publication.kind === Track.Kind.Audio ? false : p.isMicOn,
-              isCameraOn: publication.kind === Track.Kind.Video ? false : p.isCameraOn,
+              // 화면 공유 트랙은 카메라로 간주하지 않음
+              isCameraOn: publication.kind === Track.Kind.Video && publication.source !== 'screen_share' ? false : p.isCameraOn,
             };
           }
           return p;
@@ -322,10 +326,10 @@ export const useLiveKit = () => {
 
           const remoteParticipant = parseParticipant(participant, false);
 
-          // Process existing video tracks
+          // Process existing video tracks (화면 공유 트랙 제외)
           if (participant.videoTrackPublications) {
             participant.videoTrackPublications.forEach((publication) => {
-              if (publication.isSubscribed && publication.track) {
+              if (publication.isSubscribed && publication.track && publication.source !== 'screen_share') {
                 remoteParticipant.isCameraOn = true;
               }
             });
@@ -611,6 +615,26 @@ export const useLiveKit = () => {
     [setMediaDevice]
   );
 
+  /**
+   * Toggle screen sharing
+   */
+  const toggleScreenShare = useCallback(
+    async (enabled) => {
+      try {
+        if (MOCK_MODE) {
+          return true;
+        }
+
+        const success = await livekitService.toggleScreenShare(enabled);
+        return success;
+      } catch (error) {
+        console.error('❌ Error toggling screen share:', error);
+        throw error;
+      }
+    },
+    []
+  );
+
   // Cleanup on unmount
   useEffect(() => {
     return () => {
@@ -627,6 +651,7 @@ export const useLiveKit = () => {
     leaveSession,
     toggleMicrophone,
     toggleCamera,
+    toggleScreenShare,
     getDevices,
     switchVideoDevice,
     switchAudioDevice,
