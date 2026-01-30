@@ -2,7 +2,7 @@ package com.ssafy.rawfishs.infrastructure.redis.stream;
 
 import com.ssafy.rawfishs.application.meeting.dto.SttMessagesDto;
 import com.ssafy.rawfishs.domain.meeting.repository.MeetingSttRepository;
-import com.ssafy.rawfishs.domain.meetingparticipant.repository.CurrentMeetingParticipantRepository;
+import com.ssafy.rawfishs.domain.meetingparticipant.repository.MeetingParticipantStateRepository;
 import com.ssafy.rawfishs.presentation.websocket.meeting.dto.MeetingDto;
 import jakarta.annotation.PostConstruct;
 import lombok.RequiredArgsConstructor;
@@ -28,7 +28,7 @@ import static com.ssafy.rawfishs.presentation.websocket.meeting.dto.MeetingEvent
 public class SttStreamListener implements StreamListener<String, MapRecord<String, String, String>> {
     private final StreamMessageListenerContainer<String, MapRecord<String, String, String>> container;
     private final SimpMessagingTemplate messagingTemplate;
-    private final CurrentMeetingParticipantRepository currentMeetingParticipantRepository;
+    private final MeetingParticipantStateRepository meetingParticipantStateRepository;
     private final MeetingSttRepository meetingSTTRepository;
 
     @PostConstruct
@@ -62,8 +62,8 @@ public class SttStreamListener implements StreamListener<String, MapRecord<Strin
         Long timestamp = message.getId().getTimestamp();
 
         // 위 데이터로부터 필요한 추가 데이터 조회
-        Long meetingId = currentMeetingParticipantRepository.getUserCurrentMeetingId(userId);
-        String name = currentMeetingParticipantRepository.getMeetingParticipantInfo(meetingId, userId, "name");
+        Long meetingId = meetingParticipantStateRepository.getUserCurrentMeetingId(userId);
+        String name = meetingParticipantStateRepository.getMeetingParticipantInfo(meetingId, userId, "name");
 
         // STT entry index에 저장
         meetingSTTRepository.saveMeetingSttEntry(meetingId, entryId, timestamp);

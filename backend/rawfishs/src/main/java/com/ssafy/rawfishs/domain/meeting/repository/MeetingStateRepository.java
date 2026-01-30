@@ -8,7 +8,7 @@ import static com.ssafy.rawfishs.presentation.websocket.constants.WebSocketConst
 
 @RequiredArgsConstructor
 @Repository
-public class CurrentMeetingRepository {
+public class MeetingStateRepository {
     private final RedisOperator redisOperator;
 
     public String getMeetingJoinCodeKey(String joinCode) {

@@ -14,7 +14,7 @@ import static com.ssafy.rawfishs.presentation.websocket.constants.WebSocketConst
 @Slf4j
 @RequiredArgsConstructor
 @Repository
-public class CurrentAgendaRepository {
+public class AgendaStateRepository {
     private final RedisOperator redisOperator;
 
     /**

@@ -7,7 +7,7 @@ import com.ssafy.rawfishs.common.exception.BusinessException;
 import com.ssafy.rawfishs.common.response.error.ErrorType;
 import com.ssafy.rawfishs.domain.meeting.entity.Meeting;
 import com.ssafy.rawfishs.domain.meeting.repository.MeetingRepository;
-import com.ssafy.rawfishs.domain.meetingparticipant.repository.CurrentMeetingParticipantRepository;
+import com.ssafy.rawfishs.domain.meetingparticipant.repository.MeetingParticipantStateRepository;
 import com.ssafy.rawfishs.domain.meetingparticipant.entity.MeetingParticipant;
 import com.ssafy.rawfishs.domain.meetingparticipant.type.ParticipantType;
 import com.ssafy.rawfishs.domain.user.type.UserType;
@@ -38,7 +38,7 @@ public class MeetingService {
     private final MeetingRepository meetingRepository;
     private final UserRepository userRepository;
     private final RedisOperator redisOperator;
-    private final CurrentMeetingParticipantRepository currentMeetingParticipantRepository;
+    private final MeetingParticipantStateRepository meetingParticipantStateRepository;
     private final SecureRandom random = new SecureRandom();
 
     @Value("${livekit.api.key}")
@@ -171,7 +171,7 @@ public class MeetingService {
 
     private String findHostNicknameFromCache(Long meetingId) {
         List<MeetingInfoDto.ParticipantInfo> participants =
-                currentMeetingParticipantRepository.getMeetingParticipants(meetingId);
+                meetingParticipantStateRepository.getMeetingParticipants(meetingId);
         if (participants == null || participants.isEmpty()) {
             return null;
         }
@@ -190,7 +190,7 @@ public class MeetingService {
     }
 
     private void saveParticipantCache(Long meetingId, Long userId, String nickname, UserType userType, ParticipantType participantType) {
-        currentMeetingParticipantRepository.saveMeetingParticipant(
+        meetingParticipantStateRepository.saveMeetingParticipant(
                 meetingId,
                 userId,
                 nickname,

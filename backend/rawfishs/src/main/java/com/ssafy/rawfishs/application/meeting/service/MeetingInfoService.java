@@ -1,20 +1,19 @@
 package com.ssafy.rawfishs.application.meeting.service;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.ssafy.rawfishs.application.agenda.dto.AgendasDto;
 import com.ssafy.rawfishs.application.meeting.dto.*;
 import com.ssafy.rawfishs.common.exception.BusinessException;
 import com.ssafy.rawfishs.common.response.error.ErrorType;
 import com.ssafy.rawfishs.domain.agenda.entity.Agenda;
 import com.ssafy.rawfishs.domain.agenda.repository.AgendaRepository;
-import com.ssafy.rawfishs.domain.agenda.repository.CurrentAgendaRepository;
+import com.ssafy.rawfishs.domain.agenda.repository.AgendaStateRepository;
 import com.ssafy.rawfishs.domain.meeting.entity.Meeting;
-import com.ssafy.rawfishs.domain.meeting.repository.CurrentMeetingRepository;
+import com.ssafy.rawfishs.domain.meeting.repository.MeetingStateRepository;
 import com.ssafy.rawfishs.domain.meeting.repository.MeetingQueueRepository;
 import com.ssafy.rawfishs.domain.meeting.repository.MeetingRepository;
 import com.ssafy.rawfishs.domain.meeting.repository.MeetingSttRepository;
 import com.ssafy.rawfishs.domain.meetingparticipant.entity.MeetingParticipant;
-import com.ssafy.rawfishs.domain.meetingparticipant.repository.CurrentMeetingParticipantRepository;
+import com.ssafy.rawfishs.domain.meetingparticipant.repository.MeetingParticipantStateRepository;
 import com.ssafy.rawfishs.domain.meetingparticipant.repository.MeetingParticipantRepository;
 import com.ssafy.rawfishs.domain.user.entity.User;
 import com.ssafy.rawfishs.domain.user.repository.UserRepository;
@@ -43,10 +42,10 @@ import static com.ssafy.rawfishs.presentation.websocket.constants.WebSocketConst
 @RequiredArgsConstructor
 @Service
 public class MeetingInfoService {
-    private final CurrentMeetingRepository currentMeetingRepository;
-    private final CurrentMeetingParticipantRepository currentMeetingParticipantRepository;
+    private final MeetingStateRepository meetingStateRepository;
+    private final MeetingParticipantStateRepository meetingParticipantStateRepository;
     private final MeetingQueueRepository meetingQueueRepository;
-    private final CurrentAgendaRepository currentAgendaRepository;
+    private final AgendaStateRepository agendaStateRepository;
     private final MeetingSttRepository meetingSttRepository;
 
     private final SimpMessageSendingOperations messageTemplate;
@@ -63,8 +62,8 @@ public class MeetingInfoService {
     public void syncMeetingInfo(Long meetingId, MeetingDto.Request request, String username) {
         Meeting meeting = meetingRepository.findById(meetingId)
                 .orElseThrow(() -> new BusinessException(ErrorType.MEETING_NOT_FOUND));
-        List<MeetingInfoDto.ParticipantInfo> meetingParticipants = currentMeetingParticipantRepository.getMeetingParticipants(meetingId);
-        List<AgendasDto.AgendaDto> agendas = currentAgendaRepository.getAgendas(meetingId);
+        List<MeetingInfoDto.ParticipantInfo> meetingParticipants = meetingParticipantStateRepository.getMeetingParticipants(meetingId);
+        List<AgendasDto.AgendaDto> agendas = agendaStateRepository.getAgendas(meetingId);
 
         MeetingInfoDto.Response responsePayload = MeetingInfoDto.Response.from(meeting, meetingParticipants, agendas);
         MeetingDto.Response response = MeetingDto.Response.of(request.eventType(), responsePayload);
@@ -74,11 +73,11 @@ public class MeetingInfoService {
 
     @Transactional
     public void leaveMeeting(Long meetingId, MeetingDto.Request request, Long userId) {
-        String userType = currentMeetingParticipantRepository.getMeetingParticipantInfo(meetingId, userId, "userType");
+        String userType = meetingParticipantStateRepository.getMeetingParticipantInfo(meetingId, userId, "userType");
 
         //if(유저) db 저장
         if (USER.name().equals(userType)) {
-            MeetingInfoDto.ParticipantInfo meetingParticipantInfo = currentMeetingParticipantRepository.getMeetingParticipant(meetingId, userId);
+            MeetingInfoDto.ParticipantInfo meetingParticipantInfo = meetingParticipantStateRepository.getMeetingParticipant(meetingId, userId);
 
             User user = userRepository.findById(userId)
                     .orElseThrow(() -> new BusinessException(ErrorType.USER_NOT_FOUND));
@@ -102,12 +101,12 @@ public class MeetingInfoService {
         }
 
         // 2. 회의 참가자 관련 삭제
-        currentMeetingParticipantRepository.deleteUserCurrentMeeting(userId);
-        currentMeetingParticipantRepository.deleteMeetingUser(meetingId, userId);
-        currentMeetingParticipantRepository.deleteMeetingParticipants(meetingId,userId);
+        meetingParticipantStateRepository.deleteUserCurrentMeeting(userId);
+        meetingParticipantStateRepository.deleteMeetingUser(meetingId, userId);
+        meetingParticipantStateRepository.deleteMeetingParticipants(meetingId,userId);
 
         // 응답 구성
-        List<MeetingInfoDto.ParticipantInfo> meetingParticipants = currentMeetingParticipantRepository.getMeetingParticipants(meetingId);
+        List<MeetingInfoDto.ParticipantInfo> meetingParticipants = meetingParticipantStateRepository.getMeetingParticipants(meetingId);
         List<MeetingQueueDto.QueueUserDto> meetingQueueUsers = meetingQueueRepository.getMeetingQueueUsers(meetingId);
 
         MeetingLeaveDto.Response payload = MeetingLeaveDto.Response.of(meetingParticipants, meetingQueueUsers);
@@ -116,7 +115,7 @@ public class MeetingInfoService {
     }
 
     public void syncMeetingParticipants(Long meetingId, MeetingDto.Request request, String username) {
-        List<MeetingInfoDto.ParticipantInfo> meetingParticipants = currentMeetingParticipantRepository.getMeetingParticipants(meetingId);
+        List<MeetingInfoDto.ParticipantInfo> meetingParticipants = meetingParticipantStateRepository.getMeetingParticipants(meetingId);
 
         MeetingParticipantsDto.Response payload = MeetingParticipantsDto.Response.of(meetingParticipants);
         MeetingDto.Response response = MeetingDto.Response.of(request.eventType(), payload);
@@ -142,24 +141,24 @@ public class MeetingInfoService {
                 .orElseThrow(() -> new BusinessException(ErrorType.MEETING_NOT_FOUND));
 
         // 참여코드 삭제
-        currentMeetingRepository.deleteMeetingJoinCode(meeting.getJoinCode());
+        meetingStateRepository.deleteMeetingJoinCode(meeting.getJoinCode());
 
         // 발언 대기열 삭제
         meetingQueueRepository.deleteMeetingQueueInBatch(meetingId);
 
         // 안건 저장 및 삭제
-        List<AgendasDto.AgendaDto> agendaStates = currentAgendaRepository.getAgendas(meetingId);
+        List<AgendasDto.AgendaDto> agendaStates = agendaStateRepository.getAgendas(meetingId);
         List<Agenda> agenda = agendaStates.stream()
                 .map((agendaState) -> agendaState.toEntity(meeting))
                 .toList();
         agendaRepository.saveAll(agenda); // TODO: 추후 배치 처리로 수정
 
         agendaStates
-                .forEach((agendaState)->currentAgendaRepository.deleteAgendas(meetingId,agendaState.id()));
-        currentAgendaRepository.deleteAgendasInBatch(meetingId);
+                .forEach((agendaState)-> agendaStateRepository.deleteAgendas(meetingId,agendaState.id()));
+        agendaStateRepository.deleteAgendasInBatch(meetingId);
 
         // 참석자 저장 및 삭제
-        List<MeetingInfoDto.ParticipantInfo> meetingParticipantsState = currentMeetingParticipantRepository.getMeetingParticipants(meetingId);
+        List<MeetingInfoDto.ParticipantInfo> meetingParticipantsState = meetingParticipantStateRepository.getMeetingParticipants(meetingId);
         List<MeetingParticipant> meetingParticipants = meetingParticipantsState.stream()
                 .filter(meetingParticipantState ->
                         USER.equals(meetingParticipantState.userType())) // USER인 사용자만 필터링
@@ -167,15 +166,15 @@ public class MeetingInfoService {
                     User user = userRepository.findById(meetingParticipantState.userId())
                             .orElseThrow(() -> new BusinessException(ErrorType.USER_NOT_FOUND));
 
-                    currentMeetingParticipantRepository.deleteUserCurrentMeeting(user.getId());
-                    currentMeetingParticipantRepository.deleteMeetingUser(meetingId, user.getId());
+                    meetingParticipantStateRepository.deleteUserCurrentMeeting(user.getId());
+                    meetingParticipantStateRepository.deleteMeetingUser(meetingId, user.getId());
 
                     return meetingParticipantState.of(meetingParticipantState.participantType(), user, meeting); // 엔티티 생성
                 })
                 .toList();
         meetingParticipantRepository.saveAll(meetingParticipants);
 
-        currentMeetingParticipantRepository.deleteMeetingParticipantsInBatch(meetingId);
+        meetingParticipantStateRepository.deleteMeetingParticipantsInBatch(meetingId);
 
         // stt 저장 및 삭제
         List<SttMessagesDto.SttMessageDto> meetingSttHistory = meetingSttRepository.getMeetingSttHistory(meetingId);
@@ -190,7 +189,7 @@ public class MeetingInfoService {
     }
 
     private void validateMeetingHost(Long meetingId, Long userId) {
-        String participantType = currentMeetingParticipantRepository.getMeetingParticipantInfo(meetingId, userId, "participantType");
+        String participantType = meetingParticipantStateRepository.getMeetingParticipantInfo(meetingId, userId, "participantType");
         if (!HOST.name().equals(participantType)) {
             throw new WebSocketException(ErrorType.MEETING_HOST_REQUIRED);
         }

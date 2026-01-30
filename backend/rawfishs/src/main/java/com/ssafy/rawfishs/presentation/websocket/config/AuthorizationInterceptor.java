@@ -1,7 +1,7 @@
 package com.ssafy.rawfishs.presentation.websocket.config;
 
 
-import com.ssafy.rawfishs.domain.meetingparticipant.repository.CurrentMeetingParticipantRepository;
+import com.ssafy.rawfishs.domain.meetingparticipant.repository.MeetingParticipantStateRepository;
 import com.ssafy.rawfishs.presentation.websocket.exception.WebSocketException;
 import com.ssafy.rawfishs.presentation.websocket.util.SecurityUtil;
 import lombok.RequiredArgsConstructor;
@@ -23,7 +23,7 @@ import static org.springframework.messaging.simp.stomp.StompCommand.SUBSCRIBE;
 @RequiredArgsConstructor
 @Component
 public class AuthorizationInterceptor implements ChannelInterceptor {
-    private final CurrentMeetingParticipantRepository currentMeetingParticipantRepository;
+    private final MeetingParticipantStateRepository meetingParticipantStateRepository;
     private static final String PRIVATE_CHANNEL_PREFIX = "/user/queue";
 
     @Override
@@ -41,7 +41,7 @@ public class AuthorizationInterceptor implements ChannelInterceptor {
             Long meetingId = Long.parseLong(parts[parts.length - 1]);
             Long userId = SecurityUtil.extractUserId(accessor.getUser());
 
-            if (!currentMeetingParticipantRepository.existsUserCurrentMeeting(userId, meetingId)) {
+            if (!meetingParticipantStateRepository.existsUserCurrentMeeting(userId, meetingId)) {
                 throw new WebSocketException(MEETING_ACCESS_DENIED);
             }
         }
