@@ -1,4 +1,5 @@
 import apiClient from "../utils/apiClient";
+import { setTokens } from "../utils/authUtils";
 
 export const meetingService = {
   createMeeting: async (meetingData) => {
@@ -9,16 +10,50 @@ export const meetingService = {
       // Mock 구현
       return new Promise((resolve) => {
         setTimeout(() => {
-          resolve({
+          const data = {
             roomId: "room_" + Date.now(),
             ...meetingData,
-          });
+            participantType: "HOST",
+          };
+          try {
+            sessionStorage.setItem("participantType", data.participantType);
+          } catch (error) {
+            console.warn("Failed to save participantType to sessionStorage:", error);
+          }
+          resolve(data);
         }, 500);
       });
     }
 
     // Real API call
     const response = await apiClient.post("/meetings", meetingData);
+    try {
+      const authHeader =
+        response.headers?.authorization || response.headers?.Authorization;
+      const headerToken = authHeader?.startsWith("Bearer ")
+        ? authHeader.replace("Bearer ", "")
+        : authHeader;
+      const bodyAccessToken = response.data?.data?.accessToken;
+      const accessToken = headerToken || bodyAccessToken;
+      if (accessToken) {
+        setTokens(accessToken);
+        sessionStorage.setItem("accessToken", accessToken);
+      }
+      const participantType = response.data?.data?.participantType;
+      if (participantType) {
+        sessionStorage.setItem("participantType", participantType);
+      }
+      const meetingToken = response.data?.data?.token;
+      if (meetingToken) {
+        sessionStorage.setItem("meetingToken", meetingToken);
+      }
+      const meetingId = response.data?.data?.meetingId;
+      if (meetingId) {
+        sessionStorage.setItem("meetingId", String(meetingId));
+      }
+    } catch (error) {
+      console.warn("Failed to save participantType to sessionStorage:", error);
+    }
     return response.data;
     // Expected request: { title, nickname }
     // Expected response:
@@ -60,6 +95,14 @@ export const meetingService = {
     const response = await apiClient.get(`/meetings/join`, {
       params: { code },
     });
+    try {
+      const participantType = response.data?.data?.participantType;
+      if (participantType) {
+        sessionStorage.setItem("participantType", participantType);
+      }
+    } catch (error) {
+      console.warn("Failed to save participantType to sessionStorage:", error);
+    }
     return response.data?.data;
     // Expected request: GET /api/v1/meetings/join?code={code}
     // Expected response:
@@ -86,11 +129,18 @@ export const meetingService = {
       return new Promise((resolve, reject) => {
         setTimeout(() => {
           if (code && nickname) {
-            resolve({
+            const data = {
               meetingId: 1,
               token: "mock_token_" + Date.now(),
               userId: 10,
-            });
+              participantType: "PARTICIPANT",
+            };
+            try {
+              sessionStorage.setItem("participantType", data.participantType);
+            } catch (error) {
+              console.warn("Failed to save participantType to sessionStorage:", error);
+            }
+            resolve(data);
           } else {
             reject(new Error("회의 참가에 실패했습니다."));
           }
@@ -104,6 +154,33 @@ export const meetingService = {
 
     const response = await apiClient.post(`/meetings/join?code=${code}`, payload);
     console.log("✅ [joinMeeting] Response:", response.data);
+    try {
+      const authHeader =
+        response.headers?.authorization || response.headers?.Authorization;
+      const headerToken = authHeader?.startsWith("Bearer ")
+        ? authHeader.replace("Bearer ", "")
+        : authHeader;
+      const bodyAccessToken = response.data?.data?.accessToken;
+      const accessToken = headerToken || bodyAccessToken;
+      if (accessToken) {
+        setTokens(accessToken);
+        sessionStorage.setItem("accessToken", accessToken);
+      }
+      const participantType = response.data?.data?.participantType;
+      if (participantType) {
+        sessionStorage.setItem("participantType", participantType);
+      }
+      const meetingToken = response.data?.data?.token;
+      if (meetingToken) {
+        sessionStorage.setItem("meetingToken", meetingToken);
+      }
+      const meetingId = response.data?.data?.meetingId;
+      if (meetingId) {
+        sessionStorage.setItem("meetingId", String(meetingId));
+      }
+    } catch (error) {
+      console.warn("Failed to save participantType to sessionStorage:", error);
+    }
     return response.data?.data;
     // Expected request: POST /api/v1/meetings/join?code={code}
     // Request body: { nickname: "닉네임" }

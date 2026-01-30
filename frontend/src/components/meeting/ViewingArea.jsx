@@ -203,32 +203,6 @@ const ViewingArea = ({
       </Box>
 
       <Stack direction="row" spacing={2} alignItems="center">
-        <Stack direction="row" spacing={1} alignItems="center">
-          <Clock size={18} color={theme.palette.primary.main} />
-          <Stack>
-            <Typography
-              sx={{
-                fontSize: "11px",
-                color: theme.palette.text.hint,
-                lineHeight: 1,
-              }}
-            >
-              안건
-            </Typography>
-            <Typography
-              sx={{
-                fontSize: "18px",
-                fontWeight: 700,
-                color: theme.palette.primary.main,
-                fontVariantNumeric: "tabular-nums",
-                lineHeight: 1.2,
-              }}
-            >
-              {timer}
-            </Typography>
-          </Stack>
-        </Stack>
-
         <Box
           sx={{
             width: "1px",
