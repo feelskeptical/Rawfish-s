@@ -1,5 +1,6 @@
 package com.ssafy.rawfishs.domain.meetingparticipant.repository;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.ssafy.rawfishs.application.meeting.dto.MeetingInfoDto;
 import com.ssafy.rawfishs.presentation.websocket.util.RedisOperator;
 import lombok.RequiredArgsConstructor;
@@ -17,6 +18,7 @@ import static com.ssafy.rawfishs.presentation.websocket.constants.WebSocketConst
 @Repository
 public class MeetingParticipantStateRepository {
     private final RedisOperator redisOperator;
+    private final ObjectMapper objectMapper;
 
     public static String getMeetingUserKey(Long meetingId, Long userId) {
         return String.format(MEETING_USER_KEY, meetingId, userId);
@@ -53,7 +55,7 @@ public class MeetingParticipantStateRepository {
     // 특정 미팅의 특정 참여자 조회
     public MeetingInfoDto.ParticipantInfo getMeetingParticipant(Long meetingId, Long userId) {
         String meetingUserKey = getMeetingUserKey(meetingId, userId);
-        return (MeetingInfoDto.ParticipantInfo)redisOperator.hEntries(meetingUserKey);
+        return toParticipantInfo(redisOperator.hEntries(meetingUserKey));
     }
 
     // 특정 미팅의 모든 참여자 조회
@@ -61,10 +63,24 @@ public class MeetingParticipantStateRepository {
         String meetingParticipantsKey = getMeetingParticipantsKey(meetingId);
         List<Object> range = redisOperator.lRange(meetingParticipantsKey, 0, -1);
 
-        return range.stream().map((userId)->{
-            String meetingUserKey = getMeetingUserKey(meetingId, Long.valueOf(userId.toString()));
-            return (MeetingInfoDto.ParticipantInfo)redisOperator.hEntries(meetingUserKey);
-        }).toList();
+        if (range == null || range.isEmpty()) {
+            return List.of();
+        }
+
+        return range.stream()
+                .map((userId) -> {
+                    String meetingUserKey = getMeetingUserKey(meetingId, Long.valueOf(userId.toString()));
+                    return toParticipantInfo(redisOperator.hEntries(meetingUserKey));
+                })
+                .filter(Objects::nonNull)
+                .toList();
+    }
+
+    private MeetingInfoDto.ParticipantInfo toParticipantInfo(Object entries) {
+        if (!(entries instanceof java.util.Map<?, ?> map) || map.isEmpty()) {
+            return null;
+        }
+        return objectMapper.convertValue(map, MeetingInfoDto.ParticipantInfo.class);
     }
 
     public void saveMeetingParticipant(Long meetingId,
