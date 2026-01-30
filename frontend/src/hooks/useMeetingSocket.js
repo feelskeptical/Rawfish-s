@@ -10,6 +10,7 @@ export const useMeetingSocket = ({
   wsBaseUrl,
   meetingId,
   enabled = false,
+  onMeetingEnd,
 }) => {
   const [isConnected, setIsConnected] = useState(false);
   const [error, setError] = useState(null);
@@ -152,8 +153,9 @@ export const useMeetingSocket = ({
       onQueue: setQueueUsers,
       onAgendas: setAgendas,
       onErrorMessage: (err) => setError(err),
+      onMeetingEnd,
     });
-  }, [meetingId]);
+  }, [meetingId, onMeetingEnd]);
 
   useEffect(() => {
     const client = clientRef.current;
@@ -231,6 +233,11 @@ export const useMeetingSocket = ({
     // serviceRef.current?.agendaReorder?.(reorderedAgendas);
   }, [enabled]);
 
+  const endMeeting = useCallback(() => {
+    if (!enabled) return;
+    serviceRef.current?.endMeeting?.();
+  }, [enabled]);
+
   const effectiveConnected = enabled ? isConnected : false;
   const effectiveError = enabled ? error : null;
   const effectiveQueueUsers = enabled ? queueUsers : [];
@@ -250,5 +257,6 @@ export const useMeetingSocket = ({
     agendaRemove,
     agendaCheck,
     agendaReorder,
+    endMeeting,
   };
 };

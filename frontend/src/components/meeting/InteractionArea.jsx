@@ -15,17 +15,27 @@ import {
 } from "lucide-react";
 
 // ActionButton을 외부로 이동하여 불필요한 리렌더링 방지
-const ActionButton = ({ icon, label, isActive, critical, onClick, theme }) => (
+const ActionButton = ({
+  icon,
+  label,
+  isActive,
+  critical,
+  onClick,
+  theme,
+  disabled,
+}) => (
   <Stack
     alignItems="center"
     spacing={0.5}
-    onClick={onClick}
+    onClick={disabled ? undefined : onClick}
     sx={{
-      cursor: "pointer",
+      cursor: disabled ? "not-allowed" : "pointer",
       userSelect: "none",
+      opacity: disabled ? 0.5 : 1,
     }}
   >
     <IconButton
+      disabled={disabled}
       sx={{
         width: 56,
         height: 56,
@@ -83,6 +93,7 @@ const InteractionArea = ({
   isCameraOn,
   isScreenSharing,
   isHandRaised = false,
+  isHost = false,
   onMicToggle,
   onCameraToggle,
   onScreenShareToggle,
@@ -106,7 +117,29 @@ const InteractionArea = ({
         px: 4,
       }}
     >
-      <Stack direction="row" spacing={3} alignItems="center">
+      <Stack
+        direction="row"
+        spacing={3}
+        alignItems="center"
+        sx={{
+          flexWrap: "nowrap",
+          overflowX: "auto",
+          overflowY: "hidden",
+          width: "100%",
+          justifyContent: "center",
+          py: 1,
+          "&::-webkit-scrollbar": {
+            height: "6px",
+          },
+          "&::-webkit-scrollbar-track": {
+            background: "transparent",
+          },
+          "&::-webkit-scrollbar-thumb": {
+            background: theme.palette.border.primary,
+            borderRadius: "3px",
+          },
+        }}
+      >
         <ActionButton
           icon={isMicOn ? <Mic size={24} /> : <MicOff size={24} />}
           label={isMicOn ? "음소거" : "음소거 해제"}
@@ -155,6 +188,7 @@ const InteractionArea = ({
           label="타이머"
           isActive={false}
           onClick={onTimerClick}
+          disabled={!isHost}
           theme={theme}
         />
 
@@ -211,7 +245,7 @@ const InteractionArea = ({
               color: theme.palette.error.main,
             }}
           >
-            나가기
+            {isHost ? "회의 종료" : "나가기"}
           </Typography>
         </Stack>
       </Stack>

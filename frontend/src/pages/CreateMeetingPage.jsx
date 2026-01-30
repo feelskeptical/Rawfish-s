@@ -57,7 +57,13 @@ const CreateMeetingPage = () => {
   };
 
   const handleSetAgendas = (newAgendas) => {
-    setMeetingData({ ...meetingData, agendas: newAgendas });
+    setMeetingData({
+      ...meetingData,
+      agendas: newAgendas.map((agenda) => ({
+        ...agenda,
+        estimatedTime: String(agenda.estimatedTime ?? "").replace(/[^0-9]/g, ""),
+      })),
+    });
   };
 
   const handleCreateMeeting = async () => {

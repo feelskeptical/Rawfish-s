@@ -121,6 +121,7 @@ const CreateMeetingFlowPage = () => {
       newAgendas.map((agenda, index) => ({
         ...agenda,
         id: Date.now() + index,
+        estimatedTime: String(agenda.estimatedTime ?? "").replace(/[^0-9]/g, ""),
       })),
     );
   };

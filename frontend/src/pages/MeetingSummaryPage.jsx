@@ -1,6 +1,6 @@
 import { motion } from "framer-motion";
 import { useState, useEffect } from "react";
-import { useNavigate, useParams } from "react-router-dom";
+import { useNavigate, useParams, useLocation } from "react-router-dom";
 import {
   Box,
   Container,
@@ -30,7 +30,9 @@ import { meetingService } from "../services/meetingService";
 const MeetingSummaryPage = () => {
   const theme = useTheme();
   const navigate = useNavigate();
-  const { roomId } = useParams();
+  const location = useLocation();
+  const { roomId: routeRoomId } = useParams();
+  const resolvedRoomId = routeRoomId || location.state?.roomId;
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [summary, setSummary] = useState(null);
@@ -40,7 +42,10 @@ const MeetingSummaryPage = () => {
     const fetchSummary = async () => {
       try {
         setLoading(true);
-        const data = await meetingService.getMeetingSummary(roomId);
+        if (!resolvedRoomId) {
+          throw new Error("회의 정보를 확인할 수 없습니다.");
+        }
+        const data = await meetingService.getMeetingSummary(resolvedRoomId);
         setSummary(data);
       } catch (err) {
         setError(err.message || "회의 요약을 불러오는데 실패했습니다.");
@@ -50,7 +55,7 @@ const MeetingSummaryPage = () => {
     };
 
     fetchSummary();
-  }, [roomId]);
+  }, [resolvedRoomId]);
 
   const handleTabChange = (event, newValue) => {
     setCurrentTab(newValue);
