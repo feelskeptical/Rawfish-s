@@ -11,6 +11,7 @@ export const useMeetingSocket = ({
   meetingId,
   enabled = false,
   onMeetingEnd,
+  authTokenOverride,
 }) => {
   const [isConnected, setIsConnected] = useState(false);
   const [error, setError] = useState(null);
@@ -67,6 +68,13 @@ export const useMeetingSocket = ({
     let cancelled = false;
 
     const resolveToken = async () => {
+      if (authTokenOverride) {
+        if (!cancelled) {
+          setAuthReady(true);
+          setAuthToken(authTokenOverride);
+        }
+        return;
+      }
       const token = getAccessToken();
       if (!token) {
         if (!cancelled) {
@@ -109,7 +117,7 @@ export const useMeetingSocket = ({
     return () => {
       cancelled = true;
     };
-  }, [enabled, setError]);
+  }, [enabled, setError, authTokenOverride]);
 
   // client setup (recreate on wsBaseUrl/token change)
   useEffect(() => {
@@ -235,7 +243,7 @@ export const useMeetingSocket = ({
 
   const endMeeting = useCallback(() => {
     if (!enabled) return;
-    serviceRef.current?.endMeeting?.();
+    return serviceRef.current?.endMeeting?.();
   }, [enabled]);
 
   const effectiveConnected = enabled ? isConnected : false;

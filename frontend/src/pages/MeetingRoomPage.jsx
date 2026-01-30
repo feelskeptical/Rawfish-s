@@ -19,6 +19,7 @@ import { useLiveKit as useOpenVidu } from "../hooks/useLiveKit"; // LiveKit (Ope
 import { useMeetingSocket } from "../hooks/useMeetingSocket";
 import { useAiTranscription } from "../hooks/useAiTranscription";
 import livekitService from "../services/livekitService";
+import { getAccessToken } from "../utils/authUtils";
 
 const wsBaseUrl = import.meta.env.VITE_WS_BASE_URL;
 
@@ -40,6 +41,26 @@ const MeetingRoomPage = () => {
     userId = null,
   } = location.state || {};
 
+  const [storedMeetingToken] = useState(() => {
+    try {
+      return sessionStorage.getItem("meetingToken");
+    } catch (error) {
+      console.warn("Failed to read meetingToken from sessionStorage:", error);
+      return null;
+    }
+  });
+
+  const [storedMeetingId] = useState(() => {
+    try {
+      return sessionStorage.getItem("meetingId");
+    } catch (error) {
+      console.warn("Failed to read meetingId from sessionStorage:", error);
+      return null;
+    }
+  });
+
+  const effectiveMeetingToken = token || storedMeetingToken || null;
+  const effectiveMeetingId = meetingId || storedMeetingId || meetingCode;
   const [participantType] = useState(() => {
     try {
       return sessionStorage.getItem("participantType");
@@ -123,7 +144,7 @@ const MeetingRoomPage = () => {
     error: aiError
   } = useAiTranscription({
     aiServerUrl: import.meta.env.VITE_AI_SERVER_URL,
-    meetingId: meetingId || meetingCode,
+    meetingId: effectiveMeetingId,
     userId: userId || localUserId,
     audioTrack: localAudioTrack,
     enabled: isAiTranscriptionEnabled
@@ -171,9 +192,23 @@ const MeetingRoomPage = () => {
     });
   }, [finalizeLeaveSession, navigate, meetingId, meetingCode, isHostUser, showToast]);
 
+  const meetingWsAuthToken = useMemo(() => {
+    const accessToken = getAccessToken();
+    return accessToken || effectiveMeetingToken || null;
+  }, [effectiveMeetingToken]);
+
   const isMeetingWsEnabled = useMemo(() => {
-    return Boolean(wsBaseUrl && meetingCode && sessionState.isConnected);
-  }, [wsBaseUrl, meetingCode, sessionState.isConnected]);
+    return Boolean(wsBaseUrl && effectiveMeetingId && meetingWsAuthToken);
+  }, [wsBaseUrl, effectiveMeetingId, meetingWsAuthToken]);
+
+  useEffect(() => {
+    console.log("[MeetingRoom] WS auth token present:", Boolean(meetingWsAuthToken), {
+      meetingId: effectiveMeetingId,
+      hasMeetingToken: Boolean(effectiveMeetingToken),
+      hasAccessToken: Boolean(getAccessToken()),
+      isMeetingWsEnabled,
+    });
+  }, [meetingWsAuthToken, effectiveMeetingId, effectiveMeetingToken, isMeetingWsEnabled]);
 
   const {
     isConnected: isMeetingWsConnected,
@@ -193,9 +228,10 @@ const MeetingRoomPage = () => {
   } = useMeetingSocket({
     wsBaseUrl,
     joinCode: meetingCode,
-    meetingId: meetingId || meetingCode, // POST 응답으로 받은 meetingId 사용
+    meetingId: effectiveMeetingId, // POST 응답으로 받은 meetingId 사용
     enabled: isMeetingWsEnabled,
     onMeetingEnd: handleMeetingEnd,
+    authTokenOverride: meetingWsAuthToken,
   });
 
   useEffect(() => {
@@ -212,12 +248,12 @@ const MeetingRoomPage = () => {
         connected: isAiConnected,
         audioTrack: !!localAudioTrack,
         userId: userId || localUserId,
-        meetingId: meetingId || meetingCode,
+        meetingId: effectiveMeetingId,
         meetingCode,
         error: aiError
       });
     }
-  }, [aiError, isAiTranscriptionEnabled, isAiConnected, localAudioTrack, localUserId, userId, meetingId, meetingCode]);
+  }, [aiError, isAiTranscriptionEnabled, isAiConnected, localAudioTrack, localUserId, userId, effectiveMeetingId, meetingCode]);
 
   useEffect(() => {
     if (!meetingWsError) return;
@@ -242,10 +278,17 @@ const MeetingRoomPage = () => {
   const handleEndMeeting = useCallback(() => {
     if (!isMeetingWsConnected) {
       showToast("회의 종료를 위해 회의 연결을 확인해주세요.", "warning");
-      return;
     }
-    endMeeting?.();
-  }, [isMeetingWsConnected, endMeeting, showToast]);
+    const ok = endMeeting?.();
+    console.log("[MeetingRoom] Host end meeting clicked", {
+      isMeetingWsConnected,
+      meetingId: effectiveMeetingId,
+      sent: ok,
+    });
+    if (ok === false) {
+      showToast("회의 종료 신호 전송에 실패했습니다. 연결 상태를 확인해주세요.", "warning");
+    }
+  }, [isMeetingWsConnected, endMeeting, showToast, meetingId, meetingCode]);
 
   const handleLeaveClick = useCallback(async () => {
     if (isHostUser) {
@@ -321,9 +364,9 @@ const MeetingRoomPage = () => {
         console.log("🔹 [MeetingRoom] initSession called:", {
           meetingCode,
           nickname,
-          token: token ? 'present' : 'missing',
+          token: effectiveMeetingToken ? 'present' : 'missing',
           isHost,
-          meetingId,
+          meetingId: effectiveMeetingId,
           userId
         });
 
@@ -333,7 +376,7 @@ const MeetingRoomPage = () => {
           nickname,
           videoEnabled,
           audioEnabled,
-          token,
+          effectiveMeetingToken,
         );
       } catch (error) {
         console.error("Failed to join session:", error);

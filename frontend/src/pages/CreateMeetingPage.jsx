@@ -71,6 +71,10 @@ const CreateMeetingPage = () => {
       setError("회의 제목을 입력해주세요.");
       return;
     }
+    if (!String(meetingData.description || "").trim()) {
+      setError("회의 설명을 입력해주세요.");
+      return;
+    }
 
     setLoading(true);
     setError("");
@@ -81,14 +85,19 @@ const CreateMeetingPage = () => {
         ? JSON.parse(storedUser).username || "호스트"
         : "호스트";
 
-      const response = await meetingService.createMeeting({
+      const trimmedDescription = String(meetingData.description || "").trim();
+      const createPayload = {
         title: meetingData.title.trim(),
         nickname: hostNickname,
-      });
+        description: trimmedDescription,
+      };
+      console.log("🔍 [createMeeting] payload:", createPayload);
+      const response = await meetingService.createMeeting(createPayload);
 
-      const meetingPayload = response?.data ?? response;
-      const { meetingId, joinCode, token, roomUrl } = meetingPayload || {};
-      const meetingCode = joinCode || meetingPayload?.roomId || response?.roomId;
+      const meetingResponse = response?.data ?? response;
+      const { meetingId, joinCode, token, roomUrl } = meetingResponse || {};
+      const meetingCode =
+        joinCode || meetingResponse?.roomId || response?.roomId;
 
       // Navigate to media setup first, then to meeting room
       navigate("/media-setup", {
@@ -103,7 +112,11 @@ const CreateMeetingPage = () => {
         },
       });
     } catch (err) {
-      setError(err.message || "회의 생성에 실패했습니다.");
+      const serverMessage =
+        err?.response?.data?.message ||
+        err?.response?.data?.error ||
+        err?.response?.data?.detail;
+      setError(serverMessage || err.message || "회의 생성에 실패했습니다.");
     } finally {
       setLoading(false);
     }

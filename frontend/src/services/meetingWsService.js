@@ -147,7 +147,7 @@ class MeetingWsService {
   }
 
   endMeeting() {
-    this.sendEvent(MEETING_EVENT.MEETING_END, null);
+    return this.sendEvent(MEETING_EVENT.MEETING_END, null);
   }
 
   _handleMessage(message) {

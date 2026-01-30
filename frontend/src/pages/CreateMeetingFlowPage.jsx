@@ -145,6 +145,9 @@ const CreateMeetingFlowPage = () => {
       if (!formData.title.trim()) {
         newErrors.title = "회의 제목을 입력해주세요.";
       }
+      if (!formData.description.trim()) {
+        newErrors.description = "회의 설명을 입력해주세요.";
+      }
     } else if (step === 3) {
       if (!formData.nickname.trim()) {
         newErrors.nickname = "닉네임을 입력해주세요.";
@@ -187,16 +190,19 @@ const CreateMeetingFlowPage = () => {
     setError("");
 
     try {
-      const meetingData = await meetingService.createMeeting({
+      const trimmedDescription = formData.description.trim();
+      const meetingPayload = {
         title: formData.title.trim(),
         nickname: formData.nickname.trim(),
-        description: formData.description.trim(),
-      });
+        description: trimmedDescription,
+      };
+      console.log("🔍 [createMeeting] payload:", meetingPayload);
+      const meetingData = await meetingService.createMeeting(meetingPayload);
 
-      const meetingPayload = meetingData?.data ?? meetingData;
-      const { meetingId, userId, joinCode, token, roomUrl } = meetingPayload || {};
+      const meetingResponse = meetingData?.data ?? meetingData;
+      const { meetingId, userId, joinCode, token, roomUrl } = meetingResponse || {};
       const meetingCode =
-        joinCode || meetingPayload?.roomId || meetingData?.roomId;
+        joinCode || meetingResponse?.roomId || meetingData?.roomId;
 
       console.log("✅ Meeting created:", { meetingId, userId, joinCode, token: token ? 'present' : 'missing', meetingCode });
 
@@ -239,7 +245,15 @@ const CreateMeetingFlowPage = () => {
       });
     } catch (err) {
       console.error("Create meeting error:", err);
-      setError(err.message || "회의 생성에 실패했습니다. 다시 시도해주세요.");
+      const serverMessage =
+        err?.response?.data?.message ||
+        err?.response?.data?.error ||
+        err?.response?.data?.detail;
+      setError(
+        serverMessage ||
+          err.message ||
+          "회의 생성에 실패했습니다. 다시 시도해주세요.",
+      );
     } finally {
       setLoading(false);
     }

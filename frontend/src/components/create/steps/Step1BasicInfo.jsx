@@ -40,9 +40,12 @@ const Step1BasicInfo = ({ formData, onChange, errors }) => {
         name="description"
         value={formData.description}
         onChange={onChange}
-        placeholder="회의 목적과 주요 내용을 간략히 작성해주세요 (선택사항)"
+        placeholder="회의 목적과 주요 내용을 간략히 작성해주세요"
         multiline
         rows={4}
+        required
+        error={!!errors.description}
+        helperText={errors.description}
         sx={{
           '& .MuiOutlinedInput-root': {
             bgcolor: theme.palette.background.elevated,
