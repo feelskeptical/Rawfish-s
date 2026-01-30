@@ -13,8 +13,7 @@ public final class WebSocketConstants {
     public static final String ERROR_CHANNEL = "/error";
 
     // 회의 STT redis key
-    public static final String MEETING_STT_STREAM_KEY = "meeting:stt"; // 회의 stt redis stream key
-    public static final String MEETING_STT_ENTRY_INDEX_KEY = "meeting:%d:stt:index"; // 특정 회의의 stt redis stream의 entry 저장용 key(전체 스크립트 조회용)
+    public static final String MEETING_STT_STREAM_KEY = "meeting:%d:stt"; // 회의 stt redis stream key
 
     // 회의 참가자 redis key
     public static final String USER_CURRENT_MEETING_KEY = "user:%d:current-meeting";
