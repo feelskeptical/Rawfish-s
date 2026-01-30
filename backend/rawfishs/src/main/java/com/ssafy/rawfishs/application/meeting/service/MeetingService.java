@@ -24,6 +24,8 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.security.SecureRandom;
 import java.time.Duration;
+import java.time.LocalDateTime;
+import java.time.LocalTime;
 import java.util.List;
 
 import static com.ssafy.rawfishs.presentation.websocket.constants.WebSocketConstants.*;
@@ -60,7 +62,7 @@ public class MeetingService {
                 .endedAt(null)
                 .build();
 
-        Meeting savedMeeting = meetingRepository.save(meeting);
+        Meeting savedMeeting = meetingRepository.saveAndFlush(meeting);
         String joinCodeKey = String.format(MEETING_JOIN_CODE_KEY, joinCode);
         redisOperator.set(joinCodeKey, String.valueOf(savedMeeting.getId()));
         User hostUser = userRepository.findById(userId)
@@ -74,6 +76,9 @@ public class MeetingService {
         saveHostParticipantCache(savedMeeting.getId(), hostUser, request.nickname());
         String token = createToken(roomName, request.nickname());
 
+        LocalTime meetingStartTime = toLocalTimeOrNull(savedMeeting.getCreatedAt());
+        LocalTime serverNow = LocalTime.now();
+
         return new MeetingCreateDto.Response(
                 savedMeeting.getId(),
                 hostUser.getId(),
@@ -82,7 +87,9 @@ public class MeetingService {
                 request.title(),
                 request.description(),
                 request.nickname(),
-                ParticipantType.HOST
+                ParticipantType.HOST,
+                meetingStartTime,
+                serverNow
         );
     }
 
@@ -117,11 +124,16 @@ public class MeetingService {
 
         String token = createToken(meeting.getTitle(), request.nickname());
 
+        LocalTime meetingStartTime = toLocalTimeOrNull(meeting.getCreatedAt());
+        LocalTime serverNow = LocalTime.now();
+
         return new MeetingJoinDto.JoinResponse(
                 meetingId,
                 joinUserId,
                 token,
-                ParticipantType.PARTICIPANT
+                ParticipantType.PARTICIPANT,
+                meetingStartTime,
+                serverNow
         );
     }
 
@@ -211,5 +223,12 @@ public class MeetingService {
             }
         } while (redisOperator.containsKey(String.format(USER_CURRENT_MEETING_KEY, userId)));
         return userId;
+    }
+
+    private LocalTime toLocalTimeOrNull(LocalDateTime dateTime) {
+        if (dateTime == null) {
+            return null;
+        }
+        return dateTime.toLocalTime();
     }
 }
