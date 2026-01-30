@@ -149,10 +149,10 @@ class STTStreamPublisher:
             #     {
             #         "event": event,
             #         "meeting_id": self.meeting_id,
-            #         "speaker": str(speaker),
+            #         "userId": str(speaker),
             #         "start_cs": str(start_cs),
             #         "end_cs": str(end_cs),
-            #         "text": text,
+            #         "sttData": text,
             #         "status": status,
             #     },
             #     maxlen=self.maxlen,
@@ -161,10 +161,10 @@ class STTStreamPublisher:
             field = f"{speaker}:{start_cs}"
             value = json.dumps(
                 {
-                    "speaker": speaker,
+                    "userId": speaker,
                     "start_cs": start_cs,
                     "end_cs": end_cs,
-                    "text": text,
+                    "sttData": text,
                     "status": status,
                     "ts": int(now),
                 },
@@ -251,10 +251,10 @@ class STTStreamPublisher:
                 {
                     "event": "final",
                     "meeting_id": self.meeting_id,
-                    "speaker": str(speaker),
+                    "userId": str(speaker),
                     "start_cs": str(start_cs),
                     "end_cs": str(end_cs),
-                    "text": chunk,   # ✅ 1~2문장 단위
+                    "sttData": chunk,   # ✅ 1~2문장 단위
                     "status": status,
                     "ts": str(int(now)),
                 },
@@ -266,10 +266,10 @@ class STTStreamPublisher:
         field = f"{speaker}:{start_cs}"
         value = json.dumps(
             {
-                "speaker": speaker,
+                "userId": speaker,
                 "start_cs": start_cs,
                 "end_cs": end_cs,
-                "text": text,   # ✅ 스냅샷은 full 유지
+                "sttData": text,   # ✅ 스냅샷은 full 유지
                 "status": status,
                 "ts": int(now),
             },
