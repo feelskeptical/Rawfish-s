@@ -61,7 +61,7 @@ public class MeetingService {
                 .build();
 
         Meeting savedMeeting = meetingRepository.save(meeting);
-        String joinCodeKey = String.format(MEETING_JOIN_CODE_REDIS_KEY, joinCode);
+        String joinCodeKey = String.format(MEETING_JOIN_CODE_KEY, joinCode);
         redisOperator.set(joinCodeKey, String.valueOf(savedMeeting.getId()));
         User hostUser = userRepository.findById(userId)
                 .orElseThrow(() -> new BusinessException(ErrorType.USER_NOT_FOUND));
@@ -132,7 +132,7 @@ public class MeetingService {
     }
 
     private Meeting getActiveMeetingByJoinCode(String joinCode) {
-        String joinCodeKey = String.format(MEETING_JOIN_CODE_REDIS_KEY, joinCode);
+        String joinCodeKey = String.format(MEETING_JOIN_CODE_KEY, joinCode);
         Object meetingIdValue = redisOperator.get(joinCodeKey);
         if (meetingIdValue == null) {
             throw new BusinessException(ErrorType.MEETING_NOT_FOUND);

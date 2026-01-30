@@ -15,6 +15,7 @@ import org.springframework.stereotype.Component;
 
 import static com.ssafy.rawfishs.common.response.error.ErrorType.MEETING_ACCESS_DENIED;
 import static com.ssafy.rawfishs.presentation.websocket.constants.WebSocketConstants.ERROR_CHANNEL;
+import static com.ssafy.rawfishs.presentation.websocket.constants.WebSocketConstants.MEETING_PRIVATE_CHANNEL;
 import static org.springframework.messaging.simp.stomp.StompCommand.SEND;
 import static org.springframework.messaging.simp.stomp.StompCommand.SUBSCRIBE;
 
@@ -23,6 +24,7 @@ import static org.springframework.messaging.simp.stomp.StompCommand.SUBSCRIBE;
 @Component
 public class AuthorizationInterceptor implements ChannelInterceptor {
     private final CurrentMeetingParticipantRepository currentMeetingParticipantRepository;
+    private static final String PRIVATE_CHANNEL_PREFIX = "/user/queue";
 
     @Override
     public Message<?> preSend(Message<?> message, MessageChannel channel) {
@@ -31,7 +33,7 @@ public class AuthorizationInterceptor implements ChannelInterceptor {
         if (accessor != null && (SUBSCRIBE.equals(accessor.getCommand()) || SEND.equals(accessor.getCommand()))) {
             String destination = accessor.getDestination();
 
-            if (("/user/queue" + ERROR_CHANNEL).equals(destination)) {
+            if ((PRIVATE_CHANNEL_PREFIX + ERROR_CHANNEL).equals(destination) ||(PRIVATE_CHANNEL_PREFIX + MEETING_PRIVATE_CHANNEL).equals(destination) ) {
                 return message;
             }
 
