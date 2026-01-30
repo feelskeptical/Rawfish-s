@@ -4,7 +4,7 @@ import { Mic, MicOff, VideoOff } from 'lucide-react';
 import { Track } from 'livekit-client';
 import livekitService from '../../services/livekitService';
 
-const DEBUG_MODE = import.meta.env.MODE === 'development' && false; // Set to true to enable debug logs
+const DEBUG_MODE = import.meta.env.MODE === 'development' && true; // Set to true to enable debug logs
 
 /**
  * ParticipantVideoCard - Renders video/audio for LiveKit participant
@@ -31,11 +31,19 @@ const ParticipantVideoCard = ({ participant, compact = false }) => {
         isCameraOn: participant.isCameraOn,
         isMicOn: participant.isMicOn,
         livekitParticipant: !!livekitParticipant,
-        hasVideoTracks: livekitParticipant?.videoTracks ? true : false,
-        videoTracksSize: livekitParticipant?.videoTracks?.size,
-        hasAudioTracks: livekitParticipant?.audioTracks ? true : false,
-        audioTracksSize: livekitParticipant?.audioTracks?.size,
+        hasVideoTracks: livekitParticipant?.videoTrackPublications ? true : false,
+        videoTracksSize: livekitParticipant?.videoTrackPublications?.size,
+        hasAudioTracks: livekitParticipant?.audioTrackPublications ? true : false,
+        audioTracksSize: livekitParticipant?.audioTrackPublications?.size,
       });
+
+      // 🔍 LiveKit participant 객체 자체를 출력
+      if (!participant.isLocal && livekitParticipant) {
+        console.log(`🔍 [${participant.name}] Raw LiveKit participant:`, livekitParticipant);
+        console.log(`🔍 [${participant.name}] videoTrackPublications type:`, typeof livekitParticipant.videoTrackPublications);
+        console.log(`🔍 [${participant.name}] videoTrackPublications:`, livekitParticipant.videoTrackPublications);
+        console.log(`🔍 [${participant.name}] audioTrackPublications:`, livekitParticipant.audioTrackPublications);
+      }
     }
 
     if (livekitParticipant) {
@@ -53,9 +61,9 @@ const ParticipantVideoCard = ({ participant, compact = false }) => {
           console.warn(`⚠️ [${participant.name}] Local video track not found`);
         }
       }
-      // ✅ For remote participants, use videoTracks from participant
-      else if (!participant.isLocal && livekitParticipant.videoTracks && participant.isCameraOn) {
-        const videoPublication = Array.from(livekitParticipant.videoTracks.values())[0];
+      // ✅ For remote participants, use videoTrackPublications from participant
+      else if (!participant.isLocal && livekitParticipant.videoTrackPublications && participant.isCameraOn) {
+        const videoPublication = Array.from(livekitParticipant.videoTrackPublications.values())[0];
 
         if (DEBUG_MODE) {
           console.log(`🎥 [${participant.name}] Remote video publication:`, {
@@ -76,14 +84,47 @@ const ParticipantVideoCard = ({ participant, compact = false }) => {
       }
 
       // Get audio track (for remote participants only - local audio causes echo)
-      if (!participant.isLocal && audioElement && livekitParticipant.audioTracks) {
-        const audioPublication = Array.from(livekitParticipant.audioTracks.values())[0];
+      if (!participant.isLocal && audioElement && livekitParticipant.audioTrackPublications) {
+        const audioPublication = Array.from(livekitParticipant.audioTrackPublications.values())[0];
+
+        if (DEBUG_MODE) {
+          console.log(`🔊 [${participant.name}] Audio publication info:`, {
+            hasPublication: !!audioPublication,
+            hasTrack: !!audioPublication?.track,
+            isSubscribed: audioPublication?.isSubscribed,
+            trackSid: audioPublication?.trackSid,
+            isMuted: audioPublication?.isMuted,
+            audioElement: !!audioElement,
+          });
+        }
+
         if (audioPublication && audioPublication.track) {
           const audioTrack = audioPublication.track;
           audioTrack.attach(audioElement);
-          if (DEBUG_MODE) console.log(`🔊 [${participant.name}] Remote audio attached`);
+
+          // 오디오 엘리먼트 상태 확인
+          if (DEBUG_MODE) {
+            console.log(`✅ [${participant.name}] Remote audio attached`, {
+              audioElementSrcObject: !!audioElement.srcObject,
+              audioElementMuted: audioElement.muted,
+              audioElementVolume: audioElement.volume,
+            });
+          }
         } else {
-          if (DEBUG_MODE) console.warn(`⚠️ [${participant.name}] No remote audio track available`);
+          if (DEBUG_MODE) {
+            console.warn(`⚠️ [${participant.name}] No remote audio track available`, {
+              hasPublication: !!audioPublication,
+              hasTrack: !!audioPublication?.track,
+            });
+          }
+        }
+      } else {
+        if (DEBUG_MODE && !participant.isLocal) {
+          console.warn(`⚠️ [${participant.name}] Audio attach failed:`, {
+            hasAudioElement: !!audioElement,
+            hasAudioTrackPublications: !!livekitParticipant.audioTrackPublications,
+            audioTrackPublicationsSize: livekitParticipant.audioTrackPublications?.size,
+          });
         }
       }
 
