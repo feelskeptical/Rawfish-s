@@ -81,7 +81,8 @@ public class MeetingService {
                 token,
                 request.title(),
                 request.description(),
-                request.nickname()
+                request.nickname(),
+                ParticipantType.HOST
         );
     }
 
@@ -119,7 +120,8 @@ public class MeetingService {
         return new MeetingJoinDto.JoinResponse(
                 meetingId,
                 joinUserId,
-                token
+                token,
+                ParticipantType.PARTICIPANT
         );
     }
 

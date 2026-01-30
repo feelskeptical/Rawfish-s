@@ -1,6 +1,8 @@
 package com.ssafy.rawfishs.domain.meetingparticipant.repository;
 
 import com.ssafy.rawfishs.application.meeting.dto.MeetingInfoDto;
+import com.ssafy.rawfishs.domain.meetingparticipant.type.ParticipantType;
+import com.ssafy.rawfishs.domain.user.type.UserType;
 import com.ssafy.rawfishs.presentation.websocket.util.RedisOperator;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -53,7 +55,12 @@ public class MeetingParticipantStateRepository {
     // 특정 미팅의 특정 참여자 조회
     public MeetingInfoDto.ParticipantInfo getMeetingParticipant(Long meetingId, Long userId) {
         String meetingUserKey = getMeetingUserKey(meetingId, userId);
-        return (MeetingInfoDto.ParticipantInfo)redisOperator.hEntries(meetingUserKey);
+
+        String nickname = redisOperator.hGet(meetingUserKey, "nickname").toString();
+        ParticipantType participantType = ParticipantType.from(redisOperator.hGet(meetingUserKey, "participantType").toString());
+        UserType userType = UserType.from(redisOperator.hGet(meetingUserKey, "userType").toString());
+
+        return new MeetingInfoDto.ParticipantInfo(Long.valueOf(userId.toString()), nickname, participantType, userType);
     }
 
     // 특정 미팅의 모든 참여자 조회
@@ -61,10 +68,10 @@ public class MeetingParticipantStateRepository {
         String meetingParticipantsKey = getMeetingParticipantsKey(meetingId);
         List<Object> range = redisOperator.lRange(meetingParticipantsKey, 0, -1);
 
-        return range.stream().map((userId)->{
-            String meetingUserKey = getMeetingUserKey(meetingId, Long.valueOf(userId.toString()));
-            return (MeetingInfoDto.ParticipantInfo)redisOperator.hEntries(meetingUserKey);
-        }).toList();
+        return range.stream()
+                .map((userId)->
+                getMeetingParticipant(meetingId, Long.valueOf(userId.toString())))
+                .toList();
     }
 
     public void saveMeetingParticipant(Long meetingId,
