@@ -77,6 +77,16 @@ apiClient.interceptors.response.use(
         } catch (refreshError) {
           isRefreshing = false;
           clearTokens();
+
+          // 회의 관련 API는 fallback 처리되므로 리다이렉트하지 않음
+          const isMeetingRequest =
+            originalRequest.url?.includes("/meetings/") ||
+            originalRequest.url?.includes("/meetings");
+
+          if (isMeetingRequest) {
+            return Promise.reject(refreshError);
+          }
+
           window.location.href = "/login";
           return Promise.reject(refreshError);
         }
