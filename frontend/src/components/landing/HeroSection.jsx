@@ -146,27 +146,29 @@ const HeroSection = ({
               </Stack>
             </motion.div>
 
-            <motion.div variants={itemVariants}>
-              <Box
-                sx={{
-                  display: "flex",
-                  alignItems: "center",
-                  gap: 1,
-                  color: theme.palette.success.main,
-                }}
-              >
-                <Check size={18} />
-                <Typography
-                  variant="body2"
+            {!isAuthenticated && (
+              <motion.div variants={itemVariants}>
+                <Box
                   sx={{
-                    fontSize: "0.9375rem",
-                    fontWeight: 500,
+                    display: "flex",
+                    alignItems: "center",
+                    gap: 1,
+                    color: theme.palette.success.main,
                   }}
                 >
-                  로그인 없이도 바로 시작할 수 있습니다
-                </Typography>
-              </Box>
-            </motion.div>
+                  <Check size={18} />
+                  <Typography
+                    variant="body2"
+                    sx={{
+                      fontSize: "0.9375rem",
+                      fontWeight: 500,
+                    }}
+                  >
+                    로그인 없이도 바로 시작할 수 있습니다
+                  </Typography>
+                </Box>
+              </motion.div>
+            )}
           </motion.div>
 
           {/* Right Visual */}
