@@ -6,6 +6,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Repository;
 
+import java.time.Duration;
 import java.util.List;
 import java.util.Objects;
 
@@ -64,6 +65,34 @@ public class CurrentMeetingParticipantRepository {
             String meetingUserKey = getMeetingUserKey(meetingId, Long.valueOf(userId.toString()));
             return (MeetingInfoDto.ParticipantInfo)redisOperator.hEntries(meetingUserKey);
         }).toList();
+    }
+
+    public void saveMeetingParticipant(Long meetingId,
+                                       Long userId,
+                                       String nickname,
+                                       String userType,
+                                       String participantType,
+                                       Duration ttl) {
+        String meetingParticipantsKey = getMeetingParticipantsKey(meetingId);
+        String meetingUserKey = getMeetingUserKey(meetingId, userId);
+        String userMeetingKey = getUserCurrentMeetingKey(userId);
+
+        if (!redisOperator.containsKey(meetingUserKey)) {
+            List<Object> participantIds = redisOperator.lRange(meetingParticipantsKey, 0, -1);
+            boolean alreadyInList = participantIds != null && participantIds.stream()
+                    .anyMatch((id) -> String.valueOf(userId).equals(id.toString()));
+            if (!alreadyInList) {
+                redisOperator.lRightPush(meetingParticipantsKey, String.valueOf(userId));
+            }
+        }
+
+        redisOperator.hPutAll(meetingUserKey, java.util.Map.of(
+                "userId", String.valueOf(userId),
+                "nickname", nickname,
+                "userType", userType,
+                "participantType", participantType
+        ));
+        redisOperator.set(userMeetingKey, String.valueOf(meetingId), ttl);
     }
 
     public void deleteUserCurrentMeeting(Long userId) {
