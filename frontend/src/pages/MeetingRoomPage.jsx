@@ -49,6 +49,7 @@ const MeetingRoomPage = () => {
     leaveSession,
     toggleMicrophone,
     toggleCamera,
+    toggleScreenShare,
     getDevices,
     switchVideoDevice,
     switchAudioDevice,
@@ -56,6 +57,7 @@ const MeetingRoomPage = () => {
 
   const [activeRightTab, setActiveRightTab] = useState("transcript");
   const [isScreenSharing, setIsScreenSharing] = useState(false);
+  const [screenSharerId, setScreenSharerId] = useState(null);
   const [meetingInfoOpen, setMeetingInfoOpen] = useState(false);
   const [deviceSettingsOpen, setDeviceSettingsOpen] = useState(false);
   const [showInviteModal, setShowInviteModal] = useState(Boolean(isHost && isFirstJoin));
@@ -459,6 +461,53 @@ const MeetingRoomPage = () => {
     toggleCamera(newState);
   };
 
+  const handleScreenShareToggle = async () => {
+    try {
+      const newState = !isScreenSharing;
+      const success = await toggleScreenShare(newState);
+
+      // Only update state if user didn't cancel
+      if (success !== false) {
+        setIsScreenSharing(newState);
+        if (newState) {
+          setScreenSharerId(localParticipantId);
+        } else {
+          setScreenSharerId(null);
+        }
+      }
+    } catch (error) {
+      console.error('Failed to toggle screen share:', error);
+      // Reset state on error
+      setIsScreenSharing(false);
+      setScreenSharerId(null);
+    }
+  };
+
+  // 화면 공유 상태 감지 (다른 참가자 또는 본인)
+  useEffect(() => {
+    // Check if any participant is sharing screen by checking LiveKit participants
+    let foundScreenShare = false;
+
+    participants.forEach(participant => {
+      const livekitParticipant = livekitService.getParticipantBySid(participant.id);
+      if (livekitParticipant && livekitParticipant.videoTrackPublications) {
+        // Check if participant has screen share track
+        livekitParticipant.videoTrackPublications.forEach(publication => {
+          if (publication.source === 'screen_share') {
+            foundScreenShare = true;
+            setIsScreenSharing(true);
+            setScreenSharerId(participant.id);
+          }
+        });
+      }
+    });
+
+    if (!foundScreenShare && !livekitService.isScreenSharing()) {
+      setIsScreenSharing(false);
+      setScreenSharerId(null);
+    }
+  }, [participants]);
+
   const handleVideoDeviceChange = async (deviceId) => {
     try {
       await switchVideoDevice(deviceId);
@@ -616,7 +665,7 @@ const MeetingRoomPage = () => {
         <VideoPanel
           participants={participants}
           isScreenSharing={isScreenSharing}
-          screenSharerId={isScreenSharing ? localParticipantId : null}
+          screenSharerId={screenSharerId}
         />
 
         <SidePanel
@@ -638,7 +687,7 @@ const MeetingRoomPage = () => {
           isHandRaised={isQueueRequested}
           onMicToggle={handleMicToggle}
           onCameraToggle={handleCameraToggle}
-          onScreenShareToggle={() => setIsScreenSharing(!isScreenSharing)}
+          onScreenShareToggle={handleScreenShareToggle}
           onSpeakRequest={handleSpeakRequest}
           onLeave={handleLeave}
           onTimerClick={() => setIsTimerDialogOpen(true)}
