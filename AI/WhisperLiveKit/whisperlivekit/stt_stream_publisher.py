@@ -19,9 +19,10 @@ class STTStreamPublisher:
     4) Redis Hash   : final 전용 최신 스냅샷
     """
 
-    def __init__(self, redis_client, meeting_id: str, maxlen: int = 20000, finalize_after_sec: float = 2.5):
+    def __init__(self, redis_client, meeting_id: str, speaker_id: str, maxlen: int = 20000, finalize_after_sec: float = 2.5):
         self.redis = redis_client
         self.meeting_id = meeting_id
+        self.speaker_id = speaker_id
         self.maxlen = maxlen
 
         # (speaker, start_cs) -> (last_end_cs, last_text)

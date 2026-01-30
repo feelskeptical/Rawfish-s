@@ -81,11 +81,14 @@ async def websocket_endpoint(websocket: WebSocket):
     await websocket.accept()
     logger.info("WebSocket connection opened.")
 
-    meeting_id = "dev-meeting"  #[수정] TODO: 실제론 쿼리/첫 메시지로 받아라
+    # meeting_id = "dev-meeting"  #[수정] TODO: 실제론 쿼리/첫 메시지로 받아라
+    speaker_id = websocket.query_params.get("speaker_id")
+    meeting_id = websocket.query_params.get("meeting_id")
 
     publisher = STTStreamPublisher(
         redis_client=redis_client,
         meeting_id=meeting_id,
+        speaker_id=speaker_id,
         maxlen=20000,
     )
 
