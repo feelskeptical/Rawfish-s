@@ -110,7 +110,14 @@ const AgendaItem = ({ agenda, index, onChange, onRemove, canRemove, isExpanded, 
               label="예상 소요 시간"
               placeholder="예: 30분, 1시간 (선택사항)"
               value={agenda.estimatedTime}
-              onChange={(e) => onChange(index, 'estimatedTime', e.target.value)}
+              onChange={(e) =>
+                onChange(
+                  index,
+                  'estimatedTime',
+                  e.target.value.replace(/[^0-9]/g, "")
+                )
+              }
+              inputProps={{ inputMode: "numeric", pattern: "[0-9]*" }}
               onClick={(e) => e.stopPropagation()}
             />
           </Box>

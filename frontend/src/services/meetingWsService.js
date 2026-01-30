@@ -18,10 +18,11 @@ export const MEETING_EVENT = {
 
   // meeting
   LEAVE: "LEAVE",
+  MEETING_END: "MEETING_END",
 };
 
 class MeetingWsService {
-  constructor({ client, meetingId, onQueue, onAgendas, onErrorMessage }) {
+  constructor({ client, meetingId, onQueue, onAgendas, onErrorMessage, onMeetingEnd }) {
     if (!client) {
       throw new Error("MeetingWsService requires a client instance");
     }
@@ -30,6 +31,7 @@ class MeetingWsService {
     this.onQueue = onQueue;
     this.onAgendas = onAgendas;
     this.onErrorMessage = onErrorMessage;
+    this.onMeetingEnd = onMeetingEnd;
 
     this._publicTopic = meetingId ? `/topic/meetings/${meetingId}` : null;
     this._privateTopic = "/user/queue/meeting";
@@ -144,6 +146,10 @@ class MeetingWsService {
     this.sendEvent(MEETING_EVENT.LEAVE, null);
   }
 
+  endMeeting() {
+    return this.sendEvent(MEETING_EVENT.MEETING_END, null);
+  }
+
   _handleMessage(message) {
     if (!message) return;
 
@@ -153,6 +159,12 @@ class MeetingWsService {
       payload && typeof payload === "object" && !Array.isArray(payload)
         ? payload
         : null;
+    const payloadEventType = payloadObject?.eventType;
+
+    if (!eventType && payloadEventType === MEETING_EVENT.MEETING_END) {
+      this.onMeetingEnd?.();
+      return;
+    }
 
     if (message?.agendas && Array.isArray(message.agendas)) {
       this.onAgendas?.(message.agendas);
@@ -215,6 +227,10 @@ class MeetingWsService {
           payloadObject?.agendas ||
           (Array.isArray(payload) ? payload : null);
         if (Array.isArray(list)) this.onAgendas?.(list);
+        break;
+      }
+      case MEETING_EVENT.MEETING_END: {
+        this.onMeetingEnd?.();
         break;
       }
       default:
