@@ -42,6 +42,7 @@ public class MeetingService {
     private final RedisOperator redisOperator;
     private final MeetingParticipantStateRepository meetingParticipantStateRepository;
     private final SecureRandom random = new SecureRandom();
+    private final SttSubscriptionService sttSubscriptionService;
 
     @Value("${livekit.api.key}")
     private String liveKitApiKey;
@@ -78,6 +79,8 @@ public class MeetingService {
 
         LocalTime meetingStartTime = toLocalTimeOrNull(savedMeeting.getCreatedAt());
         LocalTime serverNow = LocalTime.now();
+
+        sttSubscriptionService.subscribe(meeting.getId());
 
         return new MeetingCreateDto.Response(
                 savedMeeting.getId(),
