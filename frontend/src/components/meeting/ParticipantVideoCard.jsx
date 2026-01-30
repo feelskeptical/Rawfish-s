@@ -63,12 +63,29 @@ const ParticipantVideoCard = ({ participant, compact = false }) => {
       }
       // ✅ For remote participants, use videoTrackPublications from participant
       else if (!participant.isLocal && livekitParticipant.videoTrackPublications && participant.isCameraOn) {
-        const videoPublication = Array.from(livekitParticipant.videoTrackPublications.values())[0];
+        // 카메라 트랙만 선택 (screen_share 제외), 그리고 살아있는 트랙 우선
+        const allVideoPublications = Array.from(livekitParticipant.videoTrackPublications.values());
+
+        // source가 'camera'인 publication 필터링 (screen_share 제외)
+        const cameraPublications = allVideoPublications.filter(pub => pub.source === 'camera');
+
+        // 살아있는 트랙 (readyState === 'live') 우선 선택
+        let videoPublication = cameraPublications.find(
+          pub => pub.track?.mediaStreamTrack?.readyState === 'live'
+        );
+
+        // 살아있는 트랙이 없으면 첫 번째 카메라 publication 사용
+        if (!videoPublication && cameraPublications.length > 0) {
+          videoPublication = cameraPublications[0];
+        }
 
         if (DEBUG_MODE) {
           console.log(`🎥 [${participant.name}] Remote video publication:`, {
-            hasPublication: !!videoPublication,
+            totalPublications: allVideoPublications.length,
+            cameraPublications: cameraPublications.length,
+            selectedPublication: !!videoPublication,
             hasTrack: !!videoPublication?.track,
+            trackState: videoPublication?.track?.mediaStreamTrack?.readyState,
             isSubscribed: videoPublication?.isSubscribed,
             trackSid: videoPublication?.trackSid,
           });
@@ -76,10 +93,15 @@ const ParticipantVideoCard = ({ participant, compact = false }) => {
 
         if (videoPublication && videoPublication.track) {
           const videoTrack = videoPublication.track;
-          videoTrack.attach(videoElement);
-          if (DEBUG_MODE) console.log(`✅ [${participant.name}] Remote video attached`);
+          // 트랙이 살아있는지 확인
+          if (videoTrack.mediaStreamTrack?.readyState === 'live') {
+            videoTrack.attach(videoElement);
+            if (DEBUG_MODE) console.log(`✅ [${participant.name}] Remote video attached (state: live)`);
+          } else {
+            if (DEBUG_MODE) console.warn(`⚠️ [${participant.name}] Remote video track is ended, skipping attach`);
+          }
         } else {
-          if (DEBUG_MODE) console.warn(`⚠️ [${participant.name}] No remote video track available`);
+          if (DEBUG_MODE) console.warn(`⚠️ [${participant.name}] No remote camera track available`);
         }
       }
 
@@ -129,15 +151,12 @@ const ParticipantVideoCard = ({ participant, compact = false }) => {
       }
 
       return () => {
-        // Cleanup: detach tracks
+        // Cleanup: detach tracks (DO NOT stop() - that would end the track globally!)
+        // 트랙은 stop()하지 않음! stop()하면 전역적으로 트랙이 종료됨
         if (videoElement.srcObject) {
-          const tracks = videoElement.srcObject.getTracks();
-          tracks.forEach((track) => track.stop());
           videoElement.srcObject = null;
         }
         if (audioElement && audioElement.srcObject) {
-          const tracks = audioElement.srcObject.getTracks();
-          tracks.forEach((track) => track.stop());
           audioElement.srcObject = null;
         }
       };
