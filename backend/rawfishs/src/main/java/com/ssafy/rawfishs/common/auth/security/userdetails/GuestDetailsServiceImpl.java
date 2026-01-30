@@ -2,7 +2,7 @@ package com.ssafy.rawfishs.common.auth.security.userdetails;
 
 import com.ssafy.rawfishs.common.exception.BusinessException;
 import com.ssafy.rawfishs.common.response.error.ErrorType;
-import com.ssafy.rawfishs.domain.meetingparticipant.repository.CurrentMeetingParticipantRepository;
+import com.ssafy.rawfishs.domain.meetingparticipant.repository.MeetingParticipantStateRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.security.core.userdetails.UserDetailsService;
@@ -12,12 +12,12 @@ import org.springframework.stereotype.Service;
 @Service
 @RequiredArgsConstructor
 public class GuestDetailsServiceImpl implements UserDetailsService {
-    private final CurrentMeetingParticipantRepository currentMeetingParticipantRepository;
+    private final MeetingParticipantStateRepository meetingParticipantStateRepository;
 
     @Override
     public UserDetails loadUserByUsername(String userId) throws UsernameNotFoundException {
         // 게스트 정보가 있는지 확인
-        if (!currentMeetingParticipantRepository.existsUserCurrentMeetingKey(Long.valueOf(userId))) {
+        if (!meetingParticipantStateRepository.existsUserCurrentMeetingKey(Long.valueOf(userId))) {
             throw new BusinessException(ErrorType.FAILED_AUTHENTICATION);
         }
 

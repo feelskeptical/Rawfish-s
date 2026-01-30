@@ -1,7 +1,7 @@
 package com.ssafy.rawfishs.domain.meeting.repository;
 
 import com.ssafy.rawfishs.application.meeting.dto.SttMessagesDto;
-import com.ssafy.rawfishs.domain.meetingparticipant.repository.CurrentMeetingParticipantRepository;
+import com.ssafy.rawfishs.domain.meetingparticipant.repository.MeetingParticipantStateRepository;
 import com.ssafy.rawfishs.presentation.websocket.util.RedisOperator;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.redis.connection.stream.MapRecord;
@@ -22,7 +22,7 @@ import static com.ssafy.rawfishs.presentation.websocket.constants.WebSocketConst
 @Repository
 public class MeetingSttRepository {
     private final RedisOperator redisOperator;
-    private final CurrentMeetingParticipantRepository currentMeetingParticipantRepository;
+    private final MeetingParticipantStateRepository meetingParticipantStateRepository;
 
     /**
      * 특정 회의의 STT의 entry에 대한 인덱스
@@ -73,7 +73,7 @@ public class MeetingSttRepository {
             Long timestamp = message.getId().getTimestamp();
 
             // 위 데이터로부터 필요한 추가 데이터
-            String name = currentMeetingParticipantRepository.getMeetingParticipantInfo(meetingId, userId, "name");
+            String name = meetingParticipantStateRepository.getMeetingParticipantInfo(meetingId, userId, "name");
             LocalTime createdAt = Instant.ofEpochMilli(timestamp)
                     .atZone(ZoneId.systemDefault())
                     .toLocalTime();

@@ -14,7 +14,7 @@ import static com.ssafy.rawfishs.presentation.websocket.constants.WebSocketConst
 @Slf4j
 @RequiredArgsConstructor
 @Repository
-public class CurrentAgendaRepository {
+public class AgendaStateRepository {
     private final RedisOperator redisOperator;
 
     /**
@@ -37,15 +37,15 @@ public class CurrentAgendaRepository {
      **/
 
     private static String getMeetingAgendasKey(Long meetingId) {
-        return String.format(MEETING_AGENDAS_REDIS_KEY, meetingId);
+        return String.format(MEETING_AGENDAS_KEY, meetingId);
     }
 
     public static String getMeetingAgendaKey(Long meetingId, Long agendaId) {
-        return String.format(MEETING_AGENDA_REDIS_KEY, meetingId, agendaId);
+        return String.format(MEETING_AGENDA_KEY, meetingId, agendaId);
     }
 
     public static String getMeetingAgendaSequenceKey(Long meetingId) {
-        return String.format(MEETING_AGENDAS_SEQUENCE_REDIS_KEY, meetingId);
+        return String.format(MEETING_AGENDAS_SEQUENCE_KEY, meetingId);
     }
 
     public String getMeetingAgendaScore(Long meetingId, Long agendaId) {
