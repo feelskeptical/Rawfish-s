@@ -50,7 +50,7 @@ public class SttStreamListener implements StreamListener<String, MapRecord<Strin
         String name = meetingParticipantStateRepository.getMeetingParticipantInfo(meetingId, userId, "nickname");
 
         // 응답 구성
-        log.info("[STT] meetingId={}, entryId={}, name={}, stt={}", meetingId, message.getId(), name, stt);
+        log.info("[STT] meetingId={}, entryId={}, nickname={}, stt={}", meetingId, message.getId(), name, stt);
         SttMessagesDto.SttMessageDto payload = SttMessagesDto.SttMessageDto.of(name, stt,spokenAt);
         MeetingDto.Response response = MeetingDto.Response.of(STT_LIVE, payload);
 

@@ -68,7 +68,7 @@ public class MeetingQueueRepository {
                 .map(tuple -> {
                     Long queueUserId = Long.parseLong(tuple.getValue().toString());
 
-                    String name = meetingParticipantStateRepository.getMeetingParticipantInfo(meetingId, queueUserId, "name");
+                    String name = meetingParticipantStateRepository.getMeetingParticipantInfo(meetingId, queueUserId, "nickname");
 
                     LocalTime enqueuedAt = Instant.ofEpochMilli(tuple.getScore().longValue())
                             .atZone(ZoneId.systemDefault())

@@ -59,6 +59,17 @@ public class MeetingInfoService {
     private final MeetingParticipantRepository meetingParticipantRepository;
     private final AgendaRepository agendaRepository;
 
+    public void syncMeetingParticipants(Long meetingId, MeetingDto.Request request, String username) {
+        List<MeetingInfoDto.ParticipantInfo> meetingParticipants = meetingParticipantStateRepository.getMeetingParticipants(meetingId);
+
+        MeetingParticipantsDto.Response payload = MeetingParticipantsDto.Response.of(meetingParticipants);
+        MeetingDto.Response response = MeetingDto.Response.of(request.eventType(), payload);
+
+        log.info("payload={}", payload);
+
+        messageTemplate.convertAndSendToUser(username, "/queue" + MEETING_PRIVATE_CHANNEL, response);
+    }
+
     public void syncMeetingInfo(Long meetingId, MeetingDto.Request request, String username) {
         Meeting meeting = meetingRepository.findById(meetingId)
                 .orElseThrow(() -> new BusinessException(ErrorType.MEETING_NOT_FOUND));
@@ -97,13 +108,13 @@ public class MeetingInfoService {
         //레디스 삭제
         // 1. 발언 대기열 삭제
         if (meetingQueueRepository.existsByMeetingIdAndUserId(meetingId, userId)) {
-            meetingQueueRepository.deleteMeetingQueue(meetingId,userId);
+            meetingQueueRepository.deleteMeetingQueue(meetingId, userId);
         }
 
         // 2. 회의 참가자 관련 삭제
         meetingParticipantStateRepository.deleteUserCurrentMeeting(userId);
         meetingParticipantStateRepository.deleteMeetingUser(meetingId, userId);
-        meetingParticipantStateRepository.deleteMeetingParticipants(meetingId,userId);
+        meetingParticipantStateRepository.deleteMeetingParticipants(meetingId, userId);
 
         // 응답 구성
         List<MeetingInfoDto.ParticipantInfo> meetingParticipants = meetingParticipantStateRepository.getMeetingParticipants(meetingId);
@@ -112,17 +123,6 @@ public class MeetingInfoService {
         MeetingLeaveDto.Response payload = MeetingLeaveDto.Response.of(meetingParticipants, meetingQueueUsers);
         MeetingDto.Response response = MeetingDto.Response.of(request.eventType(), payload);
         pubSubService.publish(MEETING_PUBLIC_CHANNEL + meetingId, jsonConverter.serialize(response));
-    }
-
-    public void syncMeetingParticipants(Long meetingId, MeetingDto.Request request, String username) {
-        List<MeetingInfoDto.ParticipantInfo> meetingParticipants = meetingParticipantStateRepository.getMeetingParticipants(meetingId);
-
-        MeetingParticipantsDto.Response payload = MeetingParticipantsDto.Response.of(meetingParticipants);
-        MeetingDto.Response response = MeetingDto.Response.of(request.eventType(), payload);
-
-        log.info("payload={}", payload);
-
-        messageTemplate.convertAndSendToUser(username, "/queue" + MEETING_PRIVATE_CHANNEL, response);
     }
 
     // TODO: 비동기로 처리 수정
@@ -153,9 +153,11 @@ public class MeetingInfoService {
                 .toList();
         agendaRepository.saveAll(agenda); // TODO: 추후 배치 처리로 수정
 
+        agendaStateRepository.deleteMeetingAgendaSequence(meetingId);
         agendaStates
-                .forEach((agendaState)-> agendaStateRepository.deleteAgendas(meetingId,agendaState.id()));
+                .forEach((agendaState) -> agendaStateRepository.deleteAgendas(meetingId, agendaState.id()));
         agendaStateRepository.deleteAgendasInBatch(meetingId);
+
 
         // 참석자 저장 및 삭제
         List<MeetingInfoDto.ParticipantInfo> meetingParticipantsState = meetingParticipantStateRepository.getMeetingParticipants(meetingId);
@@ -177,12 +179,12 @@ public class MeetingInfoService {
         meetingParticipantStateRepository.deleteMeetingParticipantsInBatch(meetingId);
 
         // stt 저장 및 삭제
-//        List<SttMessagesDto.SttMessageDto> meetingSttHistory = meetingSttRepository.getMeetingSttHistory(meetingId);
-//        byte[] file = jsonMapper.writeValueAsBytes(meetingSttHistory);
-//        String scriptUrl = fileStorageClient.upload("/scripts", file, String.format("meeting_%d", meetingId));
-//        meetingSttRepository.deleteMeetingSttHistory(meetingId);
-//
-//        meeting.endMeeting(scriptUrl, false, LocalDateTime.now());
+        List<SttMessagesDto.SttMessageDto> meetingSttHistory = meetingSttRepository.getMeetingSttHistory(meetingId);
+        byte[] file = jsonMapper.writeValueAsBytes(meetingSttHistory);
+        String scriptUrl = fileStorageClient.upload("/scripts", file, "meeting" + meetingId);
+        meetingSttRepository.deleteMeetingSttHistory(meetingId);
+
+        meeting.endMeeting(scriptUrl, false, LocalDateTime.now());
 
         MeetingDto.Response response = MeetingDto.Response.of(request.eventType(), null);
         pubSubService.publish(MEETING_PUBLIC_CHANNEL + meetingId, jsonConverter.serialize(response));
