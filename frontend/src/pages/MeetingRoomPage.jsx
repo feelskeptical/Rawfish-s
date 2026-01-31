@@ -18,6 +18,7 @@ import DeviceSettingsDialog from "../components/meeting/DeviceSettingsDialog";
 import { useLiveKit as useOpenVidu } from "../hooks/useLiveKit"; // LiveKit (OpenVidu 3.x compatible)
 import { useMeetingSocket } from "../hooks/useMeetingSocket";
 import { useAiTranscription } from "../hooks/useAiTranscription";
+import { useAuth } from "../hooks/useAuth";
 import livekitService from "../services/livekitService";
 import { getAccessToken } from "../utils/authUtils";
 
@@ -27,6 +28,7 @@ const MeetingRoomPage = () => {
   const location = useLocation();
   const navigate = useNavigate();
   const { roomId: meetingCode } = useParams();
+  const { isAuthenticated } = useAuth();
 
   // Get nickname, media settings, token, meetingId, and userId from router state
   // If not available (e.g., after refresh), recover from sessionStorage
@@ -201,6 +203,7 @@ const MeetingRoomPage = () => {
     if (!isHostUser) {
       showToast("회의가 종료되었습니다. 요약 페이지로 이동합니다.", "info");
     }
+    cleanupMeetingData();
     await finalizeLeaveSession();
     if (!isHostUser) {
       await new Promise((resolve) => setTimeout(resolve, 600));
@@ -208,7 +211,7 @@ const MeetingRoomPage = () => {
     navigate("/summary", {
       state: { roomId: meetingId || meetingCode },
     });
-  }, [finalizeLeaveSession, navigate, meetingId, meetingCode, isHostUser, showToast]);
+  }, [cleanupMeetingData, finalizeLeaveSession, navigate, meetingId, meetingCode, isHostUser, showToast]);
 
   const meetingWsAuthToken = useMemo(() => {
     const accessToken = getAccessToken();
@@ -287,15 +290,33 @@ const MeetingRoomPage = () => {
   }, [aiError, showToast]);
 
   /**
+   * Clean up meeting-related data from storage
    */
-  const handleLeave = useCallback(async () => {
-    // Clean up sessionStorage
+  const cleanupMeetingData = useCallback(() => {
+    // Clean up sessionStorage - meeting-specific data
     sessionStorage.removeItem('meetingStartTime');
     sessionStorage.removeItem('serverNow');
-    
+    sessionStorage.removeItem('meetingToken');
+    sessionStorage.removeItem('meetingId');
+    sessionStorage.removeItem('participantType');
+
+    // For guest users, also clean up accessToken from sessionStorage
+    // (Logged-in users keep their auth token in localStorage)
+    if (!isAuthenticated) {
+      sessionStorage.removeItem('accessToken');
+      console.log('🧹 Guest user: cleared meeting tokens from sessionStorage');
+    }
+
+    console.log('🧹 Cleaned up meeting data from sessionStorage');
+  }, [isAuthenticated]);
+
+  /**
+   */
+  const handleLeave = useCallback(async () => {
+    cleanupMeetingData();
     await finalizeLeaveSession();
     navigate(`/meeting/${meetingCode}/end`);
-  }, [finalizeLeaveSession, navigate, meetingCode]);
+  }, [cleanupMeetingData, finalizeLeaveSession, navigate, meetingCode]);
 
   const handleEndMeeting = useCallback(() => {
     if (!isMeetingWsConnected) {
