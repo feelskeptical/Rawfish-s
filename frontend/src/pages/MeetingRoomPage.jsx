@@ -197,6 +197,27 @@ const MeetingRoomPage = () => {
     await new Promise((resolve) => setTimeout(resolve, 100));
   }, [leaveSession, meetingCode, cleanupMediaElements]);
 
+  /**
+   * Clean up meeting-related data from storage
+   */
+  const cleanupMeetingData = useCallback(() => {
+    // Clean up sessionStorage - meeting-specific data
+    sessionStorage.removeItem('meetingStartTime');
+    sessionStorage.removeItem('timeOffset');
+    sessionStorage.removeItem('meetingToken');
+    sessionStorage.removeItem('meetingId');
+    sessionStorage.removeItem('participantType');
+
+    // For guest users, also clean up accessToken from sessionStorage
+    // (Logged-in users keep their auth token in localStorage)
+    if (!isAuthenticated) {
+      sessionStorage.removeItem('accessToken');
+      console.log('🧹 Guest user: cleared meeting tokens from sessionStorage');
+    }
+
+    console.log('🧹 Cleaned up meeting data from sessionStorage');
+  }, [isAuthenticated]);
+
   const handleMeetingEnd = useCallback(async () => {
     if (meetingEndRef.current) return;
     meetingEndRef.current = true;
@@ -288,27 +309,6 @@ const MeetingRoomPage = () => {
     const message = aiError?.message || "AI 전사 연결 오류가 발생했습니다.";
     showToast(`AI 전사 오류: ${message}`, "warning");
   }, [aiError, showToast]);
-
-  /**
-   * Clean up meeting-related data from storage
-   */
-  const cleanupMeetingData = useCallback(() => {
-    // Clean up sessionStorage - meeting-specific data
-    sessionStorage.removeItem('meetingStartTime');
-    sessionStorage.removeItem('timeOffset');
-    sessionStorage.removeItem('meetingToken');
-    sessionStorage.removeItem('meetingId');
-    sessionStorage.removeItem('participantType');
-
-    // For guest users, also clean up accessToken from sessionStorage
-    // (Logged-in users keep their auth token in localStorage)
-    if (!isAuthenticated) {
-      sessionStorage.removeItem('accessToken');
-      console.log('🧹 Guest user: cleared meeting tokens from sessionStorage');
-    }
-
-    console.log('🧹 Cleaned up meeting data from sessionStorage');
-  }, [isAuthenticated]);
 
   /**
    */
