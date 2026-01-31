@@ -204,6 +204,17 @@ const JoinMeetingFlowPage = () => {
     setError("");
 
     try {
+      // For guest users, clean up previous meeting data before joining
+      if (!isAuthenticated) {
+        console.log('🧹 Guest user: cleaning up previous meeting data');
+        sessionStorage.removeItem('meetingStartTime');
+        sessionStorage.removeItem('serverNow');
+        sessionStorage.removeItem('meetingToken');
+        sessionStorage.removeItem('meetingId');
+        sessionStorage.removeItem('participantType');
+        sessionStorage.removeItem('accessToken');
+      }
+
       // POST 요청으로 실제 회의 입장
       const joinResponse = await meetingService.joinMeeting(
         meetingCode,

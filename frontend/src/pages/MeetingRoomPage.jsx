@@ -86,6 +86,14 @@ const MeetingRoomPage = () => {
   });
   const isHostUser = participantType === "HOST" || isHost;
 
+  // Validate meeting access - redirect if no token
+  useEffect(() => {
+    if (!effectiveMeetingToken) {
+      console.warn('⚠️ No meeting token found, redirecting to join page');
+      navigate(`/join/${meetingCode}`, { replace: true });
+    }
+  }, [effectiveMeetingToken, meetingCode, navigate]);
+
   // OpenVidu hook
   const {
     participants,
