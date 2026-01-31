@@ -204,15 +204,20 @@ const JoinMeetingFlowPage = () => {
     setError("");
 
     try {
-      // For guest users, clean up previous meeting data before joining
+      // For guest users, clean up ALL previous meeting data before joining
       if (!isAuthenticated) {
-        console.log('🧹 Guest user: cleaning up previous meeting data');
+        console.log('🧹 Guest user: cleaning up ALL previous meeting data');
+        // Clear sessionStorage
         sessionStorage.removeItem('meetingStartTime');
         sessionStorage.removeItem('timeOffset');
         sessionStorage.removeItem('meetingToken');
         sessionStorage.removeItem('meetingId');
+        sessionStorage.removeItem('meetingCode');
         sessionStorage.removeItem('participantType');
         sessionStorage.removeItem('accessToken');
+        // Clear localStorage (guest tokens)
+        localStorage.removeItem('accessToken');
+        // Note: Cookies are handled by the server (httpOnly)
       }
 
       // POST 요청으로 실제 회의 입장
@@ -259,6 +264,7 @@ const JoinMeetingFlowPage = () => {
 
         sessionStorage.setItem('meetingStartTime', meetingStartTimestamp.toString());
         sessionStorage.setItem('timeOffset', timeOffset.toString());
+        sessionStorage.setItem('meetingCode', meetingCode);
 
         console.log("💾 Saved to sessionStorage:", {
           meetingStartTime: joinResponse.meetingStartTime,

@@ -78,13 +78,29 @@ const MeetingRoomPage = () => {
   });
   const isHostUser = participantType === "HOST" || isHost;
 
-  // Validate meeting access - redirect if no token
+  // Validate meeting access - redirect if accessed directly without proper flow
   useEffect(() => {
-    if (!effectiveMeetingToken) {
-      console.warn('⚠️ No meeting token found, redirecting to join page');
+    // If no location.state, user accessed URL directly (not through join flow)
+    const hasValidEntry = location.state && (location.state.token || location.state.meetingId);
+
+    // Check if recovery data matches current meeting code
+    const storedCode = sessionStorage.getItem('meetingCode');
+    const hasMatchingRecoveryData = storedCode === meetingCode &&
+      sessionStorage.getItem('meetingToken') &&
+      sessionStorage.getItem('meetingId');
+
+    if (!hasValidEntry && !hasMatchingRecoveryData) {
+      console.warn('⚠️ No valid meeting entry found, redirecting to join page');
+      // Clean up any stale data before redirect
+      sessionStorage.removeItem('meetingStartTime');
+      sessionStorage.removeItem('timeOffset');
+      sessionStorage.removeItem('meetingToken');
+      sessionStorage.removeItem('meetingId');
+      sessionStorage.removeItem('meetingCode');
+      sessionStorage.removeItem('participantType');
       navigate(`/join/${meetingCode}`, { replace: true });
     }
-  }, [effectiveMeetingToken, meetingCode, navigate]);
+  }, [location.state, meetingCode, navigate]);
 
   // OpenVidu hook
   const {
@@ -206,6 +222,7 @@ const MeetingRoomPage = () => {
     sessionStorage.removeItem('timeOffset');
     sessionStorage.removeItem('meetingToken');
     sessionStorage.removeItem('meetingId');
+    sessionStorage.removeItem('meetingCode');
     sessionStorage.removeItem('participantType');
 
     // For guest users, also clean up accessToken from sessionStorage

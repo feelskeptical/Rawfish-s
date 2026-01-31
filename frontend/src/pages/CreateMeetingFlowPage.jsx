@@ -231,6 +231,7 @@ const CreateMeetingFlowPage = () => {
 
         sessionStorage.setItem('meetingStartTime', meetingStartTimestamp.toString());
         sessionStorage.setItem('timeOffset', timeOffset.toString());
+        sessionStorage.setItem('meetingCode', meetingCode);
 
         console.log("💾 Saved to sessionStorage:", {
           meetingStartTime,
