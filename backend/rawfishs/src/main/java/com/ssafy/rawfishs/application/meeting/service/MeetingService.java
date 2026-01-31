@@ -1,12 +1,14 @@
 package com.ssafy.rawfishs.application.meeting.service;
 
 import com.ssafy.rawfishs.application.meeting.dto.MeetingCreateDto;
+import com.ssafy.rawfishs.application.meeting.dto.MeetingHistoryDto;
 import com.ssafy.rawfishs.application.meeting.dto.MeetingInfoDto;
 import com.ssafy.rawfishs.application.meeting.dto.MeetingJoinDto;
 import com.ssafy.rawfishs.common.exception.BusinessException;
 import com.ssafy.rawfishs.common.response.error.ErrorType;
 import com.ssafy.rawfishs.domain.meeting.entity.Meeting;
 import com.ssafy.rawfishs.domain.meeting.repository.MeetingRepository;
+import com.ssafy.rawfishs.domain.meetingparticipant.repository.MeetingParticipantRepository;
 import com.ssafy.rawfishs.domain.meetingparticipant.repository.MeetingParticipantStateRepository;
 import com.ssafy.rawfishs.domain.meetingparticipant.entity.MeetingParticipant;
 import com.ssafy.rawfishs.domain.meetingparticipant.type.ParticipantType;
@@ -41,6 +43,7 @@ public class MeetingService {
     private final UserRepository userRepository;
     private final RedisOperator redisOperator;
     private final MeetingParticipantStateRepository meetingParticipantStateRepository;
+    private final MeetingParticipantRepository meetingParticipantRepository;
     private final SecureRandom random = new SecureRandom();
     private final SttSubscriptionService sttSubscriptionService;
 
@@ -138,6 +141,16 @@ public class MeetingService {
                 meetingStartTime,
                 serverNow
         );
+    }
+
+    @Transactional(readOnly = true)
+    public List<MeetingHistoryDto.Item> getMeetingHistory(Long userId) {
+        List<MeetingParticipant> participants =
+                meetingParticipantRepository.findAllByUserIdAndMeeting_EndedAtIsNotNullOrderByMeeting_CreatedAtDesc(userId);
+
+        return participants.stream()
+                .map(MeetingHistoryDto.Item::from)
+                .toList();
     }
 
     private String createToken(String roomName, String participantName) {

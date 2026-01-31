@@ -71,4 +71,13 @@ public class MeetingController implements MeetingApi {
                 SuccessResponse.from(response)
         );
     }
+
+    @Override
+    @GetMapping("/historys")
+    public ResponseEntity<?> getMeetingHistory(
+            @AuthenticationPrincipal CustomUserDetails userDetails
+    ) {
+        Long userId = userDetails.getUserId();
+        return ResponseEntity.ok(SuccessResponse.from(meetingService.getMeetingHistory(userId)));
+    }
 }
