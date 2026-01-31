@@ -215,25 +215,47 @@ const JoinMeetingFlowPage = () => {
         localStorage.setItem("guestNickname", nickname);
       }
 
+      console.log("✅ Join response:", {
+        meetingId: joinResponse.meetingId,
+        userId: joinResponse.userId,
+        token: joinResponse.token ? 'present' : 'missing',
+        meetingStartTime: joinResponse.meetingStartTime,
+        serverNow: joinResponse.serverNow
+      });
+
       // Save meeting session to sessionStorage for recovery on refresh
       // Parse time strings to timestamps for reliable recovery
-      const parseTimeToTimestamp = (timeStr) => {
-        const now = new Date();
-        const [hours, minutes, secondsWithMs] = timeStr.split(':');
-        const [seconds, ms = '0'] = secondsWithMs.split('.');
-        return new Date(
-          now.getFullYear(),
-          now.getMonth(),
-          now.getDate(),
-          parseInt(hours, 10),
-          parseInt(minutes, 10),
-          parseInt(seconds, 10),
-          parseInt(ms, 10)
-        ).getTime();
-      };
+      if (joinResponse.meetingStartTime && joinResponse.serverNow) {
+        const parseTimeToTimestamp = (timeStr) => {
+          const now = new Date();
+          const [hours, minutes, secondsWithMs] = timeStr.split(':');
+          const [seconds, ms = '0'] = secondsWithMs.split('.');
+          return new Date(
+            now.getFullYear(),
+            now.getMonth(),
+            now.getDate(),
+            parseInt(hours, 10),
+            parseInt(minutes, 10),
+            parseInt(seconds, 10),
+            parseInt(ms, 10)
+          ).getTime();
+        };
 
-      sessionStorage.setItem('meetingStartTime', parseTimeToTimestamp(joinResponse.meetingStartTime).toString());
-      sessionStorage.setItem('serverNow', parseTimeToTimestamp(joinResponse.serverNow).toString());
+        const meetingStartTimestamp = parseTimeToTimestamp(joinResponse.meetingStartTime);
+        const serverNowTimestamp = parseTimeToTimestamp(joinResponse.serverNow);
+
+        sessionStorage.setItem('meetingStartTime', meetingStartTimestamp.toString());
+        sessionStorage.setItem('serverNow', serverNowTimestamp.toString());
+
+        console.log("💾 Saved to sessionStorage:", {
+          meetingStartTime: joinResponse.meetingStartTime,
+          serverNow: joinResponse.serverNow,
+          meetingStartTimestamp: new Date(meetingStartTimestamp).toISOString(),
+          serverNowTimestamp: new Date(serverNowTimestamp).toISOString()
+        });
+      } else {
+        console.warn("⚠️ meetingStartTime or serverNow missing from response, skipping sessionStorage save");
+      }
 
       // Navigate to meeting room with token, meetingId, userId
       navigate(`/meeting/${meetingCode}`, {
