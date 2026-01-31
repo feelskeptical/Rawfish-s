@@ -31,8 +31,14 @@ const MeetingRoomPage = () => {
   // Get nickname, media settings, token, meetingId, and userId from router state
   // If not available (e.g., after refresh), recover from sessionStorage
   const stateData = location.state || {};
-  const recoveredMeetingStartTime = sessionStorage.getItem('meetingStartTime');
-  const recoveredServerNow = sessionStorage.getItem('serverNow');
+
+  // Recover timestamps from sessionStorage (stored as milliseconds string)
+  const recoveredMeetingStartTime = sessionStorage.getItem('meetingStartTime')
+    ? parseInt(sessionStorage.getItem('meetingStartTime'), 10)
+    : null;
+  const recoveredServerNow = sessionStorage.getItem('serverNow')
+    ? parseInt(sessionStorage.getItem('serverNow'), 10)
+    : null;
 
   const {
     nickname = "Guest",
@@ -330,10 +336,14 @@ const MeetingRoomPage = () => {
   useEffect(() => {
     if (!meetingStartTime || !serverNow) return;
 
-    // Parse server times (format: "HH:mm:ss" or "HH:mm:ss.SSS")
-    const parseTime = (timeStr) => {
+    // Parse server times - can be either timestamp (number) or time string "HH:mm:ss"
+    const parseTime = (timeValue) => {
+      // If already a number (timestamp), return as is
+      if (typeof timeValue === 'number') return timeValue;
+
+      // Otherwise parse time string
       const today = new Date();
-      const [hours, minutes, secondsWithMs] = timeStr.split(':');
+      const [hours, minutes, secondsWithMs] = timeValue.split(':');
       const [seconds, ms = '0'] = secondsWithMs.split('.');
       return new Date(
         today.getFullYear(),
@@ -354,8 +364,8 @@ const MeetingRoomPage = () => {
     meetingStartRef.current = parseTime(meetingStartTime);
 
     console.log('⏰ Time sync:', {
-      meetingStartTime,
-      serverNow,
+      meetingStartTime: typeof meetingStartTime === 'number' ? new Date(meetingStartTime).toLocaleTimeString() : meetingStartTime,
+      serverNow: typeof serverNow === 'number' ? new Date(serverNow).toLocaleTimeString() : serverNow,
       clientNow: new Date(clientNowMs).toISOString(),
       offset: calculatedOffset,
       offsetSeconds: (calculatedOffset / 1000).toFixed(2),

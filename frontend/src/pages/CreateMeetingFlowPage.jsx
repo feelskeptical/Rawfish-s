@@ -207,8 +207,24 @@ const CreateMeetingFlowPage = () => {
       console.log("✅ Meeting created:", { meetingId, userId, joinCode, token: token ? 'present' : 'missing', meetingCode });
 
       // Save meeting session to sessionStorage for recovery on refresh
-      sessionStorage.setItem('meetingStartTime', meetingStartTime);
-      sessionStorage.setItem('serverNow', serverNow);
+      // Parse time strings to timestamps for reliable recovery
+      const parseTimeToTimestamp = (timeStr) => {
+        const now = new Date();
+        const [hours, minutes, secondsWithMs] = timeStr.split(':');
+        const [seconds, ms = '0'] = secondsWithMs.split('.');
+        return new Date(
+          now.getFullYear(),
+          now.getMonth(),
+          now.getDate(),
+          parseInt(hours, 10),
+          parseInt(minutes, 10),
+          parseInt(seconds, 10),
+          parseInt(ms, 10)
+        ).getTime();
+      };
+
+      sessionStorage.setItem('meetingStartTime', parseTimeToTimestamp(meetingStartTime).toString());
+      sessionStorage.setItem('serverNow', parseTimeToTimestamp(serverNow).toString());
 
       const agendaPayload = (agendas || [])
         .map((agenda, index) => {

@@ -216,17 +216,24 @@ const JoinMeetingFlowPage = () => {
       }
 
       // Save meeting session to sessionStorage for recovery on refresh
-      const meetingSession = {
-        meetingStartTime: joinResponse.meetingStartTime,
-        serverNow: joinResponse.serverNow,
-        meetingId: joinResponse.meetingId,
-        userId: joinResponse.userId,
-        token: joinResponse.token,
-        nickname,
-        participantType: joinResponse.participantType,
+      // Parse time strings to timestamps for reliable recovery
+      const parseTimeToTimestamp = (timeStr) => {
+        const now = new Date();
+        const [hours, minutes, secondsWithMs] = timeStr.split(':');
+        const [seconds, ms = '0'] = secondsWithMs.split('.');
+        return new Date(
+          now.getFullYear(),
+          now.getMonth(),
+          now.getDate(),
+          parseInt(hours, 10),
+          parseInt(minutes, 10),
+          parseInt(seconds, 10),
+          parseInt(ms, 10)
+        ).getTime();
       };
-      sessionStorage.setItem('meetingStartTime', joinResponse.meetingStartTime);
-      sessionStorage.setItem('serverNow', joinResponse.serverNow);
+
+      sessionStorage.setItem('meetingStartTime', parseTimeToTimestamp(joinResponse.meetingStartTime).toString());
+      sessionStorage.setItem('serverNow', parseTimeToTimestamp(joinResponse.serverNow).toString());
 
       // Navigate to meeting room with token, meetingId, userId
       navigate(`/meeting/${meetingCode}`, {
