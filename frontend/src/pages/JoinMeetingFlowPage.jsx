@@ -215,6 +215,19 @@ const JoinMeetingFlowPage = () => {
         localStorage.setItem("guestNickname", nickname);
       }
 
+      // Save meeting session to sessionStorage for recovery on refresh
+      const meetingSession = {
+        meetingStartTime: joinResponse.meetingStartTime,
+        serverNow: joinResponse.serverNow,
+        meetingId: joinResponse.meetingId,
+        userId: joinResponse.userId,
+        token: joinResponse.token,
+        nickname,
+        participantType: joinResponse.participantType,
+      };
+      sessionStorage.setItem('meetingStartTime', joinResponse.meetingStartTime);
+      sessionStorage.setItem('serverNow', joinResponse.serverNow);
+
       // Navigate to meeting room with token, meetingId, userId
       navigate(`/meeting/${meetingCode}`, {
         state: {
@@ -224,6 +237,9 @@ const JoinMeetingFlowPage = () => {
           token: joinResponse.token,
           meetingId: joinResponse.meetingId,
           userId: joinResponse.userId,
+          meetingStartTime: joinResponse.meetingStartTime,
+          serverNow: joinResponse.serverNow,
+          participantType: joinResponse.participantType,
         },
       });
     } catch (err) {

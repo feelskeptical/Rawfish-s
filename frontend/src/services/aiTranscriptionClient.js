@@ -13,6 +13,9 @@ class AiTranscriptionClient {
    * @param {Object} config
    * @param {string} config.baseUrl - AI 서버 기본 URL (예: wss://ai.flipped.cloud/asr)
    * @param {string} config.speakerId - 화자 ID (speaker_id 쿼리 파라미터)
+   * @param {string} config.meetingId - 회의 ID
+   * @param {number} config.timeOffset - 서버-클라이언트 시간 차이 (ms)
+   * @param {number} config.meetingStartTime - 회의 시작 시각 (timestamp ms)
    * @param {Function} config.onConnected - 연결 성공 콜백
    * @param {Function} config.onDisconnected - 연결 해제 콜백
    * @param {Function} config.onError - 에러 콜백
@@ -23,6 +26,8 @@ class AiTranscriptionClient {
     baseUrl,
     speakerId,
     meetingId,
+    timeOffset = 0,
+    meetingStartTime = null,
     onConnected,
     onDisconnected,
     onError,
@@ -32,6 +37,8 @@ class AiTranscriptionClient {
     this.baseUrl = baseUrl;
     this.speakerId = speakerId;
     this.meetingId = meetingId;
+    this.timeOffset = timeOffset;
+    this.meetingStartTime = meetingStartTime;
     this.onConnected = onConnected;
     this.onDisconnected = onDisconnected;
     this.onError = onError;
@@ -111,7 +118,8 @@ class AiTranscriptionClient {
   }
 
   /**
-   * 바이너리 오디오 데이터 전송
+   * 바이너리 오디오 데이터 전송 (WebM/Opus)
+   * + relativeTime 메타데이터 전송
    * @param {ArrayBuffer} arrayBuffer - WebM/Opus 오디오 데이터
    */
   sendAudioData(arrayBuffer) {
@@ -124,7 +132,27 @@ class AiTranscriptionClient {
     }
 
     try {
-      this.websocket.send(arrayBuffer);
+      // Calculate relativeTime (seconds since meeting start)
+      let relativeTime = 0;
+      if (this.meetingStartTime) {
+        const clientNow = Date.now();
+        const serverNow = clientNow + this.timeOffset;
+        relativeTime = Math.floor((serverNow - this.meetingStartTime) / 1000);
+      }
+
+      // Convert ArrayBuffer to base64
+      const int16Array = new Int16Array(arrayBuffer);
+      const uint8Array = new Uint8Array(int16Array.buffer);
+      const binaryString = uint8Array.reduce((acc, byte) => acc + String.fromCharCode(byte), '');
+      const base64Audio = btoa(binaryString);
+
+      // Send as JSON
+      const payload = {
+        relativeTime,
+        audio: base64Audio
+      };
+
+      this.websocket.send(JSON.stringify(payload));
     } catch (error) {
       console.error('[AI STT] Send error:', error);
       this.onError?.(error);

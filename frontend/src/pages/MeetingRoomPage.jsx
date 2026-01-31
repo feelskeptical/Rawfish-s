@@ -29,6 +29,11 @@ const MeetingRoomPage = () => {
   const { roomId: meetingCode } = useParams();
 
   // Get nickname, media settings, token, meetingId, and userId from router state
+  // If not available (e.g., after refresh), recover from sessionStorage
+  const stateData = location.state || {};
+  const recoveredMeetingStartTime = sessionStorage.getItem('meetingStartTime');
+  const recoveredServerNow = sessionStorage.getItem('serverNow');
+
   const {
     nickname = "Guest",
     videoEnabled = true,
@@ -39,7 +44,9 @@ const MeetingRoomPage = () => {
     isFirstJoin = false,
     meetingId = null,
     userId = null,
-  } = location.state || {};
+    meetingStartTime = recoveredMeetingStartTime,
+    serverNow = recoveredServerNow,
+  } = stateData;
 
   const [storedMeetingToken] = useState(() => {
     try {
@@ -115,9 +122,10 @@ const MeetingRoomPage = () => {
   const [isTimerVisible, setIsTimerVisible] = useState(false);
   const [isTimerMinimized, setIsTimerMinimized] = useState(false);
 
-  // Temporary meeting elapsed timer groundwork (replace with WS start time later)
+  // Meeting time sync (meetingStartTime from server)
   const meetingStartRef = useRef(null);
   const [meetingElapsedSeconds, setMeetingElapsedSeconds] = useState(0);
+  const [timeOffset, setTimeOffset] = useState(0); // serverNow - clientNow (in ms)
   const [isQueueRequested, setIsQueueRequested] = useState(false);
   const meetingEndRef = useRef(false);
 
@@ -149,7 +157,9 @@ const MeetingRoomPage = () => {
     speakerId: userId || localUserId,
     meetingId: effectiveMeetingId,
     audioTrack: localAudioTrack,
-    enabled: isAiTranscriptionEnabled
+    enabled: isAiTranscriptionEnabled,
+    timeOffset,
+    meetingStartTime: meetingStartRef.current,
   });
 
   const showToast = useCallback((message, severity = "warning") => {
@@ -273,6 +283,10 @@ const MeetingRoomPage = () => {
   /**
    */
   const handleLeave = useCallback(async () => {
+    // Clean up sessionStorage
+    sessionStorage.removeItem('meetingStartTime');
+    sessionStorage.removeItem('serverNow');
+    
     await finalizeLeaveSession();
     navigate(`/meeting/${meetingCode}/end`);
   }, [finalizeLeaveSession, navigate, meetingCode]);
@@ -312,22 +326,57 @@ const MeetingRoomPage = () => {
     return () => clearInterval(interval);
   }, [isTimerRunning, timerSeconds]);
 
-  // Temporary meeting elapsed timer (count up from connect time)
+  // Calculate time offset and meeting start time on mount
   useEffect(() => {
-    if (!sessionState.isConnected) return;
-    if (!meetingStartRef.current) {
-      meetingStartRef.current = Date.now();
-    }
+    if (!meetingStartTime || !serverNow) return;
+
+    // Parse server times (format: "HH:mm:ss" or "HH:mm:ss.SSS")
+    const parseTime = (timeStr) => {
+      const today = new Date();
+      const [hours, minutes, secondsWithMs] = timeStr.split(':');
+      const [seconds, ms = '0'] = secondsWithMs.split('.');
+      return new Date(
+        today.getFullYear(),
+        today.getMonth(),
+        today.getDate(),
+        parseInt(hours, 10),
+        parseInt(minutes, 10),
+        parseInt(seconds, 10),
+        parseInt(ms, 10)
+      ).getTime();
+    };
+
+    const serverNowMs = parseTime(serverNow);
+    const clientNowMs = Date.now();
+    const calculatedOffset = serverNowMs - clientNowMs;
+
+    setTimeOffset(calculatedOffset);
+    meetingStartRef.current = parseTime(meetingStartTime);
+
+    console.log('⏰ Time sync:', {
+      meetingStartTime,
+      serverNow,
+      clientNow: new Date(clientNowMs).toISOString(),
+      offset: calculatedOffset,
+      offsetSeconds: (calculatedOffset / 1000).toFixed(2),
+    });
+  }, [meetingStartTime, serverNow]);
+
+  // Meeting elapsed timer (synchronized with server time)
+  useEffect(() => {
+    if (!sessionState.isConnected || !meetingStartRef.current) return;
 
     const tick = () => {
-      const elapsed = Math.floor((Date.now() - meetingStartRef.current) / 1000);
-      setMeetingElapsedSeconds(elapsed);
+      const clientNow = Date.now();
+      const serverNow = clientNow + timeOffset;
+      const elapsed = Math.floor((serverNow - meetingStartRef.current) / 1000);
+      setMeetingElapsedSeconds(Math.max(0, elapsed));
     };
 
     tick();
     const intervalId = setInterval(tick, 1000);
     return () => clearInterval(intervalId);
-  }, [sessionState.isConnected]);
+  }, [sessionState.isConnected, timeOffset]);
 
   const handleTimerStart = useCallback((seconds) => {
     setTimerSeconds(seconds);

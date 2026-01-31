@@ -19,6 +19,8 @@ import AudioProcessor from '../services/audioProcessor';
  * @param {string} config.meetingId - 회의 ID
  * @param {LocalAudioTrack} config.audioTrack - Livekit LocalAudioTrack
  * @param {boolean} config.enabled - 활성화 여부 (기본: true)
+ * @param {number} config.timeOffset - 서버-클라이언트 시간 차이 (ms)
+ * @param {number} config.meetingStartTime - 회의 시작 시각 (timestamp ms)
  * @returns {{isConnected: boolean, error: Error|null}}
  */
 export const useAiTranscription = ({
@@ -26,7 +28,9 @@ export const useAiTranscription = ({
   speakerId,
   meetingId,
   audioTrack,
-  enabled = true
+  enabled = true,
+  timeOffset = 0,
+  meetingStartTime = null
 }) => {
   const [isConnected, setIsConnected] = useState(false);
   const [error, setError] = useState(null);
@@ -108,6 +112,8 @@ export const useAiTranscription = ({
         baseUrl: aiServerUrl,
         speakerId,
         meetingId,
+        timeOffset,
+        meetingStartTime,
         onConnected: () => {
           console.log('[useAiTranscription] WebSocket connected');
           setIsConnected(true);

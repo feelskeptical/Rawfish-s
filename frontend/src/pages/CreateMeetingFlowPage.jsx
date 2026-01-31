@@ -200,11 +200,15 @@ const CreateMeetingFlowPage = () => {
       const meetingData = await meetingService.createMeeting(meetingPayload);
 
       const meetingResponse = meetingData?.data ?? meetingData;
-      const { meetingId, userId, joinCode, token, roomUrl } = meetingResponse || {};
+      const { meetingId, userId, joinCode, token, roomUrl, meetingStartTime, serverNow, participantType } = meetingResponse || {};
       const meetingCode =
         joinCode || meetingResponse?.roomId || meetingData?.roomId;
 
       console.log("✅ Meeting created:", { meetingId, userId, joinCode, token: token ? 'present' : 'missing', meetingCode });
+
+      // Save meeting session to sessionStorage for recovery on refresh
+      sessionStorage.setItem('meetingStartTime', meetingStartTime);
+      sessionStorage.setItem('serverNow', serverNow);
 
       const agendaPayload = (agendas || [])
         .map((agenda, index) => {
@@ -241,6 +245,9 @@ const CreateMeetingFlowPage = () => {
           userId,
           token,
           roomUrl,
+          meetingStartTime,
+          serverNow,
+          participantType,
         },
       });
     } catch (err) {
