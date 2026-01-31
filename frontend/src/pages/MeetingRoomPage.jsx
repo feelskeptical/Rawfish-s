@@ -34,13 +34,16 @@ const MeetingRoomPage = () => {
   // If not available (e.g., after refresh), recover from sessionStorage
   const stateData = location.state || {};
 
-  // Recover meeting data from sessionStorage
-  const recoveredMeetingStartTime = sessionStorage.getItem('meetingStartTime')
-    ? parseInt(sessionStorage.getItem('meetingStartTime'), 10)
-    : null;
-  const recoveredTimeOffset = sessionStorage.getItem('timeOffset')
-    ? parseInt(sessionStorage.getItem('timeOffset'), 10)
-    : null;
+  // Recover meeting data from sessionStorage using useState for safe initialization
+  const [recoveredMeetingStartTime] = useState(() => {
+    const stored = sessionStorage.getItem('meetingStartTime');
+    return stored ? parseInt(stored, 10) : null;
+  });
+
+  const [recoveredTimeOffset] = useState(() => {
+    const stored = sessionStorage.getItem('timeOffset');
+    return stored ? parseInt(stored, 10) : null;
+  });
 
   const {
     nickname = "Guest",
