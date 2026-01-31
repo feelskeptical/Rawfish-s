@@ -364,12 +364,11 @@ const MeetingRoomPage = () => {
     return () => clearInterval(interval);
   }, [isTimerRunning, timerSeconds]);
 
-  // Calculate time offset and meeting start time on mount
+  // Calculate time offset and meeting start time on mount (runs once)
   useEffect(() => {
-    if (!meetingStartTime) return;
-
     // Parse server times - can be either timestamp (number) or time string "HH:mm:ss"
     const parseTime = (timeValue) => {
+      if (!timeValue) return null;
       // If already a number (timestamp), return as is
       if (typeof timeValue === 'number') return timeValue;
 
@@ -388,14 +387,17 @@ const MeetingRoomPage = () => {
       ).getTime();
     };
 
-    meetingStartRef.current = parseTime(meetingStartTime);
+    const startTime = parseTime(meetingStartTime);
+    if (!startTime) return;
+
+    meetingStartRef.current = startTime;
 
     // Use recovered timeOffset if available (from sessionStorage on refresh)
     // Otherwise calculate from serverNow (first join)
     if (recoveredTimeOffset !== null) {
       setTimeOffset(recoveredTimeOffset);
       console.log('⏰ Time sync (recovered):', {
-        meetingStartTime: new Date(meetingStartRef.current).toLocaleTimeString(),
+        meetingStartTime: new Date(startTime).toLocaleTimeString(),
         recoveredOffset: recoveredTimeOffset,
         offsetSeconds: (recoveredTimeOffset / 1000).toFixed(2),
       });
@@ -406,7 +408,7 @@ const MeetingRoomPage = () => {
 
       setTimeOffset(calculatedOffset);
       console.log('⏰ Time sync (calculated):', {
-        meetingStartTime: new Date(meetingStartRef.current).toLocaleTimeString(),
+        meetingStartTime: new Date(startTime).toLocaleTimeString(),
         serverNow: typeof serverNow === 'number' ? new Date(serverNow).toLocaleTimeString() : serverNow,
         clientNow: new Date(clientNowMs).toISOString(),
         offset: calculatedOffset,
@@ -416,7 +418,8 @@ const MeetingRoomPage = () => {
       console.warn('⚠️ No timeOffset or serverNow available, using 0 offset');
       setTimeOffset(0);
     }
-  }, [meetingStartTime, serverNow, recoveredTimeOffset]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []); // Run only once on mount
 
   // Meeting elapsed timer (synchronized with server time)
   useEffect(() => {
