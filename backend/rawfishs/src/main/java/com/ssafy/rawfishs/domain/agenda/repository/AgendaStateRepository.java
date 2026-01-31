@@ -93,6 +93,11 @@ public class AgendaStateRepository {
         redisOperator.zRemove(meetingAgendasKey, String.valueOf(agendaId));
     }
 
+    public void deleteMeetingAgendaSequence(Long meetingId) {
+        String meetingAgendaSequenceKey = getMeetingAgendaSequenceKey(meetingId);
+        redisOperator.delete(meetingAgendaSequenceKey);
+    }
+
     public void deleteAgendasInBatch(Long meetingId) {
         String meetingAgendasKey = getMeetingAgendasKey(meetingId);
         redisOperator.delete(meetingAgendasKey);

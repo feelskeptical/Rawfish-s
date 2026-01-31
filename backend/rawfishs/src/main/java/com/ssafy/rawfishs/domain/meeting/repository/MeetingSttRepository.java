@@ -38,29 +38,14 @@ public class MeetingSttRepository {
                     String spokenAt = getSpokenAt(relativeTime);
 
                     // 위 데이터로부터 필요한 추가 데이터
-                    String name = meetingParticipantStateRepository.getMeetingParticipantInfo(meetingId, userId, "nickname");
-                    return SttMessagesDto.SttMessageDto.of(name, stt, spokenAt);
+                    String nickname = meetingParticipantStateRepository.getMeetingParticipantInfo(meetingId, userId, "nickname");
+                    return SttMessagesDto.SttMessageDto.of(nickname, stt, spokenAt);
                 })
                 .toList();
     }
 
-//    public void deleteMeetingSttHistory(Long meetingId) {
-//        Set<Object> entryIds = redisOperator.zRange(getMeetingSttEntryIndexKey(meetingId));
-//
-//        String startId = entryIds.iterator().next().toString();
-//        String endId = entryIds.stream().reduce((a, b) -> b).get().toString();
-//
-//        List<MapRecord<String, Object, Object>> records = redisOperator.range(MEETING_STT_STREAM_KEY, startId, endId);
-//
-//        Set<Object> entryIdSet = new HashSet<>(entryIds);
-//
-//        // 각 레코드 삭제
-//        records.stream()
-//                .filter(record -> entryIdSet.contains(record.getId().getValue()))
-//                .forEach((filteredRecord) -> {
-//                    redisOperator.sDelete(filteredRecord);
-//                    String meetingSttEntryIndexKey = getMeetingSttEntryIndexKey(meetingId);
-//                    redisOperator.zRemove(meetingSttEntryIndexKey, filteredRecord.getId().getValue());
-//                });
-//    }
+    public void deleteMeetingSttHistory(Long meetingId) {
+        String meetingSttStreamKey = getMeetingSttStreamKey(meetingId);
+        redisOperator.delete(meetingSttStreamKey);
+    }
 }
