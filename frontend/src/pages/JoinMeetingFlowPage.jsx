@@ -208,7 +208,7 @@ const JoinMeetingFlowPage = () => {
       if (!isAuthenticated) {
         console.log('🧹 Guest user: cleaning up previous meeting data');
         sessionStorage.removeItem('meetingStartTime');
-        sessionStorage.removeItem('serverNow');
+        sessionStorage.removeItem('timeOffset');
         sessionStorage.removeItem('meetingToken');
         sessionStorage.removeItem('meetingId');
         sessionStorage.removeItem('participantType');
@@ -235,7 +235,7 @@ const JoinMeetingFlowPage = () => {
       });
 
       // Save meeting session to sessionStorage for recovery on refresh
-      // Parse time strings to timestamps for reliable recovery
+      // Store meetingStartTime and timeOffset (not serverNow, to avoid refresh issues)
       if (joinResponse.meetingStartTime && joinResponse.serverNow) {
         const parseTimeToTimestamp = (timeStr) => {
           const now = new Date();
@@ -254,15 +254,18 @@ const JoinMeetingFlowPage = () => {
 
         const meetingStartTimestamp = parseTimeToTimestamp(joinResponse.meetingStartTime);
         const serverNowTimestamp = parseTimeToTimestamp(joinResponse.serverNow);
+        const clientNowMs = Date.now();
+        const timeOffset = serverNowTimestamp - clientNowMs;
 
         sessionStorage.setItem('meetingStartTime', meetingStartTimestamp.toString());
-        sessionStorage.setItem('serverNow', serverNowTimestamp.toString());
+        sessionStorage.setItem('timeOffset', timeOffset.toString());
 
         console.log("💾 Saved to sessionStorage:", {
           meetingStartTime: joinResponse.meetingStartTime,
           serverNow: joinResponse.serverNow,
           meetingStartTimestamp: new Date(meetingStartTimestamp).toISOString(),
-          serverNowTimestamp: new Date(serverNowTimestamp).toISOString()
+          timeOffset: `${timeOffset}ms`,
+          clientNow: new Date(clientNowMs).toISOString()
         });
       } else {
         console.warn("⚠️ meetingStartTime or serverNow missing from response, skipping sessionStorage save");

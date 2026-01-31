@@ -207,7 +207,7 @@ const CreateMeetingFlowPage = () => {
       console.log("✅ Meeting created:", { meetingId, userId, joinCode, token: token ? 'present' : 'missing', meetingCode, meetingStartTime, serverNow });
 
       // Save meeting session to sessionStorage for recovery on refresh
-      // Parse time strings to timestamps for reliable recovery
+      // Store meetingStartTime and timeOffset (not serverNow, to avoid refresh issues)
       if (meetingStartTime && serverNow) {
         const parseTimeToTimestamp = (timeStr) => {
           const now = new Date();
@@ -226,15 +226,18 @@ const CreateMeetingFlowPage = () => {
 
         const meetingStartTimestamp = parseTimeToTimestamp(meetingStartTime);
         const serverNowTimestamp = parseTimeToTimestamp(serverNow);
+        const clientNowMs = Date.now();
+        const timeOffset = serverNowTimestamp - clientNowMs;
 
         sessionStorage.setItem('meetingStartTime', meetingStartTimestamp.toString());
-        sessionStorage.setItem('serverNow', serverNowTimestamp.toString());
+        sessionStorage.setItem('timeOffset', timeOffset.toString());
 
         console.log("💾 Saved to sessionStorage:", {
           meetingStartTime,
           serverNow,
           meetingStartTimestamp: new Date(meetingStartTimestamp).toISOString(),
-          serverNowTimestamp: new Date(serverNowTimestamp).toISOString()
+          timeOffset: `${timeOffset}ms`,
+          clientNow: new Date(clientNowMs).toISOString()
         });
       } else {
         console.warn("⚠️ meetingStartTime or serverNow missing from response, skipping sessionStorage save");

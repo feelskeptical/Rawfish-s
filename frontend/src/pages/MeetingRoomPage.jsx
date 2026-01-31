@@ -34,12 +34,12 @@ const MeetingRoomPage = () => {
   // If not available (e.g., after refresh), recover from sessionStorage
   const stateData = location.state || {};
 
-  // Recover timestamps from sessionStorage (stored as milliseconds string)
+  // Recover meeting data from sessionStorage
   const recoveredMeetingStartTime = sessionStorage.getItem('meetingStartTime')
     ? parseInt(sessionStorage.getItem('meetingStartTime'), 10)
     : null;
-  const recoveredServerNow = sessionStorage.getItem('serverNow')
-    ? parseInt(sessionStorage.getItem('serverNow'), 10)
+  const recoveredTimeOffset = sessionStorage.getItem('timeOffset')
+    ? parseInt(sessionStorage.getItem('timeOffset'), 10)
     : null;
 
   const {
@@ -53,7 +53,7 @@ const MeetingRoomPage = () => {
     meetingId = null,
     userId = null,
     meetingStartTime = recoveredMeetingStartTime,
-    serverNow = recoveredServerNow,
+    serverNow = null, // serverNow only used once for initial offset calculation
   } = stateData;
 
   const [storedMeetingToken] = useState(() => {
@@ -303,7 +303,7 @@ const MeetingRoomPage = () => {
   const cleanupMeetingData = useCallback(() => {
     // Clean up sessionStorage - meeting-specific data
     sessionStorage.removeItem('meetingStartTime');
-    sessionStorage.removeItem('serverNow');
+    sessionStorage.removeItem('timeOffset');
     sessionStorage.removeItem('meetingToken');
     sessionStorage.removeItem('meetingId');
     sessionStorage.removeItem('participantType');
@@ -363,7 +363,7 @@ const MeetingRoomPage = () => {
 
   // Calculate time offset and meeting start time on mount
   useEffect(() => {
-    if (!meetingStartTime || !serverNow) return;
+    if (!meetingStartTime) return;
 
     // Parse server times - can be either timestamp (number) or time string "HH:mm:ss"
     const parseTime = (timeValue) => {
@@ -385,21 +385,35 @@ const MeetingRoomPage = () => {
       ).getTime();
     };
 
-    const serverNowMs = parseTime(serverNow);
-    const clientNowMs = Date.now();
-    const calculatedOffset = serverNowMs - clientNowMs;
-
-    setTimeOffset(calculatedOffset);
     meetingStartRef.current = parseTime(meetingStartTime);
 
-    console.log('⏰ Time sync:', {
-      meetingStartTime: typeof meetingStartTime === 'number' ? new Date(meetingStartTime).toLocaleTimeString() : meetingStartTime,
-      serverNow: typeof serverNow === 'number' ? new Date(serverNow).toLocaleTimeString() : serverNow,
-      clientNow: new Date(clientNowMs).toISOString(),
-      offset: calculatedOffset,
-      offsetSeconds: (calculatedOffset / 1000).toFixed(2),
-    });
-  }, [meetingStartTime, serverNow]);
+    // Use recovered timeOffset if available (from sessionStorage on refresh)
+    // Otherwise calculate from serverNow (first join)
+    if (recoveredTimeOffset !== null) {
+      setTimeOffset(recoveredTimeOffset);
+      console.log('⏰ Time sync (recovered):', {
+        meetingStartTime: new Date(meetingStartRef.current).toLocaleTimeString(),
+        recoveredOffset: recoveredTimeOffset,
+        offsetSeconds: (recoveredTimeOffset / 1000).toFixed(2),
+      });
+    } else if (serverNow) {
+      const serverNowMs = parseTime(serverNow);
+      const clientNowMs = Date.now();
+      const calculatedOffset = serverNowMs - clientNowMs;
+
+      setTimeOffset(calculatedOffset);
+      console.log('⏰ Time sync (calculated):', {
+        meetingStartTime: new Date(meetingStartRef.current).toLocaleTimeString(),
+        serverNow: typeof serverNow === 'number' ? new Date(serverNow).toLocaleTimeString() : serverNow,
+        clientNow: new Date(clientNowMs).toISOString(),
+        offset: calculatedOffset,
+        offsetSeconds: (calculatedOffset / 1000).toFixed(2),
+      });
+    } else {
+      console.warn('⚠️ No timeOffset or serverNow available, using 0 offset');
+      setTimeOffset(0);
+    }
+  }, [meetingStartTime, serverNow, recoveredTimeOffset]);
 
   // Meeting elapsed timer (synchronized with server time)
   useEffect(() => {
