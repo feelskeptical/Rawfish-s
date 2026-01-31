@@ -34,10 +34,14 @@ const MeetingRoomPage = () => {
   // If not available (e.g., after refresh), recover from sessionStorage
   const stateData = location.state || {};
 
+  // Recover media settings from sessionStorage (for refresh)
+  const recoveredVideoEnabled = sessionStorage.getItem('videoEnabled');
+  const recoveredAudioEnabled = sessionStorage.getItem('audioEnabled');
+
   const {
     nickname = "Guest",
-    videoEnabled = true,
-    audioEnabled = true,
+    videoEnabled = recoveredVideoEnabled !== null ? recoveredVideoEnabled === 'true' : true,
+    audioEnabled = recoveredAudioEnabled !== null ? recoveredAudioEnabled === 'true' : true,
     token = null,
     roomUrl = null,
     isHost = false,
@@ -98,6 +102,8 @@ const MeetingRoomPage = () => {
       sessionStorage.removeItem('meetingId');
       sessionStorage.removeItem('meetingCode');
       sessionStorage.removeItem('participantType');
+      sessionStorage.removeItem('videoEnabled');
+      sessionStorage.removeItem('audioEnabled');
       navigate(`/join/${meetingCode}`, { replace: true });
     }
   }, [location.state, meetingCode, navigate]);
@@ -224,6 +230,8 @@ const MeetingRoomPage = () => {
     sessionStorage.removeItem('meetingId');
     sessionStorage.removeItem('meetingCode');
     sessionStorage.removeItem('participantType');
+    sessionStorage.removeItem('videoEnabled');
+    sessionStorage.removeItem('audioEnabled');
 
     // For guest users, also clean up accessToken from sessionStorage
     // (Logged-in users keep their auth token in localStorage)
@@ -705,15 +713,17 @@ const MeetingRoomPage = () => {
     getQueue,
   ]);
 
-  // Handle media toggle
+  // Handle media toggle (save to sessionStorage for refresh recovery)
   const handleMicToggle = () => {
     const newState = !mediaDevice.audioEnabled;
     toggleMicrophone(newState);
+    sessionStorage.setItem('audioEnabled', newState.toString());
   };
 
   const handleCameraToggle = () => {
     const newState = !mediaDevice.videoEnabled;
     toggleCamera(newState);
+    sessionStorage.setItem('videoEnabled', newState.toString());
   };
 
   const handleScreenShareToggle = async () => {

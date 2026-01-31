@@ -215,6 +215,8 @@ const JoinMeetingFlowPage = () => {
         sessionStorage.removeItem('meetingCode');
         sessionStorage.removeItem('participantType');
         sessionStorage.removeItem('accessToken');
+        sessionStorage.removeItem('videoEnabled');
+        sessionStorage.removeItem('audioEnabled');
         // Clear localStorage (guest tokens)
         localStorage.removeItem('accessToken');
         // Note: Cookies are handled by the server (httpOnly)
