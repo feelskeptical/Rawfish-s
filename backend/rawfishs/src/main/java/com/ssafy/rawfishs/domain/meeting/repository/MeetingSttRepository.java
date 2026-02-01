@@ -10,7 +10,7 @@ import org.springframework.stereotype.Repository;
 import java.util.List;
 import java.util.Map;
 
-import static com.ssafy.rawfishs.infrastructure.redis.stream.SttStreamListener.getSpokenAt;
+import static com.ssafy.rawfishs.infrastructure.redis.stream.listener.SttStreamListener.getSpokenAt;
 import static com.ssafy.rawfishs.presentation.websocket.constants.WebSocketConstants.MEETING_STT_STREAM_KEY;
 
 @RequiredArgsConstructor

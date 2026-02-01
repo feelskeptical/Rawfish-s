@@ -1,4 +1,4 @@
-package com.ssafy.rawfishs.infrastructure.redis.stream;
+package com.ssafy.rawfishs.infrastructure.redis.config;
 
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.annotation.Bean;
@@ -15,7 +15,7 @@ public class RedisStreamConfig {
 
     private final RedisConnectionFactory redisConnectionFactory;
 
-    @Bean
+    @Bean(initMethod = "start")
     public StreamMessageListenerContainer<String, MapRecord<String, String, String>> sttStreamContainer() {
         StreamMessageListenerContainer.StreamMessageListenerContainerOptions<String, MapRecord<String, String, String>> options =
                 StreamMessageListenerContainer.StreamMessageListenerContainerOptions.builder()

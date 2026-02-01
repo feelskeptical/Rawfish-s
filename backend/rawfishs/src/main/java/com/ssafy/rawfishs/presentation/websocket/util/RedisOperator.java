@@ -83,7 +83,7 @@ public class RedisOperator {
         return redisTemplate.opsForHash().get(key, field);
     }
 
-    public Object hEntries(String key) {
+    public Map<Object, Object> hEntries(String key) {
         return redisTemplate.opsForHash().entries(key);
     }
 
@@ -107,6 +107,10 @@ public class RedisOperator {
 
     public void sDelete(MapRecord<String,Object,Object> record) {
         redisTemplate.opsForStream().delete(record);
+    }
+
+    public void sAdd(String streamKey, Map<String, String> record) {
+        redisTemplate.opsForStream().add(streamKey, record);
     }
 
 }

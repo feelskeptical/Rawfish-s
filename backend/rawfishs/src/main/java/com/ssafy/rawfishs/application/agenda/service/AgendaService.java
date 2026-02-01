@@ -6,15 +6,18 @@ import com.ssafy.rawfishs.common.response.error.ErrorType;
 import com.ssafy.rawfishs.domain.agenda.repository.AgendaRepository;
 import com.ssafy.rawfishs.domain.agenda.repository.AgendaStateRepository;
 import com.ssafy.rawfishs.domain.meetingparticipant.repository.MeetingParticipantRepository;
-import com.ssafy.rawfishs.infrastructure.redis.service.RedisPubSubService;
+import com.ssafy.rawfishs.infrastructure.redis.pubsub.service.RedisPubSubService;
 import com.ssafy.rawfishs.presentation.websocket.meeting.dto.MeetingDto;
 import com.ssafy.rawfishs.presentation.websocket.util.JsonConverter;
+import com.ssafy.rawfishs.presentation.websocket.util.RedisOperator;
 import lombok.RequiredArgsConstructor;
 import org.springframework.messaging.simp.SimpMessageSendingOperations;
 import org.springframework.stereotype.Service;
 
+import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 
 import static com.ssafy.rawfishs.presentation.websocket.constants.WebSocketConstants.MEETING_PRIVATE_CHANNEL;
 import static com.ssafy.rawfishs.presentation.websocket.constants.WebSocketConstants.MEETING_PUBLIC_CHANNEL;
@@ -28,10 +31,11 @@ public class AgendaService {
     private final RedisPubSubService pubSubService;
     private final JsonConverter jsonConverter;
     private final SimpMessageSendingOperations messageTemplate;
+    private final RedisOperator redisOperator;
 
     public void syncAgenda(MeetingDto.Request request, Long meetingId, String name) {
         List<AgendasDto.AgendaDto> agendasDto = agendaStateRepository.getAgendas(meetingId);
-        AgendasDto.Response payload =  AgendasDto.Response.of(agendasDto);
+        AgendasDto.Response payload = AgendasDto.Response.of(agendasDto);
         MeetingDto.Response response = MeetingDto.Response.of(request.eventType(), payload);
 
         messageTemplate.convertAndSendToUser(name, "/queue" + MEETING_PRIVATE_CHANNEL, response);
@@ -45,7 +49,7 @@ public class AgendaService {
         agendaStateRepository.saveAgenda(meetingId, agendaId, requestPayload.toMap());
 
         List<AgendasDto.AgendaDto> agendasDto = agendaStateRepository.getAgendas(meetingId);
-        AgendasDto.Response payload =  AgendasDto.Response.of(agendasDto);
+        AgendasDto.Response payload = AgendasDto.Response.of(agendasDto);
         MeetingDto.Response response = MeetingDto.Response.of(request.eventType(), payload);
 
         pubSubService.publish(MEETING_PUBLIC_CHANNEL + meetingId, jsonConverter.serialize(response));
@@ -54,11 +58,11 @@ public class AgendaService {
     public void updateAgenda(MeetingDto.Request request, Long meetingId) {
         UpdateAgendaDto.Request requestPayload = jsonConverter.convert(request.payload(), UpdateAgendaDto.Request.class);
         // 현재 안건의 특정 필드에 대해 수정
-        agendaStateRepository.updateAgenda(meetingId, requestPayload.agendaId(), "title",requestPayload.title());
+        agendaStateRepository.updateAgenda(meetingId, requestPayload.agendaId(), "title", requestPayload.title());
         agendaStateRepository.updateAgenda(meetingId, requestPayload.agendaId(), "estimatedMinutes", requestPayload.estimatedMinutes());
 
         List<AgendasDto.AgendaDto> agendasDto = agendaStateRepository.getAgendas(meetingId);
-        AgendasDto.Response responsePayload =  AgendasDto.Response.of(agendasDto);
+        AgendasDto.Response responsePayload = AgendasDto.Response.of(agendasDto);
         MeetingDto.Response response = MeetingDto.Response.of(request.eventType(), responsePayload);
 
         pubSubService.publish(MEETING_PUBLIC_CHANNEL + meetingId, jsonConverter.serialize(response));
@@ -72,7 +76,7 @@ public class AgendaService {
         agendaStateRepository.deleteAgenda(meetingId, requestPayload.agendaId());
 
         List<AgendasDto.AgendaDto> agendasDto = agendaStateRepository.getAgendas(meetingId);
-        AgendasDto.Response responsePayload =  AgendasDto.Response.of(agendasDto);
+        AgendasDto.Response responsePayload = AgendasDto.Response.of(agendasDto);
         MeetingDto.Response response = MeetingDto.Response.of(request.eventType(), responsePayload);
 
         pubSubService.publish(MEETING_PUBLIC_CHANNEL + meetingId, jsonConverter.serialize(response));
@@ -81,21 +85,32 @@ public class AgendaService {
     public void checkAgenda(MeetingDto.Request request, Long meetingId) {
         CheckAgendaDto.Request payload = jsonConverter.convert(request.payload(), CheckAgendaDto.Request.class);
 
-        agendaStateRepository.updateAgenda(meetingId, payload.agendaId(), "isChecked",payload.isChecked());
+        agendaStateRepository.updateAgenda(meetingId, payload.agendaId(), "isChecked", payload.isChecked());
+
+        // 그 다음 안건을 현재 안건으로 세팅
+        if (agendaStateRepository.existsMeetingAgenda(meetingId, payload.agendaId() + 1)) {
+            AgendasDto.AgendaDto agenda = agendaStateRepository.getAgenda(meetingId, payload.agendaId() + 1);
+            saveCurrentAgenda(meetingId, agenda.title());
+        }
 
         List<AgendasDto.AgendaDto> agendasDto = agendaStateRepository.getAgendas(meetingId);
-        AgendasDto.Response responsePayload =  AgendasDto.Response.of(agendasDto);
+        AgendasDto.Response responsePayload = AgendasDto.Response.of(agendasDto);
         MeetingDto.Response response = MeetingDto.Response.of(request.eventType(), responsePayload);
 
         pubSubService.publish(MEETING_PUBLIC_CHANNEL + meetingId, jsonConverter.serialize(response));
     }
 
-    public CreateAgendasDto.Response registerAgendas(List<CreateAgendasDto.Request> requests, Long meetingId) {
+    public CreateAgendasDto.Response saveAgendas(List<CreateAgendasDto.Request> requests, Long meetingId) {
         List<CreateAgendasDto.AgendaDto> agendas = new ArrayList<>();
 
         for (CreateAgendasDto.Request request : requests) {
             Long agendaId = agendaStateRepository.saveAgendas(meetingId, request.sortOrder());
             agendaStateRepository.saveAgenda(meetingId, agendaId, request.toMap(agendaId));
+
+            if (request.sortOrder() == 1) {
+                saveCurrentAgenda(meetingId, request.title());
+            }
+
             agendas.add(CreateAgendasDto.AgendaDto.of(
                     agendaId,
                     request.title(),
@@ -106,6 +121,13 @@ public class AgendaService {
         }
 
         return CreateAgendasDto.Response.of(agendas);
+    }
+
+    private void saveCurrentAgenda(Long meetingId, String title) {
+        agendaStateRepository.saveCurrentAgenda(meetingId, Map.of(
+                "agenda", title,
+                "checkedAt", LocalDateTime.now().toString()
+        ));
     }
 
     public AgendasDto.Response getAgendas(Long meetingId, Long userId) {

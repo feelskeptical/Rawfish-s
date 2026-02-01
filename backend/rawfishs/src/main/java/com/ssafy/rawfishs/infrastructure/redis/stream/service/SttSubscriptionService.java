@@ -1,7 +1,8 @@
-package com.ssafy.rawfishs.application.meeting.service;
+package com.ssafy.rawfishs.infrastructure.redis.stream.service;
 
 import com.ssafy.rawfishs.domain.meeting.repository.MeetingSttRepository;
-import com.ssafy.rawfishs.infrastructure.redis.stream.SttStreamListener;
+import com.ssafy.rawfishs.infrastructure.redis.stream.listener.SttStreamListener;
+import jakarta.annotation.PostConstruct;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.redis.connection.stream.MapRecord;

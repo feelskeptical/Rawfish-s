@@ -3,7 +3,7 @@ package com.ssafy.rawfishs.application.meeting.service;
 import com.ssafy.rawfishs.application.meeting.dto.MeetingQueueDto;
 import com.ssafy.rawfishs.common.response.error.ErrorType;
 import com.ssafy.rawfishs.domain.meeting.repository.MeetingQueueRepository;
-import com.ssafy.rawfishs.infrastructure.redis.service.RedisPubSubService;
+import com.ssafy.rawfishs.infrastructure.redis.pubsub.service.RedisPubSubService;
 import com.ssafy.rawfishs.presentation.websocket.exception.WebSocketException;
 import com.ssafy.rawfishs.presentation.websocket.meeting.dto.MeetingDto;
 import com.ssafy.rawfishs.presentation.websocket.util.JsonConverter;

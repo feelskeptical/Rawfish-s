@@ -8,11 +8,12 @@ import com.ssafy.rawfishs.common.response.error.ErrorType;
 import com.ssafy.rawfishs.domain.meeting.entity.Meeting;
 import com.ssafy.rawfishs.domain.meeting.repository.MeetingRepository;
 import com.ssafy.rawfishs.domain.meetingparticipant.repository.MeetingParticipantStateRepository;
-import com.ssafy.rawfishs.domain.meetingparticipant.entity.MeetingParticipant;
 import com.ssafy.rawfishs.domain.meetingparticipant.type.ParticipantType;
 import com.ssafy.rawfishs.domain.user.type.UserType;
 import com.ssafy.rawfishs.domain.user.entity.User;
 import com.ssafy.rawfishs.domain.user.repository.UserRepository;
+import com.ssafy.rawfishs.infrastructure.redis.stream.service.OffAgendaSubscriptionService;
+import com.ssafy.rawfishs.infrastructure.redis.stream.service.SttSubscriptionService;
 import com.ssafy.rawfishs.presentation.websocket.util.RedisOperator;
 import io.livekit.server.AccessToken;
 import io.livekit.server.RoomJoin;
@@ -43,6 +44,7 @@ public class MeetingService {
     private final MeetingParticipantStateRepository meetingParticipantStateRepository;
     private final SecureRandom random = new SecureRandom();
     private final SttSubscriptionService sttSubscriptionService;
+    private final OffAgendaSubscriptionService offAgendaSubscriptionService;
 
     @Value("${livekit.api.key}")
     private String liveKitApiKey;
@@ -68,12 +70,7 @@ public class MeetingService {
         redisOperator.set(joinCodeKey, String.valueOf(savedMeeting.getId()));
         User hostUser = userRepository.findById(userId)
                 .orElseThrow(() -> new BusinessException(ErrorType.USER_NOT_FOUND));
-        MeetingParticipant hostParticipant = MeetingParticipant.builder()
-                .role(ParticipantType.HOST)
-                .user(hostUser)
-                .meeting(savedMeeting)
-                .nickname(request.nickname())
-                .build();
+
         saveHostParticipantCache(savedMeeting.getId(), hostUser, request.nickname());
         String token = createToken(roomName, request.nickname());
 
@@ -81,6 +78,7 @@ public class MeetingService {
         LocalTime serverNow = LocalTime.now();
 
         sttSubscriptionService.subscribe(meeting.getId());
+        offAgendaSubscriptionService.subscribe(meeting.getId());
 
         return new MeetingCreateDto.Response(
                 savedMeeting.getId(),

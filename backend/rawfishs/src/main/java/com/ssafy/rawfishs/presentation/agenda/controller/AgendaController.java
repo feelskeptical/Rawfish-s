@@ -29,7 +29,7 @@ public class AgendaController implements AgendaApi {
             @org.springframework.web.bind.annotation.PathVariable Long meetingId,
             @AuthenticationPrincipal CustomUserDetails userDetails
     ) {
-        CreateAgendasDto.Response response = agendaService.registerAgendas(request, meetingId);
+        CreateAgendasDto.Response response = agendaService.saveAgendas(request, meetingId);
         return ResponseEntity.ok(SuccessResponse.from(response));
     }
 
