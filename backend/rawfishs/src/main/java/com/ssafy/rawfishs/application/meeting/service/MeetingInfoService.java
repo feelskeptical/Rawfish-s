@@ -17,7 +17,9 @@ import com.ssafy.rawfishs.domain.meetingparticipant.repository.MeetingParticipan
 import com.ssafy.rawfishs.domain.meetingparticipant.repository.MeetingParticipantRepository;
 import com.ssafy.rawfishs.domain.user.entity.User;
 import com.ssafy.rawfishs.domain.user.repository.UserRepository;
-import com.ssafy.rawfishs.infrastructure.redis.service.RedisPubSubService;
+import com.ssafy.rawfishs.infrastructure.redis.pubsub.service.RedisPubSubService;
+import com.ssafy.rawfishs.infrastructure.redis.stream.service.OffAgendaSubscriptionService;
+import com.ssafy.rawfishs.infrastructure.redis.stream.service.SttSubscriptionService;
 import com.ssafy.rawfishs.infrastructure.storage.FileStorageClient;
 import com.ssafy.rawfishs.presentation.websocket.exception.WebSocketException;
 import com.ssafy.rawfishs.presentation.websocket.meeting.dto.MeetingDto;
@@ -58,6 +60,9 @@ public class MeetingInfoService {
     private final MeetingRepository meetingRepository;
     private final MeetingParticipantRepository meetingParticipantRepository;
     private final AgendaRepository agendaRepository;
+
+    private final SttSubscriptionService sttSubscriptionService;
+    private final OffAgendaSubscriptionService offAgendaSubscriptionService;
 
     public void syncMeetingParticipants(Long meetingId, MeetingDto.Request request, String username) {
         List<MeetingInfoDto.ParticipantInfo> meetingParticipants = meetingParticipantStateRepository.getMeetingParticipants(meetingId);
@@ -183,6 +188,10 @@ public class MeetingInfoService {
         byte[] file = jsonMapper.writeValueAsBytes(meetingSttHistory);
         String scriptUrl = fileStorageClient.upload("/scripts", file, "meeting" + meetingId);
         meetingSttRepository.deleteMeetingSttHistory(meetingId);
+
+        // redis stream 구독 해제
+        sttSubscriptionService.unSubscribe(meetingId);
+        offAgendaSubscriptionService.unSubscribe(meetingId);
 
         meeting.endMeeting(scriptUrl, false, LocalDateTime.now());
 
