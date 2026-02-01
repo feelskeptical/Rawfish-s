@@ -8,6 +8,7 @@ import com.ssafy.rawfishs.common.exception.BusinessException;
 import com.ssafy.rawfishs.common.response.error.ErrorType;
 import com.ssafy.rawfishs.domain.meeting.entity.Meeting;
 import com.ssafy.rawfishs.domain.meeting.repository.MeetingRepository;
+import com.ssafy.rawfishs.domain.meetingparticipant.entity.MeetingParticipant;
 import com.ssafy.rawfishs.domain.meetingparticipant.repository.MeetingParticipantRepository;
 import com.ssafy.rawfishs.domain.meetingparticipant.repository.MeetingParticipantStateRepository;
 import com.ssafy.rawfishs.domain.meetingparticipant.type.ParticipantType;

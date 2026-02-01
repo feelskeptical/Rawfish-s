@@ -41,6 +41,10 @@ public class RedisOperator {
         return redisTemplate.opsForValue().increment(key);
     }
 
+    public Long incrementBy(String key, long delta) {
+        return redisTemplate.opsForValue().increment(key, delta);
+    }
+
 
     public void lRightPush(String key, String value) {
         redisTemplate.opsForList().rightPush(key, value);
@@ -76,6 +80,14 @@ public class RedisOperator {
 
     public Set<Object> zRange(String key) {
         return redisTemplate.opsForZSet().range(key, 0, -1);
+    }
+
+    public boolean sAdd(String key, Object value) {
+        return Boolean.TRUE.equals(redisTemplate.opsForSet().add(key, value));
+    }
+
+    public Long sCard(String key) {
+        return redisTemplate.opsForSet().size(key);
     }
 
 

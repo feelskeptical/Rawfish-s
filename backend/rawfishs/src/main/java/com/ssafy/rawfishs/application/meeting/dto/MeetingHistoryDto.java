@@ -10,10 +10,12 @@ import java.time.LocalDateTime;
 
 public class MeetingHistoryDto {
     public record Item(
+            Long meetingId,
             String title,
             long durationMinutes,
             LocalDate date,
-            ParticipantType participantType
+            ParticipantType participantType,
+            int participantCount
     ) {
         public static Item from(MeetingParticipant participant) {
             Meeting meeting = participant.getMeeting();
@@ -23,10 +25,12 @@ public class MeetingHistoryDto {
             LocalDate date = startedAt == null ? null : startedAt.toLocalDate();
 
             return new Item(
+                    meeting.getId(),
                     meeting.getTitle(),
                     durationMinutes,
                     date,
-                    participant.getRole()
+                    participant.getRole(),
+                    meeting.getParticipantCount()
             );
         }
     }

@@ -32,6 +32,18 @@ public class MeetingParticipantStateRepository {
         return String.format(MEETING_PARTICIPANTS_KEY, meetingId);
     }
 
+    public static String getMeetingParticipantCountKey(Long meetingId) {
+        return String.format(MEETING_PARTICIPANT_COUNT_KEY, meetingId);
+    }
+
+    public static String getMeetingMemberIdsKey(Long meetingId) {
+        return String.format(MEETING_MEMBER_IDS_KEY, meetingId);
+    }
+
+    public static String getMeetingGuestNicknamesKey(Long meetingId) {
+        return String.format(MEETING_GUEST_NICKNAMES_KEY, meetingId);
+    }
+
     public Long getUserCurrentMeetingId(Long userId) {
         String userCurrentMeetingKey = getUserCurrentMeetingKey(userId);
         return Long.valueOf((redisOperator.get(userCurrentMeetingKey)).toString());
@@ -74,6 +86,19 @@ public class MeetingParticipantStateRepository {
                 .toList();
     }
 
+    public int getMeetingParticipantCount(Long meetingId) {
+        String meetingParticipantCountKey = getMeetingParticipantCountKey(meetingId);
+        Object countValue = redisOperator.get(meetingParticipantCountKey);
+        if (countValue == null) {
+            String memberIdsKey = getMeetingMemberIdsKey(meetingId);
+            String guestNicknamesKey = getMeetingGuestNicknamesKey(meetingId);
+            long memberCount = Math.max(0L, safeLong(redisOperator.sCard(memberIdsKey)));
+            long guestCount = Math.max(0L, safeLong(redisOperator.sCard(guestNicknamesKey)));
+            return Math.toIntExact(memberCount + guestCount);
+        }
+        return Integer.parseInt(countValue.toString());
+    }
+
     public void saveMeetingParticipant(Long meetingId,
                                        Long userId,
                                        String nickname,
@@ -81,6 +106,9 @@ public class MeetingParticipantStateRepository {
                                        String participantType,
                                        Duration ttl) {
         String meetingParticipantsKey = getMeetingParticipantsKey(meetingId);
+        String meetingParticipantCountKey = getMeetingParticipantCountKey(meetingId);
+        String meetingMemberIdsKey = getMeetingMemberIdsKey(meetingId);
+        String meetingGuestNicknamesKey = getMeetingGuestNicknamesKey(meetingId);
         String meetingUserKey = getMeetingUserKey(meetingId, userId);
         String userMeetingKey = getUserCurrentMeetingKey(userId);
 
@@ -91,6 +119,20 @@ public class MeetingParticipantStateRepository {
             if (!alreadyInList) {
                 redisOperator.lRightPush(meetingParticipantsKey, String.valueOf(userId));
             }
+        }
+
+        boolean isUniqueParticipant = false;
+        if (UserType.USER.name().equals(userType)) {
+            isUniqueParticipant = redisOperator.sAdd(meetingMemberIdsKey, String.valueOf(userId));
+        } else {
+            isUniqueParticipant = redisOperator.sAdd(meetingGuestNicknamesKey, nickname);
+        }
+
+        if (isUniqueParticipant) {
+            if (!redisOperator.containsKey(meetingParticipantCountKey)) {
+                redisOperator.set(meetingParticipantCountKey, 0, ttl);
+            }
+            redisOperator.incrementBy(meetingParticipantCountKey, 1);
         }
 
         redisOperator.hPutAll(meetingUserKey, java.util.Map.of(
@@ -119,7 +161,17 @@ public class MeetingParticipantStateRepository {
 
     public void deleteMeetingParticipantsInBatch(Long meetingId) {
         String meetingParticipantsKey = getMeetingParticipantsKey(meetingId);
+        String meetingParticipantCountKey = getMeetingParticipantCountKey(meetingId);
+        String meetingMemberIdsKey = getMeetingMemberIdsKey(meetingId);
+        String meetingGuestNicknamesKey = getMeetingGuestNicknamesKey(meetingId);
         redisOperator.delete(meetingParticipantsKey);
+        redisOperator.delete(meetingParticipantCountKey);
+        redisOperator.delete(meetingMemberIdsKey);
+        redisOperator.delete(meetingGuestNicknamesKey);
+    }
+
+    private long safeLong(Long value) {
+        return value == null ? 0L : value;
     }
 }
 
