@@ -8,6 +8,7 @@ import org.springframework.stereotype.Repository;
 
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 import static com.ssafy.rawfishs.presentation.websocket.constants.WebSocketConstants.*;
 
@@ -48,8 +49,24 @@ public class AgendaStateRepository {
         return String.format(MEETING_AGENDAS_SEQUENCE_KEY, meetingId);
     }
 
+    public static String getMeetingCurrentAgendaKey(Long meetingId) {
+        return String.format(MEETING_CURRENT_AGENDA_KEY, meetingId);
+    }
+
     public String getMeetingAgendaScore(Long meetingId, Long agendaId) {
         return String.valueOf(redisOperator.zScore(getMeetingAgendasKey(meetingId), agendaId));
+    }
+
+    public AgendasDto.AgendaDto getAgenda(Long meetingId, Long agendaId) {
+        String meetingAgendaKey = getMeetingAgendaKey(meetingId, agendaId);
+        Map<Object, Object> entry = redisOperator.hEntries(meetingAgendaKey);
+        return AgendasDto.AgendaDto.of(
+                Long.parseLong(entry.get("id").toString()),
+                entry.get("title").toString(),
+                Boolean.parseBoolean(entry.get("isChecked").toString()),
+                Integer.parseInt(entry.get("sortOrder").toString()),
+                Integer.parseInt(entry.get("estimatedMinutes").toString())
+        );
     }
 
     public List<AgendasDto.AgendaDto> getAgendas(Long meetingId) {
@@ -71,6 +88,11 @@ public class AgendaStateRepository {
                 .toList();
     }
 
+    public boolean existsMeetingAgenda(Long meetingId, Long agendaId) {
+        String meetingAgendaKey = getMeetingAgendaKey(meetingId, agendaId);
+        return redisOperator.containsKey(meetingAgendaKey);
+    }
+
     public Long saveAgendas(Long meetingId, Integer score) {
         Long agendaId = redisOperator.increment(getMeetingAgendaSequenceKey(meetingId)); // 아젠다 id 생성
         String meetingAgendasKey = getMeetingAgendasKey(meetingId);
@@ -81,6 +103,11 @@ public class AgendaStateRepository {
     public void saveAgenda(Long meetingId, Long agendaId, Map<String,Object> map) {
         String meetingAgendaKey = getMeetingAgendaKey(meetingId, agendaId);
         redisOperator.hPutAll(meetingAgendaKey, map);
+    }
+
+    public void saveCurrentAgenda(Long meetingId, Map<String,String> agenda) {
+        String meetingCurrentAgendaKey = getMeetingCurrentAgendaKey(meetingId);
+        redisOperator.sAdd(meetingCurrentAgendaKey, agenda);
     }
 
     public void updateAgenda(Long meetingId, Long agendaId, String field, Object value) {

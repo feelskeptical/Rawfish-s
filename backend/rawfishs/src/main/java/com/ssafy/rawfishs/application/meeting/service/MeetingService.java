@@ -68,12 +68,7 @@ public class MeetingService {
         redisOperator.set(joinCodeKey, String.valueOf(savedMeeting.getId()));
         User hostUser = userRepository.findById(userId)
                 .orElseThrow(() -> new BusinessException(ErrorType.USER_NOT_FOUND));
-        MeetingParticipant hostParticipant = MeetingParticipant.builder()
-                .role(ParticipantType.HOST)
-                .user(hostUser)
-                .meeting(savedMeeting)
-                .nickname(request.nickname())
-                .build();
+
         saveHostParticipantCache(savedMeeting.getId(), hostUser, request.nickname());
         String token = createToken(roomName, request.nickname());
 
