@@ -217,6 +217,7 @@ const MeetingRoomPage = () => {
     error: meetingWsError,
     queueUsers,
     agendas,
+    sttItems,
     enqueue,
     getQueue,
     dequeue,
@@ -478,6 +479,16 @@ const MeetingRoomPage = () => {
     setIsQueueRequested(isCurrentUserQueued);
   }, [isCurrentUserQueued, userId, localUserId, nickname]);
 
+  const transcriptItems = useMemo(() => {
+    return (sttItems || []).map((item, index) => ({
+      id: `${item.nickname || "user"}-${item.spokenAt || index}-${index}`,
+      speaker: item.nickname || "Unknown",
+      text: item.stt || "",
+      timestamp: item.spokenAt || "",
+      isPartial: false,
+    }));
+  }, [sttItems]);
+
   const agendasForAgendaPanel = useMemo(() => {
     return (agendas || []).map((a) => ({
       id: a.id,
@@ -721,7 +732,7 @@ const MeetingRoomPage = () => {
     agendas: agendasForAgendaPanel,
     participants,
     speakQueue: speakQueueForSidePanel,
-    transcript: [], // TODO: wire STT transcript
+    transcript: transcriptItems,
   };
 
   return (
@@ -789,7 +800,7 @@ const MeetingRoomPage = () => {
           onTabChange={setActiveRightTab}
           isOpen={isSidePanelOpen}
           onToggle={() => setIsSidePanelOpen(!isSidePanelOpen)}
-          transcript={[]} // TODO: wire transcript state
+          transcript={transcriptItems}
           speakQueue={speakQueueForSidePanel}
           participants={participants}
         />
