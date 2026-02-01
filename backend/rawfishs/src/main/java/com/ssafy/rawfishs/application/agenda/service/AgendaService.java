@@ -6,7 +6,7 @@ import com.ssafy.rawfishs.common.response.error.ErrorType;
 import com.ssafy.rawfishs.domain.agenda.repository.AgendaRepository;
 import com.ssafy.rawfishs.domain.agenda.repository.AgendaStateRepository;
 import com.ssafy.rawfishs.domain.meetingparticipant.repository.MeetingParticipantRepository;
-import com.ssafy.rawfishs.infrastructure.redis.service.RedisPubSubService;
+import com.ssafy.rawfishs.infrastructure.redis.pubsub.service.RedisPubSubService;
 import com.ssafy.rawfishs.presentation.websocket.meeting.dto.MeetingDto;
 import com.ssafy.rawfishs.presentation.websocket.util.JsonConverter;
 import com.ssafy.rawfishs.presentation.websocket.util.RedisOperator;

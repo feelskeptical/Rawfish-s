@@ -30,5 +30,8 @@ public final class WebSocketConstants {
     public static final String MEETING_AGENDAS_SEQUENCE_KEY = "meeting:%d:agendas-seq"; // 안건 id 생성용(auto-increment)
     public static final String MEETING_AGENDAS_KEY = "meeting:%d:agendas"; // 특정 회의의 안건
     public static final String MEETING_AGENDA_KEY = "meeting:%d:agenda:%d"; // 특정 회의의 특정 안건 정보
+
+    // 안건 이탈 redis key
     public static final String MEETING_CURRENT_AGENDA_KEY = "meeting:%d:current-agenda";
+    public static final String MEETING_OFF_AGENDA_KEY = "meeting:%d:off-topic";
 }

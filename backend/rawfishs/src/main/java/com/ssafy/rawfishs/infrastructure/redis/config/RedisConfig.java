@@ -1,6 +1,6 @@
 package com.ssafy.rawfishs.infrastructure.redis.config;
 
-import com.ssafy.rawfishs.infrastructure.redis.service.RedisPubSubService;
+import com.ssafy.rawfishs.infrastructure.redis.pubsub.service.RedisPubSubService;
 import io.lettuce.core.RedisURI;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;

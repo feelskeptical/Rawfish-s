@@ -8,7 +8,6 @@ import org.springframework.stereotype.Repository;
 
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 
 import static com.ssafy.rawfishs.presentation.websocket.constants.WebSocketConstants.*;
 
@@ -51,6 +50,10 @@ public class AgendaStateRepository {
 
     public static String getMeetingCurrentAgendaKey(Long meetingId) {
         return String.format(MEETING_CURRENT_AGENDA_KEY, meetingId);
+    }
+
+    public static String getMeetingOffAgendaKey(Long meetingId) {
+        return String.format(MEETING_OFF_AGENDA_KEY,meetingId);
     }
 
     public String getMeetingAgendaScore(Long meetingId, Long agendaId) {

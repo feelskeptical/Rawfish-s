@@ -24,6 +24,7 @@ public enum MeetingEventType {
     AGENDA_UPDATE("안건 수정"),
     AGENDA_REMOVE("안건 삭제"),
     AGENDA_CHECK("안건 체크"),
+    OFF_AGENDA("안건 이탈"),
 
     // STT,
     STT_LIVE("실시간 STT 스크립트"),
