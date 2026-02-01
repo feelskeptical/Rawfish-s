@@ -205,6 +205,24 @@ const JoinMeetingFlowPage = () => {
     setError("");
 
     try {
+      // For guest users, clean up ALL previous meeting data before joining
+      if (!isAuthenticated) {
+        console.log('🧹 Guest user: cleaning up ALL previous meeting data');
+        // Clear sessionStorage
+        sessionStorage.removeItem('meetingStartTime');
+        sessionStorage.removeItem('timeOffset');
+        sessionStorage.removeItem('meetingToken');
+        sessionStorage.removeItem('meetingId');
+        sessionStorage.removeItem('meetingCode');
+        sessionStorage.removeItem('participantType');
+        sessionStorage.removeItem('accessToken');
+        sessionStorage.removeItem('videoEnabled');
+        sessionStorage.removeItem('audioEnabled');
+        // Clear localStorage (guest tokens)
+        localStorage.removeItem('accessToken');
+        // Note: Cookies are handled by the server (httpOnly)
+      }
+
       // POST 요청으로 실제 회의 입장
       const joinResponse = await meetingService.joinMeeting(
         meetingCode,
@@ -216,6 +234,52 @@ const JoinMeetingFlowPage = () => {
         localStorage.setItem("guestNickname", nickname);
       }
 
+      console.log("✅ Join response:", {
+        meetingId: joinResponse.meetingId,
+        userId: joinResponse.userId,
+        token: joinResponse.token ? 'present' : 'missing',
+        meetingStartTime: joinResponse.meetingStartTime,
+        serverNow: joinResponse.serverNow
+      });
+
+      // Save meeting session to sessionStorage for recovery on refresh
+      // Store meetingStartTime and timeOffset (not serverNow, to avoid refresh issues)
+      if (joinResponse.meetingStartTime && joinResponse.serverNow) {
+        const parseTimeToTimestamp = (timeStr) => {
+          const now = new Date();
+          const [hours, minutes, secondsWithMs] = timeStr.split(':');
+          const [seconds, ms = '0'] = secondsWithMs.split('.');
+          return new Date(
+            now.getFullYear(),
+            now.getMonth(),
+            now.getDate(),
+            parseInt(hours, 10),
+            parseInt(minutes, 10),
+            parseInt(seconds, 10),
+            parseInt(ms, 10)
+          ).getTime();
+        };
+
+        const meetingStartTimestamp = parseTimeToTimestamp(joinResponse.meetingStartTime);
+        const serverNowTimestamp = parseTimeToTimestamp(joinResponse.serverNow);
+        const clientNowMs = Date.now();
+        const timeOffset = serverNowTimestamp - clientNowMs;
+
+        sessionStorage.setItem('meetingStartTime', meetingStartTimestamp.toString());
+        sessionStorage.setItem('timeOffset', timeOffset.toString());
+        sessionStorage.setItem('meetingCode', meetingCode);
+
+        console.log("💾 Saved to sessionStorage:", {
+          meetingStartTime: joinResponse.meetingStartTime,
+          serverNow: joinResponse.serverNow,
+          meetingStartTimestamp: new Date(meetingStartTimestamp).toISOString(),
+          timeOffset: `${timeOffset}ms`,
+          clientNow: new Date(clientNowMs).toISOString()
+        });
+      } else {
+        console.warn("⚠️ meetingStartTime or serverNow missing from response, skipping sessionStorage save");
+      }
+
       // Navigate to meeting room with token, meetingId, userId
       navigate(`/meeting/${meetingCode}`, {
         state: {
@@ -225,6 +289,9 @@ const JoinMeetingFlowPage = () => {
           token: joinResponse.token,
           meetingId: joinResponse.meetingId,
           userId: joinResponse.userId,
+          meetingStartTime: joinResponse.meetingStartTime,
+          serverNow: joinResponse.serverNow,
+          participantType: joinResponse.participantType,
         },
       });
     } catch (err) {

@@ -128,3 +128,7 @@ sudo docker restart nginx-proxy
 - 프론트엔드 .env 서버 환경으로 업데이트
 - 백엔드에 LiveKit API 키 환경변수 추가
 - Jenkinsfile FE_dev 브랜치 및 서버 환경 설정으로 수정
+- OpenVidu/LiveKit WebSocket 연결 문제 해결:
+  * Caddy path 매칭 수정 (/rtc → /rtc*)
+  * 프론트엔드 VITE_OPENVIDU_SERVER_URL 수정 (ws://openvidu-qh4jb3eqb-43-202-63-151.sslip.io:7880)
+  * LiveKit는 7780 포트에서 실행, Caddy가 7880에서 7780으로 프록시

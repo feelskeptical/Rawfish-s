@@ -18,6 +18,7 @@ import DeviceSettingsDialog from "../components/meeting/DeviceSettingsDialog";
 import { useLiveKit as useOpenVidu } from "../hooks/useLiveKit"; // LiveKit (OpenVidu 3.x compatible)
 import { useMeetingSocket } from "../hooks/useMeetingSocket";
 import { useAiTranscription } from "../hooks/useAiTranscription";
+import { useAuth } from "../hooks/useAuth";
 import livekitService from "../services/livekitService";
 import { getAccessToken } from "../utils/authUtils";
 
@@ -27,19 +28,29 @@ const MeetingRoomPage = () => {
   const location = useLocation();
   const navigate = useNavigate();
   const { roomId: meetingCode } = useParams();
+  const { isAuthenticated } = useAuth();
 
   // Get nickname, media settings, token, meetingId, and userId from router state
+  // If not available (e.g., after refresh), recover from sessionStorage
+  const stateData = location.state || {};
+
+  // Recover media settings from sessionStorage (for refresh)
+  const recoveredVideoEnabled = sessionStorage.getItem('videoEnabled');
+  const recoveredAudioEnabled = sessionStorage.getItem('audioEnabled');
+
   const {
     nickname = "Guest",
-    videoEnabled = true,
-    audioEnabled = true,
+    videoEnabled = recoveredVideoEnabled !== null ? recoveredVideoEnabled === 'true' : true,
+    audioEnabled = recoveredAudioEnabled !== null ? recoveredAudioEnabled === 'true' : true,
     token = null,
     roomUrl = null,
     isHost = false,
     isFirstJoin = false,
     meetingId = null,
     userId = null,
-  } = location.state || {};
+    meetingStartTime = null,
+    serverNow = null,
+  } = stateData;
 
   const [storedMeetingToken] = useState(() => {
     try {
@@ -70,6 +81,32 @@ const MeetingRoomPage = () => {
     }
   });
   const isHostUser = participantType === "HOST" || isHost;
+
+  // Validate meeting access - redirect if accessed directly without proper flow
+  useEffect(() => {
+    // If no location.state, user accessed URL directly (not through join flow)
+    const hasValidEntry = location.state && (location.state.token || location.state.meetingId);
+
+    // Check if recovery data matches current meeting code
+    const storedCode = sessionStorage.getItem('meetingCode');
+    const hasMatchingRecoveryData = storedCode === meetingCode &&
+      sessionStorage.getItem('meetingToken') &&
+      sessionStorage.getItem('meetingId');
+
+    if (!hasValidEntry && !hasMatchingRecoveryData) {
+      console.warn('⚠️ No valid meeting entry found, redirecting to join page');
+      // Clean up any stale data before redirect
+      sessionStorage.removeItem('meetingStartTime');
+      sessionStorage.removeItem('timeOffset');
+      sessionStorage.removeItem('meetingToken');
+      sessionStorage.removeItem('meetingId');
+      sessionStorage.removeItem('meetingCode');
+      sessionStorage.removeItem('participantType');
+      sessionStorage.removeItem('videoEnabled');
+      sessionStorage.removeItem('audioEnabled');
+      navigate(`/join/${meetingCode}`, { replace: true });
+    }
+  }, [location.state, meetingCode, navigate]);
 
   // OpenVidu hook
   const {
@@ -115,9 +152,10 @@ const MeetingRoomPage = () => {
   const [isTimerVisible, setIsTimerVisible] = useState(false);
   const [isTimerMinimized, setIsTimerMinimized] = useState(false);
 
-  // Temporary meeting elapsed timer groundwork (replace with WS start time later)
+  // Meeting time sync (meetingStartTime from server)
   const meetingStartRef = useRef(null);
   const [meetingElapsedSeconds, setMeetingElapsedSeconds] = useState(0);
+  const [timeOffset, setTimeOffset] = useState(0); // serverNow - clientNow (in ms)
   const [isQueueRequested, setIsQueueRequested] = useState(false);
   const meetingEndRef = useRef(false);
 
@@ -140,16 +178,18 @@ const MeetingRoomPage = () => {
     return livekitService.getLocalAudioTrack();
   }, [sessionState.isConnected, mediaDevice.audioEnabled]);
 
-  // ✅ AI 전사 Hook 사용
+  // ✅ AI 전사 Hook 사용 (speaker_id + meeting_id 전달)
   const {
     isConnected: isAiConnected,
     error: aiError
   } = useAiTranscription({
     aiServerUrl: import.meta.env.VITE_AI_SERVER_URL,
+    speakerId: userId || localUserId,
     meetingId: effectiveMeetingId,
-    userId: userId || localUserId,
     audioTrack: localAudioTrack,
-    enabled: isAiTranscriptionEnabled
+    enabled: isAiTranscriptionEnabled,
+    timeOffset,
+    meetingStartTime: meetingStartRef.current,
   });
 
   const showToast = useCallback((message, severity = "warning") => {
@@ -179,12 +219,37 @@ const MeetingRoomPage = () => {
     await new Promise((resolve) => setTimeout(resolve, 100));
   }, [leaveSession, meetingCode, cleanupMediaElements]);
 
+  /**
+   * Clean up meeting-related data from storage
+   */
+  const cleanupMeetingData = useCallback(() => {
+    // Clean up sessionStorage - meeting-specific data
+    sessionStorage.removeItem('meetingStartTime');
+    sessionStorage.removeItem('timeOffset');
+    sessionStorage.removeItem('meetingToken');
+    sessionStorage.removeItem('meetingId');
+    sessionStorage.removeItem('meetingCode');
+    sessionStorage.removeItem('participantType');
+    sessionStorage.removeItem('videoEnabled');
+    sessionStorage.removeItem('audioEnabled');
+
+    // For guest users, also clean up accessToken from sessionStorage
+    // (Logged-in users keep their auth token in localStorage)
+    if (!isAuthenticated) {
+      sessionStorage.removeItem('accessToken');
+      console.log('🧹 Guest user: cleared meeting tokens from sessionStorage');
+    }
+
+    console.log('🧹 Cleaned up meeting data from sessionStorage');
+  }, [isAuthenticated]);
+
   const handleMeetingEnd = useCallback(async () => {
     if (meetingEndRef.current) return;
     meetingEndRef.current = true;
     if (!isHostUser) {
       showToast("회의가 종료되었습니다. 요약 페이지로 이동합니다.", "info");
     }
+    cleanupMeetingData();
     await finalizeLeaveSession();
     if (!isHostUser) {
       await new Promise((resolve) => setTimeout(resolve, 600));
@@ -192,7 +257,7 @@ const MeetingRoomPage = () => {
     navigate("/summary", {
       state: { roomId: meetingId || meetingCode },
     });
-  }, [finalizeLeaveSession, navigate, meetingId, meetingCode, isHostUser, showToast]);
+  }, [cleanupMeetingData, finalizeLeaveSession, navigate, meetingId, meetingCode, isHostUser, showToast]);
 
   const meetingWsAuthToken = useMemo(() => {
     const accessToken = getAccessToken();
@@ -274,9 +339,10 @@ const MeetingRoomPage = () => {
   /**
    */
   const handleLeave = useCallback(async () => {
+    cleanupMeetingData();
     await finalizeLeaveSession();
     navigate(`/meeting/${meetingCode}/end`);
-  }, [finalizeLeaveSession, navigate, meetingCode]);
+  }, [cleanupMeetingData, finalizeLeaveSession, navigate, meetingCode]);
 
   const handleEndMeeting = useCallback(() => {
     if (!isMeetingWsConnected) {
@@ -313,22 +379,86 @@ const MeetingRoomPage = () => {
     return () => clearInterval(interval);
   }, [isTimerRunning, timerSeconds]);
 
-  // Temporary meeting elapsed timer (count up from connect time)
+  // Calculate time offset and meeting start time on mount (runs once)
   useEffect(() => {
-    if (!sessionState.isConnected) return;
-    if (!meetingStartRef.current) {
-      meetingStartRef.current = Date.now();
+    // Parse server times - can be either timestamp (number) or time string "HH:mm:ss"
+    const parseTime = (timeValue) => {
+      if (!timeValue) return null;
+      // If already a number (timestamp), return as is
+      if (typeof timeValue === 'number') return timeValue;
+
+      // Otherwise parse time string
+      const today = new Date();
+      const [hours, minutes, secondsWithMs] = timeValue.split(':');
+      const [seconds, ms = '0'] = secondsWithMs.split('.');
+      return new Date(
+        today.getFullYear(),
+        today.getMonth(),
+        today.getDate(),
+        parseInt(hours, 10),
+        parseInt(minutes, 10),
+        parseInt(seconds, 10),
+        parseInt(ms, 10)
+      ).getTime();
+    };
+
+    // Try to get meeting start time from props first, then from sessionStorage
+    const recoveredMeetingStartTime = sessionStorage.getItem('meetingStartTime')
+      ? parseInt(sessionStorage.getItem('meetingStartTime'), 10)
+      : null;
+    const recoveredTimeOffset = sessionStorage.getItem('timeOffset')
+      ? parseInt(sessionStorage.getItem('timeOffset'), 10)
+      : null;
+
+    const startTime = parseTime(meetingStartTime) || recoveredMeetingStartTime;
+    if (!startTime) return;
+
+    meetingStartRef.current = startTime;
+
+    // Use recovered timeOffset if available (from sessionStorage on refresh)
+    // Otherwise calculate from serverNow (first join)
+    if (recoveredTimeOffset !== null) {
+      setTimeOffset(recoveredTimeOffset);
+      console.log('⏰ Time sync (recovered):', {
+        meetingStartTime: new Date(startTime).toLocaleTimeString(),
+        recoveredOffset: recoveredTimeOffset,
+        offsetSeconds: (recoveredTimeOffset / 1000).toFixed(2),
+      });
+    } else if (serverNow) {
+      const serverNowMs = parseTime(serverNow);
+      const clientNowMs = Date.now();
+      const calculatedOffset = serverNowMs - clientNowMs;
+
+      setTimeOffset(calculatedOffset);
+      console.log('⏰ Time sync (calculated):', {
+        meetingStartTime: new Date(startTime).toLocaleTimeString(),
+        serverNow: typeof serverNow === 'number' ? new Date(serverNow).toLocaleTimeString() : serverNow,
+        clientNow: new Date(clientNowMs).toISOString(),
+        offset: calculatedOffset,
+        offsetSeconds: (calculatedOffset / 1000).toFixed(2),
+      });
+    } else {
+      console.warn('⚠️ No timeOffset or serverNow available, using 0 offset');
+      setTimeOffset(0);
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []); // Run only once on mount
+
+  // Meeting elapsed timer (synchronized with server time)
+  useEffect(() => {
+    if (!sessionState.isConnected || !meetingStartRef.current) return;
 
     const tick = () => {
-      const elapsed = Math.floor((Date.now() - meetingStartRef.current) / 1000);
-      setMeetingElapsedSeconds(elapsed);
+      const clientNow = Date.now();
+      const serverNow = clientNow + timeOffset;
+      const elapsed = Math.floor((serverNow - meetingStartRef.current) / 1000);
+      setMeetingElapsedSeconds(Math.max(0, elapsed));
     };
 
     tick();
     const intervalId = setInterval(tick, 1000);
     return () => clearInterval(intervalId);
-  }, [sessionState.isConnected]);
+  }, [sessionState.isConnected, timeOffset]);
 
   const handleTimerStart = useCallback((seconds) => {
     setTimerSeconds(seconds);
@@ -594,15 +724,17 @@ const MeetingRoomPage = () => {
     getQueue,
   ]);
 
-  // Handle media toggle
+  // Handle media toggle (save to sessionStorage for refresh recovery)
   const handleMicToggle = () => {
     const newState = !mediaDevice.audioEnabled;
     toggleMicrophone(newState);
+    sessionStorage.setItem('audioEnabled', newState.toString());
   };
 
   const handleCameraToggle = () => {
     const newState = !mediaDevice.videoEnabled;
     toggleCamera(newState);
+    sessionStorage.setItem('videoEnabled', newState.toString());
   };
 
   const handleScreenShareToggle = async () => {
