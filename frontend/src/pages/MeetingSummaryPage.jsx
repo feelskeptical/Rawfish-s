@@ -137,7 +137,7 @@ const MeetingSummaryPage = () => {
             <Button
               variant="contained"
               startIcon={<Home size={20} />}
-              onClick={() => navigate("/home")}
+              onClick={() => navigate("/")}
               sx={{
                 bgcolor: theme.palette.primary.main,
                 "&:hover": {
