@@ -29,6 +29,8 @@ const ActionButton = ({
     spacing={0.5}
     onClick={disabled ? undefined : onClick}
     sx={{
+      flexShrink: 0,
+      minWidth: 72,
       cursor: disabled ? "not-allowed" : "pointer",
       userSelect: "none",
       opacity: disabled ? 0.5 : 1,
@@ -75,6 +77,7 @@ const ActionButton = ({
       sx={{
         fontSize: "12px",
         fontWeight: 500,
+        whiteSpace: "nowrap",
         color: critical
           ? theme.palette.error.main
           : isActive
@@ -180,6 +183,7 @@ const InteractionArea = ({
             height: "48px",
             bgcolor: theme.palette.border.primary,
             mx: 1,
+            flexShrink: 0,
           }}
         />
 
@@ -214,10 +218,11 @@ const InteractionArea = ({
             height: "48px",
             bgcolor: theme.palette.border.primary,
             mx: 1,
+            flexShrink: 0,
           }}
         />
 
-        <Stack alignItems="center" spacing={0.5}>
+        <Stack alignItems="center" spacing={0.5} sx={{ flexShrink: 0 }}>
           <IconButton
             onClick={onLeave}
             sx={{

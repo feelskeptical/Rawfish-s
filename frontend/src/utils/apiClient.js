@@ -1,6 +1,6 @@
 import axios from "axios";
 import { API_BASE_URL } from "./constants";
-import { getAccessToken, setTokens, clearTokens } from "./authUtils";
+import { getAccessToken, clearTokens, reissueToken } from "./authUtils";
 
 const apiClient = axios.create({
   baseURL: API_BASE_URL,
@@ -50,25 +50,7 @@ apiClient.interceptors.response.use(
       if (!isRefreshing) {
         isRefreshing = true;
         try {
-          // reissue는 바디 X, 쿠키(refreshToken) + Authorization(accessToken) 사용
-          const reissueRes = await axios.post(
-            `${API_BASE_URL}/auth/reissue`,
-            null,
-            { withCredentials: true },
-          );
-
-          // accessToken은 헤더 Authorization: Bearer xxx 로 온다고 했으니 헤더에서 꺼냄
-          const authHeader =
-            reissueRes.headers["authorization"] ||
-            reissueRes.headers["Authorization"];
-          const newAccessToken = authHeader?.startsWith("Bearer ")
-            ? authHeader.replace("Bearer ", "")
-            : authHeader;
-
-          if (!newAccessToken)
-            throw new Error("No access token in reissue response");
-
-          setTokens(newAccessToken);
+          const newAccessToken = await reissueToken();
           isRefreshing = false;
           onRefreshed(newAccessToken);
 

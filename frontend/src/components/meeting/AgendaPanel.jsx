@@ -55,7 +55,10 @@ const SortableAgendaItem = ({ id, children, canDrag }) => {
   } = useSortable({ id, disabled: !canDrag });
 
   const style = {
-    transform: CSS.Transform.toString(transform),
+    // Y축(상하)으로만 움직이도록 X값 제거
+    transform: transform
+      ? CSS.Transform.toString({ ...transform, x: 0 })
+      : undefined,
     transition,
     opacity: isDragging ? 0.5 : 1,
   };
@@ -81,7 +84,7 @@ const AgendaPanel = ({
   onAgendaReorder,
   isOpen,
   onToggle,
-  canManage = false,
+  canManage = true,
 }) => {
   const theme = useTheme();
 
@@ -451,7 +454,7 @@ const AgendaPanel = ({
                       borderRadius: "12px",
                       p: 2,
                       transition: "all 0.2s",
-                      cursor: "pointer",
+                      cursor: canManage ? "pointer" : "default",
                       "&:hover": {
                         bgcolor:
                           agenda.status === "current"
@@ -462,6 +465,11 @@ const AgendaPanel = ({
                         },
                       },
                     }}
+                    onClick={() => {
+                      if (!canManage) return;
+                      const isCompleted = agenda.status === "completed";
+                      onAgendaCheck?.(agenda.id, !isCompleted);
+                    }}
                   >
                     <Stack direction="row" spacing={1.5} alignItems="flex-start">
                       <Box
@@ -469,7 +477,6 @@ const AgendaPanel = ({
                           pt: 0.25,
                           flexShrink: 0,
                           cursor: canManage ? "pointer" : "default",
-                          "&:hover": { opacity: 0.7 },
                         }}
                         onClick={(e) => {
                           e.stopPropagation();

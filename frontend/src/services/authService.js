@@ -1,5 +1,5 @@
 ﻿import apiClient from "../utils/apiClient";
-import { setTokens, clearTokens } from "../utils/authUtils";
+import { setTokens, clearTokens, reissueToken } from "../utils/authUtils";
 
 /**
  * 서버 응답 공통 스펙:
@@ -43,12 +43,7 @@ export const authService = {
 
   // 토큰 재발급
   async reissue() {
-    const res = await apiClient.post("/auth/reissue", null);
-    const accessToken = getAuthHeaderToken(res.headers);
-    if (!accessToken) {
-      throw new Error("재발급 응답 헤더에 accessToken이 없습니다.");
-    }
-    setTokens(accessToken);
+    const accessToken = await reissueToken();
     return { accessToken };
   },
 

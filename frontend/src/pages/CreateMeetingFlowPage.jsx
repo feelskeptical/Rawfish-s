@@ -200,11 +200,49 @@ const CreateMeetingFlowPage = () => {
       const meetingData = await meetingService.createMeeting(meetingPayload);
 
       const meetingResponse = meetingData?.data ?? meetingData;
-      const { meetingId, userId, joinCode, token, roomUrl } = meetingResponse || {};
+      const { meetingId, userId, joinCode, token, roomUrl, meetingStartTime, serverNow, participantType } = meetingResponse || {};
       const meetingCode =
         joinCode || meetingResponse?.roomId || meetingData?.roomId;
 
-      console.log("✅ Meeting created:", { meetingId, userId, joinCode, token: token ? 'present' : 'missing', meetingCode });
+      console.log("✅ Meeting created:", { meetingId, userId, joinCode, token: token ? 'present' : 'missing', meetingCode, meetingStartTime, serverNow });
+
+      // Save meeting session to sessionStorage for recovery on refresh
+      // Store meetingStartTime and timeOffset (not serverNow, to avoid refresh issues)
+      if (meetingStartTime && serverNow) {
+        const parseTimeToTimestamp = (timeStr) => {
+          const now = new Date();
+          const [hours, minutes, secondsWithMs] = timeStr.split(':');
+          const [seconds, ms = '0'] = secondsWithMs.split('.');
+          return new Date(
+            now.getFullYear(),
+            now.getMonth(),
+            now.getDate(),
+            parseInt(hours, 10),
+            parseInt(minutes, 10),
+            parseInt(seconds, 10),
+            parseInt(ms, 10)
+          ).getTime();
+        };
+
+        const meetingStartTimestamp = parseTimeToTimestamp(meetingStartTime);
+        const serverNowTimestamp = parseTimeToTimestamp(serverNow);
+        const clientNowMs = Date.now();
+        const timeOffset = serverNowTimestamp - clientNowMs;
+
+        sessionStorage.setItem('meetingStartTime', meetingStartTimestamp.toString());
+        sessionStorage.setItem('timeOffset', timeOffset.toString());
+        sessionStorage.setItem('meetingCode', meetingCode);
+
+        console.log("💾 Saved to sessionStorage:", {
+          meetingStartTime,
+          serverNow,
+          meetingStartTimestamp: new Date(meetingStartTimestamp).toISOString(),
+          timeOffset: `${timeOffset}ms`,
+          clientNow: new Date(clientNowMs).toISOString()
+        });
+      } else {
+        console.warn("⚠️ meetingStartTime or serverNow missing from response, skipping sessionStorage save");
+      }
 
       const agendaPayload = (agendas || [])
         .map((agenda, index) => {
@@ -241,6 +279,9 @@ const CreateMeetingFlowPage = () => {
           userId,
           token,
           roomUrl,
+          meetingStartTime,
+          serverNow,
+          participantType,
         },
       });
     } catch (err) {
