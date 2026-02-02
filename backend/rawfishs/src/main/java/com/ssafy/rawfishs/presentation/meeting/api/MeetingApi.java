@@ -1,6 +1,7 @@
 package com.ssafy.rawfishs.presentation.meeting.api;
 
 import com.ssafy.rawfishs.application.meeting.dto.MeetingCreateDto;
+import com.ssafy.rawfishs.application.meeting.dto.MeetingHistoryDto;
 import com.ssafy.rawfishs.application.meeting.dto.MeetingJoinDto;
 import com.ssafy.rawfishs.common.auth.security.userdetails.CustomUserDetails;
 import io.swagger.v3.oas.annotations.Operation;
@@ -31,7 +32,7 @@ public interface MeetingApi {
             @RequestBody @Valid MeetingCreateDto.Request request
     );
 
-    @Operation(summary = "Meeting join", description = "참여 코드로 미팅 참여")
+    @Operation(summary = "미팅 참여", description = "참여 코드로 미팅 참여")
     @ApiResponse(responseCode = "200", description = "미팅에 정상적으로 참여 되었습니다.",
             content = @Content(
                     mediaType = MediaType.APPLICATION_JSON_VALUE,
@@ -43,7 +44,7 @@ public interface MeetingApi {
             @RequestParam("code") String joinCode
     );
 
-    @Operation(summary = "Meeting join token", description = "미팅 참여 토큰 발급")
+    @Operation(summary = "미팅 참여 토큰 발급", description = "미팅 참여 토큰 발급")
     @ApiResponse(responseCode = "200", description = "미팅 참여 토큰 발급 완료",
             content = @Content(
                     mediaType = MediaType.APPLICATION_JSON_VALUE,
@@ -55,5 +56,17 @@ public interface MeetingApi {
             @AuthenticationPrincipal CustomUserDetails userDetails,
             @RequestParam("code") String joinCode,
             @RequestBody @Valid MeetingJoinDto.Request request
+    );
+
+    @Operation(summary = "미팅 히스토리", description = "사용자의 회의 기록 조회")
+    @ApiResponse(responseCode = "200", description = "회의 기록 조회 성공",
+            content = @Content(
+                    mediaType = MediaType.APPLICATION_JSON_VALUE,
+                    schema = @Schema(implementation = MeetingHistoryDto.Item.class)
+            )
+    )
+    @GetMapping("/historys")
+    ResponseEntity<?> getMeetingHistory(
+            @AuthenticationPrincipal CustomUserDetails userDetails
     );
 }
