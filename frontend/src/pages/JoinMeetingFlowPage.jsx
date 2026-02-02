@@ -60,10 +60,14 @@ const JoinMeetingFlowPage = () => {
 
   const [errors, setErrors] = useState({});
 
-  // Media settings
-  const [mediaSettings, setMediaSettings] = useState({
-    videoEnabled: true,
-    audioEnabled: true,
+  // Media settings (recover from sessionStorage if available)
+  const [mediaSettings, setMediaSettings] = useState(() => {
+    const savedVideo = sessionStorage.getItem("videoEnabled");
+    const savedAudio = sessionStorage.getItem("audioEnabled");
+    return {
+      videoEnabled: savedVideo !== null ? savedVideo === "true" : true,
+      audioEnabled: savedAudio !== null ? savedAudio === "true" : true,
+    };
   });
 
   // Update nickname when username changes
