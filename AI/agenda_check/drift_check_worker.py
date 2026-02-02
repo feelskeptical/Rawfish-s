@@ -1,4 +1,4 @@
-﻿﻿# --- (기존 import들 그대로) ---
+﻿# --- (기존 import들 그대로) ---
 import asyncio
 import json
 import os
@@ -272,15 +272,15 @@ class DriftCheckWorker:
         self._agenda_stream_last_id = "$"  # "$"면 지금 이후 새 메시지만
 
         # 키
-        self.final_stream_key = f"stt:{meeting_id}:final:stream"
+        self.final_stream_key = f"stt:{meeting_id}:stt:stream"
         # self.rollup_1m_key = f"meeting:{meeting_id}:mem:rollup:1m"
-        self.rollup_5m_key = f"meeting:{meeting_id}:mem:rollup:5m"
+        self.rollup_5m_key = f"meeting:{meeting_id}:mem:rollup_5m"
         self.now_agenda_key   = f"meeting:{meeting_id}:now_agenda"
-        self.agenda_stream_key = f"meeting:{meeting_id}:agenda:stream"  # <-- 추가 :contentReference[oaicite:1]{index=1}
+        self.agenda_stream_key = f"meeting:{meeting_id}:current-agenda"
 
         self.state_key = f"meeting:{meeting_id}:drift:state"
         self.events_channel = f"meeting:{meeting_id}:events"
-        self.events_stream_key = f"meeting:{meeting_id}:drift:events:stream"
+        self.events_stream_key = f"meeting:{meeting_id}:off-topic"
         self.offtopic_stream_key = f"meeting:{meeting_id}:drift:offtopic:stream"
         self.lock_key = f"meeting:{meeting_id}:drift:lock"
 
@@ -400,7 +400,7 @@ class DriftCheckWorker:
                 max_sec = audio_sec
             min_sec = audio_sec
 
-            text = str(fields.get("text", "")).strip()
+            text = str(fields.get("stt", "")).strip()
             if text:
                 lines.append(text)
 
@@ -429,7 +429,7 @@ class DriftCheckWorker:
                     "riskScore": str(payload.get("riskScore", "")),
                     "confidence": str(payload.get("confidence", "")),
                     "reason": str(payload.get("reason", "")),
-                    "message": str(payload.get("message", "")),
+                    "alertMessage": str(payload.get("alertMessage", "")),
                     "currentTopic": str(payload.get("currentTopic", "")),
                     "recoverySuggestion": str(payload.get("recoverySuggestion", "")),
                 }
