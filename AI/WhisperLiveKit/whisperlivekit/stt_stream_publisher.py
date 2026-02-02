@@ -20,7 +20,7 @@ class STTStreamPublisher:
     4) Redis Hash   : final 전용 최신 스냅샷
     """
 
-    def __init__(self, redis_client, meeting_id: str, speaker_id: str = 1, maxlen: int = 20000, finalize_after_sec: float = 1.0):
+    def __init__(self, redis_client, meeting_id: str, speaker_id: str, maxlen: int = 20000, finalize_after_sec: float = 1.0):
         self.redis = redis_client
         self.meeting_id = meeting_id
         self.speaker_id = speaker_id
@@ -44,7 +44,6 @@ class STTStreamPublisher:
         # 추가: final 전용 키
         self.final_stream_key = f"meeting:{meeting_id}:stt:stream"
         self.final_latest_key = f"meeting:{meeting_id}:stt:latest"
-
 
     def _is_status_final(self, status: str) -> bool:
         """
@@ -122,10 +121,10 @@ class STTStreamPublisher:
             speaker = self.speaker_id
             start_cs = to_cs(getattr(seg, "start", 0.0))
             end_cs = to_cs(getattr(seg, "end", 0.0))
-            text = (getattr(seg, "stt", "") or "").strip()
+            text = (getattr(seg, "text", "") or "").strip()
 
-            if speaker == -2:
-                continue
+            # if speaker == -2:
+            #     continue
             if not text:
                 continue
 
@@ -144,6 +143,20 @@ class STTStreamPublisher:
             self._last[key] = (end_cs, text)
             self._pending_ts[key] = now  # 변경 시각 갱신
 
+            # await self.redis.xadd(
+            #     self.stream_key,
+            #     {
+            #         "event": event,
+            #         "meeting_id": self.meeting_id,
+            #         "userId": str(speaker),
+            #         "start_cs": str(start_cs),
+            #         "end_cs": str(end_cs),
+            #         "stt": text,
+            #         "status": status,
+            #     },
+            #     maxlen=self.maxlen,
+            # )
+
             field = f"{speaker}:{start_cs}"
             value = json.dumps(
                 {
@@ -153,7 +166,6 @@ class STTStreamPublisher:
                     "stt": text,
                     "status": status,
                     "ts": int(now),
-                    "spokenAt": int(now),
                 },
                 ensure_ascii=False,
             )
@@ -189,7 +201,7 @@ class STTStreamPublisher:
             self._pending_ts.pop((speaker, start_cs), None)
 
 
-    async def _emit_final_if_new(self, speaker, start_cs: int, end_cs: int, text: str, status: str, now: float):
+    async def _emit_final_if_new(self, speaker: int, start_cs: int, end_cs: int, text: str, status: str, now: float):
         key = (speaker, start_cs)
         prev_final = self._finalized.get(key)
 
@@ -238,29 +250,27 @@ class STTStreamPublisher:
                 {
                     "event": "final",
                     "meeting_id": self.meeting_id,
-                    "userId": str(self.speaker_id),
+                    "userId": str(speaker),
                     "start_cs": str(start_cs),
                     "end_cs": str(end_cs),
                     "stt": chunk,   # ✅ 1~2문장 단위
                     "status": status,
                     "ts": str(int(now)),
-                    "spokenAt": str(int(now)),
                 },
                 maxlen=self.maxlen,
             )
 
 
         # hash에는 최신 스냅샷(full) 유지 (원하면 delta로 바꿔도 됨)
-        field = f"{self.speaker_id}:{start_cs}"
+        field = f"{speaker}:{start_cs}"
         value = json.dumps(
             {
-                "userId": self.speaker_id,
+                "userId": speaker,
                 "start_cs": start_cs,
                 "end_cs": end_cs,
                 "stt": text,   # ✅ 스냅샷은 full 유지
                 "status": status,
                 "ts": int(now),
-                "spokenAt": int(now),
             },
             ensure_ascii=False,
         )

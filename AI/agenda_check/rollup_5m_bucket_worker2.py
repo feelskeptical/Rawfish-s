@@ -6,13 +6,11 @@ import os
 import httpx
 from dataclasses import dataclass
 from typing import List, Tuple, Optional
-from dotenv import load_dotenv
 
 import httpx
 from dotenv import load_dotenv
 from redis.asyncio import Redis
 
-load_dotenv()
 
 from datetime import datetime
 
@@ -361,7 +359,11 @@ class Rollup5mBucketWorker:
 
 
 async def main():
-    redis = Redis(host="localhost", port=6379, decode_responses=False)
+    # redis = Redis(host="localhost", port=6379, decode_responses=False)
+    redis= Redis.from_url(
+    os.environ["REDIS_URL"],
+    decode_responses=False
+    )
     worker = Rollup5mBucketWorker(
         redis,
         meeting_id="dev-meeting",
