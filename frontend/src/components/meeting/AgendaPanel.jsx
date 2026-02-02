@@ -55,7 +55,10 @@ const SortableAgendaItem = ({ id, children, canDrag }) => {
   } = useSortable({ id, disabled: !canDrag });
 
   const style = {
-    transform: CSS.Transform.toString(transform),
+    // Y축(상하)으로만 움직이도록 X값 제거
+    transform: transform
+      ? CSS.Transform.toString({ ...transform, x: 0 })
+      : undefined,
     transition,
     opacity: isDragging ? 0.5 : 1,
   };
@@ -81,7 +84,7 @@ const AgendaPanel = ({
   onAgendaReorder,
   isOpen,
   onToggle,
-  canManage = false,
+  canManage = true,
 }) => {
   const theme = useTheme();
 
