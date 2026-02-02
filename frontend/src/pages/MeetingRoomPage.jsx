@@ -29,17 +29,72 @@ const MeetingRoomPage = () => {
   const { roomId: meetingCode } = useParams();
 
   // Get nickname, media settings, token, meetingId, and userId from router state
+  // If not available (e.g., after refresh), recover from sessionStorage
+  const stateData = location.state || {};
+
+  // Detect page reload (F5, browser refresh)
+  // Browser's History API persists location.state across refreshes,
+  // so we need to detect reload and prioritize sessionStorage values
+  const isPageReload = useMemo(() => {
+    try {
+      const navEntries = performance.getEntriesByType('navigation');
+      return navEntries.length > 0 && navEntries[0].type === 'reload';
+    } catch {
+      return false;
+    }
+  }, []);
+
+  // Recover media settings from sessionStorage (for refresh)
+  const recoveredVideoEnabled = sessionStorage.getItem("videoEnabled");
+  const recoveredAudioEnabled = sessionStorage.getItem("audioEnabled");
+
+  console.log('📦 [MeetingRoom] Recovery check:', {
+    hasLocationState: !!location.state,
+    isPageReload,
+    stateDataKeys: Object.keys(stateData),
+    recoveredVideoEnabled,
+    recoveredAudioEnabled,
+  });
+
+  // On page reload, prioritize sessionStorage values over location.state
+  // because user may have changed settings during the meeting
   const {
     nickname = "Guest",
-    videoEnabled = true,
-    audioEnabled = true,
+    videoEnabled: stateVideoEnabled,
+    audioEnabled: stateAudioEnabled,
     token = null,
     roomUrl = null,
     isHost = false,
     isFirstJoin = false,
     meetingId = null,
     userId = null,
-  } = location.state || {};
+  } = stateData;
+
+  // Determine final media settings:
+  // - On reload: use sessionStorage (reflects user's last settings)
+  // - On fresh navigation: use location.state, fallback to sessionStorage, then defaults
+  const videoEnabled = isPageReload && recoveredVideoEnabled !== null
+    ? recoveredVideoEnabled === "true"
+    : stateVideoEnabled !== undefined
+      ? stateVideoEnabled
+      : recoveredVideoEnabled !== null
+        ? recoveredVideoEnabled === "true"
+        : true;
+
+  const audioEnabled = isPageReload && recoveredAudioEnabled !== null
+    ? recoveredAudioEnabled === "true"
+    : stateAudioEnabled !== undefined
+      ? stateAudioEnabled
+      : recoveredAudioEnabled !== null
+        ? recoveredAudioEnabled === "true"
+        : true;
+
+  console.log('📦 [MeetingRoom] Final media settings:', {
+    videoEnabled,
+    audioEnabled,
+    isPageReload,
+    fromSessionStorage: isPageReload && (recoveredVideoEnabled !== null || recoveredAudioEnabled !== null),
+  });
 
   const [storedMeetingToken] = useState(() => {
     try {
@@ -369,7 +424,11 @@ const MeetingRoomPage = () => {
           token: effectiveMeetingToken ? 'present' : 'missing',
           isHost,
           meetingId: effectiveMeetingId,
-          userId
+          userId,
+          videoEnabled,
+          audioEnabled,
+          recoveredVideoEnabled: sessionStorage.getItem("videoEnabled"),
+          recoveredAudioEnabled: sessionStorage.getItem("audioEnabled"),
         });
 
         // Pass token if available (from meeting creation)
@@ -380,10 +439,15 @@ const MeetingRoomPage = () => {
           audioEnabled,
           effectiveMeetingToken,
         );
+
+        // Save initial media settings to sessionStorage for refresh recovery
+        sessionStorage.setItem("videoEnabled", videoEnabled.toString());
+        sessionStorage.setItem("audioEnabled", audioEnabled.toString());
+        console.log("💾 Saved initial media settings:", { videoEnabled, audioEnabled });
       } catch (error) {
         console.error("Failed to join session:", error);
-        // Navigate back to join page on error
-        navigate("/join", {
+        // Navigate back to join page on error (include meetingCode for easy rejoin)
+        navigate(meetingCode ? `/join/${meetingCode}` : "/join", {
           replace: true,
           state: { error: "Failed to join meeting. Please try again." },
         });
