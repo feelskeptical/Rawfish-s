@@ -41,8 +41,10 @@ class STTStreamPublisher:
 
 
         # 추가: final 전용 키
-        self.final_stream_key = f"stt:{meeting_id}:final:stream"
-        self.final_latest_key = f"stt:{meeting_id}:final:latest"
+        self.final_stream_key = f"meeting:{meeting_id}:stt:stream"
+        self.final_latest_key = f"meeting:{meeting_id}:stt:latest"
+        # self.final_stream_key = f"meeting:stt:final:stream"
+        # self.final_latest_key = f"meeting:stt:final:latest"
 
     def _is_status_final(self, status: str) -> bool:
         """
