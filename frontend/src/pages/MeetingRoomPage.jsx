@@ -1022,7 +1022,7 @@ const MeetingRoomPage = () => {
           onAgendaCheck={handleAgendaToggleCheck}
           onAgendaRemove={handleAgendaRemove}
           onAgendaReorder={handleAgendaReorder}
-          canManage={isHostUser}
+          canManage={false} // TODO: 백엔드 reorder API 완성 후 isHostUser로 변경
         />
 
         <VideoPanel
