@@ -16,6 +16,7 @@ from whisperlivekit.redis_client import RedisClient
 from whisperlivekit.stt_stream_publisher import STTStreamPublisher
 
 # 외부 레디스 연결
+load_dotenv()
 redis_client = redis.from_url(
     os.environ["REDIS_URL"],
     decode_responses=True

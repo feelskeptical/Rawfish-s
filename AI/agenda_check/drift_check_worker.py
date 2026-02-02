@@ -623,7 +623,11 @@ class DriftCheckWorker:
 
 
 async def main():
-    redis = Redis(host="localhost", port=6379, decode_responses=True)
+    # redis = Redis(host="localhost", port=6379, decode_responses=True)
+    redis = Redis.from_url(
+        os.environ["REDIS_URL"],
+        decode_responses=False
+    )
     sensitivity = os.getenv("DRIFT_SENSITIVITY", "medium")
     worker = DriftCheckWorker(
         redis,
