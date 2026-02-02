@@ -451,7 +451,7 @@ const AgendaPanel = ({
                       borderRadius: "12px",
                       p: 2,
                       transition: "all 0.2s",
-                      cursor: "pointer",
+                      cursor: canManage ? "pointer" : "default",
                       "&:hover": {
                         bgcolor:
                           agenda.status === "current"
@@ -462,6 +462,11 @@ const AgendaPanel = ({
                         },
                       },
                     }}
+                    onClick={() => {
+                      if (!canManage) return;
+                      const isCompleted = agenda.status === "completed";
+                      onAgendaCheck?.(agenda.id, !isCompleted);
+                    }}
                   >
                     <Stack direction="row" spacing={1.5} alignItems="flex-start">
                       <Box
@@ -469,7 +474,6 @@ const AgendaPanel = ({
                           pt: 0.25,
                           flexShrink: 0,
                           cursor: canManage ? "pointer" : "default",
-                          "&:hover": { opacity: 0.7 },
                         }}
                         onClick={(e) => {
                           e.stopPropagation();
