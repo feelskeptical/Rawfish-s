@@ -4,6 +4,7 @@
  * Livekit AudioTrack에서 오디오 데이터를 추출하여 AI 서버로 전송합니다.
  * - MediaRecorder 사용 (audio/webm;codecs=opus)
  * - 250ms 간격으로 청크 전송
+ * - VAD(Voice Activity Detection) 적용: 음성 감지 시에만 전송
  * - AI 팀 가이드 스펙 준수
  */
 
@@ -14,21 +15,81 @@ class AudioProcessor {
    * @param {Function} config.onAudioData - 오디오 데이터 콜백 (Blob)
    * @param {Function} config.onError - 에러 콜백
    * @param {number} config.timeslice - 전송 간격 (기본: 250ms)
+   * @param {number} config.vadThreshold - VAD 볼륨 임계값 (0-100, 기본: 5)
+   * @param {number} config.vadHoldTime - 음성 종료 후 유지 시간 (ms, 기본: 300)
    */
   constructor({
     audioTrack,
     onAudioData,
     onError,
-    timeslice = 250
+    timeslice = 250,
+    vadThreshold = 30,
+    vadHoldTime = 300
   }) {
     this.audioTrack = audioTrack;
     this.onAudioData = onAudioData;
     this.onError = onError;
     this.timeslice = timeslice;
+    this.vadThreshold = vadThreshold;
+    this.vadHoldTime = vadHoldTime;
 
     this.mediaRecorder = null;
     this.stream = null;
     this.isRunning = false;
+
+    // VAD 관련
+    this.audioContext = null;
+    this.analyser = null;
+    this.dataArray = null;
+    this.lastVoiceTime = 0;
+    this.isSpeaking = false;
+  }
+
+  /**
+   * 현재 볼륨 레벨 측정 (0-100)
+   * @returns {number}
+   */
+  getVolumeLevel() {
+    if (!this.analyser || !this.dataArray) return 0;
+
+    this.analyser.getByteFrequencyData(this.dataArray);
+    const sum = this.dataArray.reduce((acc, val) => acc + val, 0);
+    const average = sum / this.dataArray.length;
+    return Math.min(100, Math.round(average));
+  }
+
+  /**
+   * VAD 체크: 음성이 감지되었는지 확인
+   * @returns {boolean}
+   */
+  checkVAD() {
+    const volume = this.getVolumeLevel();
+    const now = Date.now();
+
+    // 디버그: 현재 볼륨 레벨 출력 (튜닝 후 제거 가능)
+    if (!this.isSpeaking && volume > 0) {
+      console.log('[AudioProcessor] VAD: current volume:', volume);
+    }
+
+    if (volume >= this.vadThreshold) {
+      this.lastVoiceTime = now;
+      if (!this.isSpeaking) {
+        this.isSpeaking = true;
+        console.log('[AudioProcessor] VAD: Speech started (volume:', volume, ')');
+      }
+      return true;
+    }
+
+    // holdTime 동안은 음성으로 간주 (말 끝나자마자 바로 안 끊김)
+    if (now - this.lastVoiceTime < this.vadHoldTime) {
+      return true;
+    }
+
+    if (this.isSpeaking) {
+      this.isSpeaking = false;
+      console.log('[AudioProcessor] VAD: Speech ended');
+    }
+    return false;
   }
 
   /**
@@ -49,7 +110,20 @@ class AudioProcessor {
 
       this.stream = new MediaStream([mediaStreamTrack]);
 
-      // 2. MIME 타입 결정 (브라우저 호환성)
+      // 2. VAD용 AudioContext 및 AnalyserNode 설정
+      this.audioContext = new (window.AudioContext || window.webkitAudioContext)();
+      this.analyser = this.audioContext.createAnalyser();
+      this.analyser.fftSize = 256;
+      this.analyser.smoothingTimeConstant = 0.8;
+      this.dataArray = new Uint8Array(this.analyser.frequencyBinCount);
+
+      const source = this.audioContext.createMediaStreamSource(this.stream);
+      source.connect(this.analyser);
+      // analyser는 destination에 연결하지 않음 (소리 출력 X, 분석만)
+
+      console.log('[AudioProcessor] VAD initialized (threshold:', this.vadThreshold, ', holdTime:', this.vadHoldTime, 'ms)');
+
+      // 3. MIME 타입 결정 (브라우저 호환성)
       let mimeType = 'audio/webm;codecs=opus';
       if (!MediaRecorder.isTypeSupported(mimeType)) {
         mimeType = 'audio/webm';
@@ -63,27 +137,26 @@ class AudioProcessor {
 
       console.log('[AudioProcessor] Using MIME type:', mimeType);
 
-      // 3. MediaRecorder 생성
+      // 4. MediaRecorder 생성
       this.mediaRecorder = new MediaRecorder(this.stream, { mimeType });
 
-      // 4. 데이터 이벤트 핸들러
+      // 5. 데이터 이벤트 핸들러 (VAD 적용)
       this.mediaRecorder.ondataavailable = async (event) => {
-        console.log('[AudioProcessor] ondataavailable:', {
-          size: event.data.size,
-          type: event.data.type,
-          isRunning: this.isRunning
-        });
-
         if (event.data.size > 0 && this.isRunning) {
-          try {
-            // Blob을 ArrayBuffer로 변환하여 전송
-            const arrayBuffer = await event.data.arrayBuffer();
-            console.log('[AudioProcessor] Sending audio chunk:', arrayBuffer.byteLength, 'bytes');
-            this.onAudioData(arrayBuffer);
-          } catch (error) {
-            console.error('[AudioProcessor] Data processing error:', error);
-            this.onError?.(error);
+          // VAD 체크: 음성이 감지될 때만 전송
+          const hasVoice = this.checkVAD();
+
+          if (hasVoice) {
+            try {
+              const arrayBuffer = await event.data.arrayBuffer();
+              console.log('[AudioProcessor] Sending audio chunk:', arrayBuffer.byteLength, 'bytes (voice detected)');
+              this.onAudioData(arrayBuffer);
+            } catch (error) {
+              console.error('[AudioProcessor] Data processing error:', error);
+              this.onError?.(error);
+            }
           }
+          // 음성 없으면 전송하지 않음 (네트워크 절약)
         }
       };
 
@@ -129,8 +202,24 @@ class AudioProcessor {
       this.mediaRecorder = null;
     }
 
+    // AudioContext 정리 (VAD)
+    if (this.audioContext && this.audioContext.state !== 'closed') {
+      try {
+        this.audioContext.close();
+      } catch (error) {
+        console.error('[AudioProcessor] Error closing AudioContext:', error);
+      }
+    }
+    this.audioContext = null;
+    this.analyser = null;
+    this.dataArray = null;
+
     // Stream은 정리하지 않음 (LiveKit에서 관리)
     this.stream = null;
+
+    // VAD 상태 초기화
+    this.lastVoiceTime = 0;
+    this.isSpeaking = false;
 
     console.log('[AudioProcessor] Stopped');
   }
