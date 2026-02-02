@@ -71,7 +71,7 @@ class AiTranscriptionClient {
 
       this.websocket.onopen = () => {
         this.isConnected = true;
-        console.log(`[AI STT] Connected`);
+        console.log('[AI STT] Connected');
         this.onConnected?.();
       };
 
@@ -110,7 +110,6 @@ class AiTranscriptionClient {
           }, this.reconnectDelay);
         }
       };
-
     } catch (error) {
       console.error('[AI STT] Connect error:', error);
       this.onError?.(error);

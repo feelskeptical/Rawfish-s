@@ -29,15 +29,22 @@ class LiveKitService {
    */
   async connectToRoom(url, token, options = {}) {
     try {
-      if (!this.room) {
-        this.room = new Room({
-          adaptiveStream: true,
-          dynacast: true,
-          videoCaptureDefaults: {
-            resolution: VideoPresets.h720.resolution,
-          },
-        });
+      // Always create a new Room instance to avoid race conditions with disconnect
+      // (HMR reload can cause disconnect and connect to race)
+      if (this.room) {
+        try {
+          await this.room.disconnect();
+        } catch (e) {
+          // Ignore disconnect errors
+        }
       }
+      this.room = new Room({
+        adaptiveStream: true,
+        dynacast: true,
+        videoCaptureDefaults: {
+          resolution: VideoPresets.h720.resolution,
+        },
+      });
 
       // Get TURN credentials from Metered.ca
       const iceServers = await getTurnCredentials();
@@ -79,6 +86,7 @@ class LiveKitService {
 
   /**
    * Create and publish local tracks (audio and video)
+   * Always creates tracks but mutes them if disabled (for faster participant detection)
    * @param {boolean} audioEnabled - Enable audio
    * @param {boolean} videoEnabled - Enable video
    * @param {string} audioDeviceId - Audio device ID
@@ -92,42 +100,57 @@ class LiveKitService {
     videoDeviceId = undefined
   ) {
     try {
+      console.log('🎬 [LiveKitService] createAndPublishLocalTracks called:', {
+        audioEnabled,
+        videoEnabled,
+        audioDeviceId,
+        videoDeviceId,
+      });
+
       if (!this.room) {
         throw new Error('Room not connected');
       }
 
       const tracks = [];
 
-      // Create video track
-      if (videoEnabled) {
-        try {
-          const videoTrack = await createLocalVideoTrack({
-            deviceId: videoDeviceId,
-            resolution: VideoPresets.h720.resolution,
-          });
-          this.localVideoTrack = videoTrack;
-          tracks.push(videoTrack);
-        } catch (videoError) {
-          console.error('❌ Failed to create video track:', videoError);
-          // Continue without video
+      // Always create video track (mute if disabled) for faster participant detection
+      try {
+        const videoTrack = await createLocalVideoTrack({
+          deviceId: videoDeviceId,
+          resolution: VideoPresets.h720.resolution,
+        });
+        this.localVideoTrack = videoTrack;
+        tracks.push(videoTrack);
+
+        // Mute if video is disabled
+        if (!videoEnabled) {
+          await videoTrack.mute();
+          console.log('📹 Video track created but muted');
         }
+      } catch (videoError) {
+        console.error('❌ Failed to create video track:', videoError);
+        // Continue without video
       }
 
-      // Create audio track with noise suppression
-      if (audioEnabled) {
-        try {
-          const audioTrack = await createLocalAudioTrack({
-            deviceId: audioDeviceId,
-            echoCancellation: true,       // 에코 제거
-            noiseSuppression: true,       // 노이즈 억제 (Krisp처럼)
-            autoGainControl: true,        // 자동 볼륨 조절
-          });
-          this.localAudioTrack = audioTrack;
-          tracks.push(audioTrack);
-        } catch (audioError) {
-          console.error('❌ Failed to create audio track:', audioError);
-          // Continue without audio
+      // Always create audio track (mute if disabled) for faster participant detection
+      try {
+        const audioTrack = await createLocalAudioTrack({
+          deviceId: audioDeviceId,
+          echoCancellation: true,       // 에코 제거
+          noiseSuppression: true,       // 노이즈 억제 (Krisp처럼)
+          autoGainControl: true,        // 자동 볼륨 조절
+        });
+        this.localAudioTrack = audioTrack;
+        tracks.push(audioTrack);
+
+        // Mute if audio is disabled
+        if (!audioEnabled) {
+          await audioTrack.mute();
+          console.log('🎤 Audio track created but muted');
         }
+      } catch (audioError) {
+        console.error('❌ Failed to create audio track:', audioError);
+        // Continue without audio
       }
 
       // Publish tracks
@@ -630,6 +653,12 @@ class LiveKitService {
     }
     if (eventHandlers.localTrackUnpublished) {
       this.room.on(RoomEvent.LocalTrackUnpublished, eventHandlers.localTrackUnpublished);
+    }
+    if (eventHandlers.trackMuted) {
+      this.room.on(RoomEvent.TrackMuted, eventHandlers.trackMuted);
+    }
+    if (eventHandlers.trackUnmuted) {
+      this.room.on(RoomEvent.TrackUnmuted, eventHandlers.trackUnmuted);
     }
   }
 }
