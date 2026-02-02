@@ -3,8 +3,16 @@
 // MeetingRoomPage.jsx
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useLocation, useNavigate, useParams } from "react-router-dom";
-import { Box, CircularProgress, Alert, Snackbar } from "@mui/material";
+import {
+  Box,
+  CircularProgress,
+  Alert,
+  IconButton,
+  Typography,
+  Portal,
+} from "@mui/material";
 import { useTheme, alpha } from "@mui/material/styles";
+import { AlertTriangle, CheckCircle2, Info, X, XCircle } from "lucide-react";
 import ViewingArea from "../components/meeting/ViewingArea";
 import AgendaPanel from "../components/meeting/AgendaPanel";
 import VideoPanel from "../components/meeting/VideoPanel";
@@ -37,13 +45,17 @@ const MeetingRoomPage = () => {
   const stateData = location.state || {};
 
   // Recover media settings from sessionStorage (for refresh)
-  const recoveredVideoEnabled = sessionStorage.getItem('videoEnabled');
-  const recoveredAudioEnabled = sessionStorage.getItem('audioEnabled');
+  const recoveredVideoEnabled = sessionStorage.getItem("videoEnabled");
+  const recoveredAudioEnabled = sessionStorage.getItem("audioEnabled");
 
   const {
     nickname = "Guest",
-    videoEnabled = recoveredVideoEnabled !== null ? recoveredVideoEnabled === 'true' : true,
-    audioEnabled = recoveredAudioEnabled !== null ? recoveredAudioEnabled === 'true' : true,
+    videoEnabled = recoveredVideoEnabled !== null
+      ? recoveredVideoEnabled === "true"
+      : true,
+    audioEnabled = recoveredAudioEnabled !== null
+      ? recoveredAudioEnabled === "true"
+      : true,
     token = null,
     roomUrl = null,
     isHost = false,
@@ -78,7 +90,10 @@ const MeetingRoomPage = () => {
     try {
       return sessionStorage.getItem("participantType");
     } catch (error) {
-      console.warn("Failed to read participantType from sessionStorage:", error);
+      console.warn(
+        "Failed to read participantType from sessionStorage:",
+        error,
+      );
       return null;
     }
   });
@@ -87,25 +102,27 @@ const MeetingRoomPage = () => {
   // Validate meeting access - redirect if accessed directly without proper flow
   useEffect(() => {
     // If no location.state, user accessed URL directly (not through join flow)
-    const hasValidEntry = location.state && (location.state.token || location.state.meetingId);
+    const hasValidEntry =
+      location.state && (location.state.token || location.state.meetingId);
 
     // Check if recovery data matches current meeting code
-    const storedCode = sessionStorage.getItem('meetingCode');
-    const hasMatchingRecoveryData = storedCode === meetingCode &&
-      sessionStorage.getItem('meetingToken') &&
-      sessionStorage.getItem('meetingId');
+    const storedCode = sessionStorage.getItem("meetingCode");
+    const hasMatchingRecoveryData =
+      storedCode === meetingCode &&
+      sessionStorage.getItem("meetingToken") &&
+      sessionStorage.getItem("meetingId");
 
     if (!hasValidEntry && !hasMatchingRecoveryData) {
-      console.warn('⚠️ No valid meeting entry found, redirecting to join page');
+      console.warn("⚠️ No valid meeting entry found, redirecting to join page");
       // Clean up any stale data before redirect
-      sessionStorage.removeItem('meetingStartTime');
-      sessionStorage.removeItem('timeOffset');
-      sessionStorage.removeItem('meetingToken');
-      sessionStorage.removeItem('meetingId');
-      sessionStorage.removeItem('meetingCode');
-      sessionStorage.removeItem('participantType');
-      sessionStorage.removeItem('videoEnabled');
-      sessionStorage.removeItem('audioEnabled');
+      sessionStorage.removeItem("meetingStartTime");
+      sessionStorage.removeItem("timeOffset");
+      sessionStorage.removeItem("meetingToken");
+      sessionStorage.removeItem("meetingId");
+      sessionStorage.removeItem("meetingCode");
+      sessionStorage.removeItem("participantType");
+      sessionStorage.removeItem("videoEnabled");
+      sessionStorage.removeItem("audioEnabled");
       navigate(`/join/${meetingCode}`, { replace: true });
     }
   }, [location.state, meetingCode, navigate]);
@@ -130,19 +147,19 @@ const MeetingRoomPage = () => {
   const [screenSharerId, setScreenSharerId] = useState(null);
   const [meetingInfoOpen, setMeetingInfoOpen] = useState(false);
   const [deviceSettingsOpen, setDeviceSettingsOpen] = useState(false);
-  const [showInviteModal, setShowInviteModal] = useState(Boolean(isHost && isFirstJoin));
+  const [showInviteModal, setShowInviteModal] = useState(
+    Boolean(isHost && isFirstJoin),
+  );
   const [availableDevices, setAvailableDevices] = useState({
     videoDevices: [],
     audioDevices: [],
   });
 
-  const [inviteToastOpen, setInviteToastOpen] = useState(false);
-  const [errorToast, setErrorToast] = useState({
-    open: false,
-    message: "",
-    severity: "warning",
-  });
-  const lastToastMessageRef = useRef("");
+  const [toasts, setToasts] = useState([]);
+  const toastTimersRef = useRef(new Map());
+  const lastToastMessageRef = useRef({ message: "", at: 0 });
+  const TOAST_DURATION_MS = 7000;
+  const TOAST_MAX_VISIBLE = 4;
 
   const [isAgendaOpen, setIsAgendaOpen] = useState(true);
   const [isSidePanelOpen, setIsSidePanelOpen] = useState(true);
@@ -181,10 +198,7 @@ const MeetingRoomPage = () => {
   }, [sessionState.isConnected, mediaDevice.audioEnabled]);
 
   // ✅ AI 전사 Hook 사용 (speaker_id + meeting_id 전달)
-  const {
-    isConnected: isAiConnected,
-    error: aiError
-  } = useAiTranscription({
+  const { isConnected: isAiConnected, error: aiError } = useAiTranscription({
     aiServerUrl: import.meta.env.VITE_AI_SERVER_URL,
     speakerId: userId || localUserId,
     meetingId: effectiveMeetingId,
@@ -194,11 +208,51 @@ const MeetingRoomPage = () => {
     meetingStartTime: meetingStartRef.current,
   });
 
-  const showToast = useCallback((message, severity = "warning") => {
-    if (!message) return;
-    if (lastToastMessageRef.current === message) return;
-    lastToastMessageRef.current = message;
-    setErrorToast({ open: true, message, severity });
+  const removeToast = useCallback((id) => {
+    setToasts((prev) => prev.filter((toast) => toast.id !== id));
+    const timer = toastTimersRef.current.get(id);
+    if (timer) {
+      clearTimeout(timer);
+      toastTimersRef.current.delete(id);
+    }
+  }, []);
+
+  const showToast = useCallback(
+    (message, severity = "warning") => {
+      if (!message) return;
+      const now = Date.now();
+      const last = lastToastMessageRef.current;
+      if (last.message === message && now - last.at < 1500) return;
+      lastToastMessageRef.current = { message, at: now };
+
+      const id = `${now}-${Math.random().toString(16).slice(2)}`;
+      setToasts((prev) => {
+        const next = [...prev, { id, message, severity }];
+        if (next.length > TOAST_MAX_VISIBLE) {
+          const overflow = next.length - TOAST_MAX_VISIBLE;
+          const removed = next.splice(0, overflow);
+          removed.forEach((toast) => {
+            const timer = toastTimersRef.current.get(toast.id);
+            if (timer) {
+              clearTimeout(timer);
+              toastTimersRef.current.delete(toast.id);
+            }
+          });
+        }
+        return next;
+      });
+
+      const timer = setTimeout(() => removeToast(id), TOAST_DURATION_MS);
+      toastTimersRef.current.set(id, timer);
+    },
+    [removeToast],
+  );
+
+  useEffect(() => {
+    return () => {
+      toastTimersRef.current.forEach((timer) => clearTimeout(timer));
+      toastTimersRef.current.clear();
+    };
   }, []);
 
   const cleanupMediaElements = useCallback(() => {
@@ -226,23 +280,23 @@ const MeetingRoomPage = () => {
    */
   const cleanupMeetingData = useCallback(() => {
     // Clean up sessionStorage - meeting-specific data
-    sessionStorage.removeItem('meetingStartTime');
-    sessionStorage.removeItem('timeOffset');
-    sessionStorage.removeItem('meetingToken');
-    sessionStorage.removeItem('meetingId');
-    sessionStorage.removeItem('meetingCode');
-    sessionStorage.removeItem('participantType');
-    sessionStorage.removeItem('videoEnabled');
-    sessionStorage.removeItem('audioEnabled');
+    sessionStorage.removeItem("meetingStartTime");
+    sessionStorage.removeItem("timeOffset");
+    sessionStorage.removeItem("meetingToken");
+    sessionStorage.removeItem("meetingId");
+    sessionStorage.removeItem("meetingCode");
+    sessionStorage.removeItem("participantType");
+    sessionStorage.removeItem("videoEnabled");
+    sessionStorage.removeItem("audioEnabled");
 
     // For guest users, also clean up accessToken from sessionStorage
     // (Logged-in users keep their auth token in localStorage)
     if (!isAuthenticated) {
-      sessionStorage.removeItem('accessToken');
-      console.log('🧹 Guest user: cleared meeting tokens from sessionStorage');
+      sessionStorage.removeItem("accessToken");
+      console.log("🧹 Guest user: cleared meeting tokens from sessionStorage");
     }
 
-    console.log('🧹 Cleaned up meeting data from sessionStorage');
+    console.log("🧹 Cleaned up meeting data from sessionStorage");
   }, [isAuthenticated]);
 
   const handleMeetingEnd = useCallback(async () => {
@@ -256,10 +310,22 @@ const MeetingRoomPage = () => {
     if (!isHostUser) {
       await new Promise((resolve) => setTimeout(resolve, 600));
     }
-    navigate("/summary", {
-      state: { roomId: meetingId || meetingCode },
-    });
-  }, [cleanupMeetingData, finalizeLeaveSession, navigate, meetingId, meetingCode, isHostUser, showToast]);
+    if (isHostUser) {
+      navigate(`/meeting/${meetingCode}/end`);
+    } else {
+      navigate("/summary", {
+        state: { roomId: meetingId || meetingCode },
+      });
+    }
+  }, [
+    cleanupMeetingData,
+    finalizeLeaveSession,
+    navigate,
+    meetingId,
+    meetingCode,
+    isHostUser,
+    showToast,
+  ]);
 
   const meetingWsAuthToken = useMemo(() => {
     const accessToken = getAccessToken();
@@ -271,13 +337,22 @@ const MeetingRoomPage = () => {
   }, [wsBaseUrl, effectiveMeetingId, meetingWsAuthToken]);
 
   useEffect(() => {
-    console.log("[MeetingRoom] WS auth token present:", Boolean(meetingWsAuthToken), {
-      meetingId: effectiveMeetingId,
-      hasMeetingToken: Boolean(effectiveMeetingToken),
-      hasAccessToken: Boolean(getAccessToken()),
-      isMeetingWsEnabled,
-    });
-  }, [meetingWsAuthToken, effectiveMeetingId, effectiveMeetingToken, isMeetingWsEnabled]);
+    console.log(
+      "[MeetingRoom] WS auth token present:",
+      Boolean(meetingWsAuthToken),
+      {
+        meetingId: effectiveMeetingId,
+        hasMeetingToken: Boolean(effectiveMeetingToken),
+        hasAccessToken: Boolean(getAccessToken()),
+        isMeetingWsEnabled,
+      },
+    );
+  }, [
+    meetingWsAuthToken,
+    effectiveMeetingId,
+    effectiveMeetingToken,
+    isMeetingWsEnabled,
+  ]);
 
   const {
     isConnected: isMeetingWsConnected,
@@ -313,17 +388,26 @@ const MeetingRoomPage = () => {
   // ✅ AI 전사 연결 상태 로깅 (에러 발생 시에만)
   useEffect(() => {
     if (aiError) {
-      console.log('[MeetingRoom] AI Transcription Error:', {
+      console.log("[MeetingRoom] AI Transcription Error:", {
         enabled: isAiTranscriptionEnabled,
         connected: isAiConnected,
         audioTrack: !!localAudioTrack,
         userId: userId || localUserId,
         meetingId: effectiveMeetingId,
         meetingCode,
-        error: aiError
+        error: aiError,
       });
     }
-  }, [aiError, isAiTranscriptionEnabled, isAiConnected, localAudioTrack, localUserId, userId, effectiveMeetingId, meetingCode]);
+  }, [
+    aiError,
+    isAiTranscriptionEnabled,
+    isAiConnected,
+    localAudioTrack,
+    localUserId,
+    userId,
+    effectiveMeetingId,
+    meetingCode,
+  ]);
 
   useEffect(() => {
     if (!meetingWsError) return;
@@ -357,7 +441,10 @@ const MeetingRoomPage = () => {
       sent: ok,
     });
     if (ok === false) {
-      showToast("회의 종료 신호 전송에 실패했습니다. 연결 상태를 확인해주세요.", "warning");
+      showToast(
+        "회의 종료 신호 전송에 실패했습니다. 연결 상태를 확인해주세요.",
+        "warning",
+      );
     }
   }, [isMeetingWsConnected, endMeeting, showToast, meetingId, meetingCode]);
 
@@ -387,12 +474,12 @@ const MeetingRoomPage = () => {
     const parseTime = (timeValue) => {
       if (!timeValue) return null;
       // If already a number (timestamp), return as is
-      if (typeof timeValue === 'number') return timeValue;
+      if (typeof timeValue === "number") return timeValue;
 
       // Otherwise parse time string
       const today = new Date();
-      const [hours, minutes, secondsWithMs] = timeValue.split(':');
-      const [seconds, ms = '0'] = secondsWithMs.split('.');
+      const [hours, minutes, secondsWithMs] = timeValue.split(":");
+      const [seconds, ms = "0"] = secondsWithMs.split(".");
       return new Date(
         today.getFullYear(),
         today.getMonth(),
@@ -400,16 +487,16 @@ const MeetingRoomPage = () => {
         parseInt(hours, 10),
         parseInt(minutes, 10),
         parseInt(seconds, 10),
-        parseInt(ms, 10)
+        parseInt(ms, 10),
       ).getTime();
     };
 
     // Try to get meeting start time from props first, then from sessionStorage
-    const recoveredMeetingStartTime = sessionStorage.getItem('meetingStartTime')
-      ? parseInt(sessionStorage.getItem('meetingStartTime'), 10)
+    const recoveredMeetingStartTime = sessionStorage.getItem("meetingStartTime")
+      ? parseInt(sessionStorage.getItem("meetingStartTime"), 10)
       : null;
-    const recoveredTimeOffset = sessionStorage.getItem('timeOffset')
-      ? parseInt(sessionStorage.getItem('timeOffset'), 10)
+    const recoveredTimeOffset = sessionStorage.getItem("timeOffset")
+      ? parseInt(sessionStorage.getItem("timeOffset"), 10)
       : null;
 
     const startTime = parseTime(meetingStartTime) || recoveredMeetingStartTime;
@@ -421,7 +508,7 @@ const MeetingRoomPage = () => {
     // Otherwise calculate from serverNow (first join)
     if (recoveredTimeOffset !== null) {
       setTimeOffset(recoveredTimeOffset);
-      console.log('⏰ Time sync (recovered):', {
+      console.log("⏰ Time sync (recovered):", {
         meetingStartTime: new Date(startTime).toLocaleTimeString(),
         recoveredOffset: recoveredTimeOffset,
         offsetSeconds: (recoveredTimeOffset / 1000).toFixed(2),
@@ -432,15 +519,18 @@ const MeetingRoomPage = () => {
       const calculatedOffset = serverNowMs - clientNowMs;
 
       setTimeOffset(calculatedOffset);
-      console.log('⏰ Time sync (calculated):', {
+      console.log("⏰ Time sync (calculated):", {
         meetingStartTime: new Date(startTime).toLocaleTimeString(),
-        serverNow: typeof serverNow === 'number' ? new Date(serverNow).toLocaleTimeString() : serverNow,
+        serverNow:
+          typeof serverNow === "number"
+            ? new Date(serverNow).toLocaleTimeString()
+            : serverNow,
         clientNow: new Date(clientNowMs).toISOString(),
         offset: calculatedOffset,
         offsetSeconds: (calculatedOffset / 1000).toFixed(2),
       });
     } else {
-      console.warn('⚠️ No timeOffset or serverNow available, using 0 offset');
+      console.warn("⚠️ No timeOffset or serverNow available, using 0 offset");
       setTimeOffset(0);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -478,11 +568,18 @@ const MeetingRoomPage = () => {
 
   // Validate meeting code format (8 characters, not a route keyword)
   useEffect(() => {
-    if (!meetingCode || meetingCode.length !== 8 || meetingCode === 'join' || meetingCode === 'end') {
-      console.error('Invalid meeting code:', meetingCode);
-      navigate('/join', {
+    if (
+      !meetingCode ||
+      meetingCode.length !== 8 ||
+      meetingCode === "join" ||
+      meetingCode === "end"
+    ) {
+      console.error("Invalid meeting code:", meetingCode);
+      navigate("/join", {
         replace: true,
-        state: { error: 'Invalid meeting code. Please enter a valid 8-character code.' }
+        state: {
+          error: "Invalid meeting code. Please enter a valid 8-character code.",
+        },
       });
     }
   }, []); // Run only once on mount
@@ -490,7 +587,12 @@ const MeetingRoomPage = () => {
   // OpenVidu session management
   useEffect(() => {
     // Skip if invalid meeting code
-    if (!meetingCode || meetingCode.length !== 8 || meetingCode === 'join' || meetingCode === 'end') {
+    if (
+      !meetingCode ||
+      meetingCode.length !== 8 ||
+      meetingCode === "join" ||
+      meetingCode === "end"
+    ) {
       return;
     }
 
@@ -499,10 +601,10 @@ const MeetingRoomPage = () => {
         console.log("🔹 [MeetingRoom] initSession called:", {
           meetingCode,
           nickname,
-          token: effectiveMeetingToken ? 'present' : 'missing',
+          token: effectiveMeetingToken ? "present" : "missing",
           isHost,
           meetingId: effectiveMeetingId,
-          userId
+          userId,
         });
 
         // Pass token if available (from meeting creation)
@@ -643,23 +745,26 @@ const MeetingRoomPage = () => {
     return true;
   }, [isMeetingWsConnected]);
 
-  const handleAgendaAdd = useCallback((agendaInput) => {
-    if (!isHostUser) return;
-    if (!guardMeetingWs()) return;
+  const handleAgendaAdd = useCallback(
+    (agendaInput) => {
+      if (!isHostUser) return;
+      if (!guardMeetingWs()) return;
 
-    const title = String(agendaInput?.title || "새 안건").trim() || "새 안건";
-    const rawMinutes = String(agendaInput?.estimatedMinutes ?? "");
-    const minutesMatch = rawMinutes.match(/\d+/);
-    const estimatedMinutes = minutesMatch ? Number(minutesMatch[0]) : 5;
+      const title = String(agendaInput?.title || "새 안건").trim() || "새 안건";
+      const rawMinutes = String(agendaInput?.estimatedMinutes ?? "");
+      const minutesMatch = rawMinutes.match(/\d+/);
+      const estimatedMinutes = minutesMatch ? Number(minutesMatch[0]) : 5;
 
-    agendaAdd?.({
-      title,
-      sortOrder: (agendas?.length || 0) + 1,
-      estimatedMinutes,
-    });
+      agendaAdd?.({
+        title,
+        sortOrder: (agendas?.length || 0) + 1,
+        estimatedMinutes,
+      });
 
-    agendaSync?.();
-  }, [isHostUser, guardMeetingWs, agendaAdd, agendaSync, agendas]);
+      agendaSync?.();
+    },
+    [isHostUser, guardMeetingWs, agendaAdd, agendaSync, agendas],
+  );
 
   const handleAgendaEdit = useCallback(
     (agenda) => {
@@ -718,25 +823,19 @@ const MeetingRoomPage = () => {
       setIsQueueRequested(true);
     }
     getQueue?.();
-  }, [
-    guardMeetingWs,
-    isQueueRequested,
-    enqueue,
-    dequeue,
-    getQueue,
-  ]);
+  }, [guardMeetingWs, isQueueRequested, enqueue, dequeue, getQueue]);
 
   // Handle media toggle (save to sessionStorage for refresh recovery)
   const handleMicToggle = () => {
     const newState = !mediaDevice.audioEnabled;
     toggleMicrophone(newState);
-    sessionStorage.setItem('audioEnabled', newState.toString());
+    sessionStorage.setItem("audioEnabled", newState.toString());
   };
 
   const handleCameraToggle = () => {
     const newState = !mediaDevice.videoEnabled;
     toggleCamera(newState);
-    sessionStorage.setItem('videoEnabled', newState.toString());
+    sessionStorage.setItem("videoEnabled", newState.toString());
   };
 
   const handleScreenShareToggle = async () => {
@@ -754,7 +853,7 @@ const MeetingRoomPage = () => {
         }
       }
     } catch (error) {
-      console.error('Failed to toggle screen share:', error);
+      console.error("Failed to toggle screen share:", error);
       // Reset state on error
       setIsScreenSharing(false);
       setScreenSharerId(null);
@@ -766,12 +865,14 @@ const MeetingRoomPage = () => {
     // Check if any participant is sharing screen by checking LiveKit participants
     let foundScreenShare = false;
 
-    participants.forEach(participant => {
-      const livekitParticipant = livekitService.getParticipantBySid(participant.id);
+    participants.forEach((participant) => {
+      const livekitParticipant = livekitService.getParticipantBySid(
+        participant.id,
+      );
       if (livekitParticipant && livekitParticipant.videoTrackPublications) {
         // Check if participant has screen share track
-        livekitParticipant.videoTrackPublications.forEach(publication => {
-          if (publication.source === 'screen_share') {
+        livekitParticipant.videoTrackPublications.forEach((publication) => {
+          if (publication.source === "screen_share") {
             foundScreenShare = true;
             setIsScreenSharing(true);
             setScreenSharerId(participant.id);
@@ -806,9 +907,10 @@ const MeetingRoomPage = () => {
     try {
       const inviteLink = `${window.location.origin}/join?code=${meetingCode}`;
       await navigator.clipboard.writeText(inviteLink);
-      setInviteToastOpen(true);
+      showToast("초대 링크가 복사되었습니다.", "success");
     } catch (error) {
       console.error("Failed to copy invite link:", error);
+      showToast("초대 링크 복사에 실패했습니다.", "error");
     }
   };
 
@@ -1001,57 +1103,104 @@ const MeetingRoomPage = () => {
         title="회의 초대"
       />
 
-      <Snackbar
-        open={errorToast.open}
-        autoHideDuration={4000}
-        onClose={() =>
-          setErrorToast((prev) => ({
-            ...prev,
-            open: false,
-          }))
-        }
-        anchorOrigin={{ vertical: "top", horizontal: "center" }}
-      >
-        <Alert
-          severity={errorToast.severity}
-          onClose={() =>
-            setErrorToast((prev) => ({
-              ...prev,
-              open: false,
-            }))
-          }
+      <Portal>
+        <Box
           sx={{
-            width: "100%",
-            bgcolor: theme.palette.background.paper,
-            color: theme.palette.text.primary,
-            border: `1px solid ${theme.palette.border.primary}`,
-            boxShadow: `0 8px 24px ${alpha(theme.palette.common.black, 0.35)}`,
-            opacity: 0.98,
+            position: "fixed",
+            top: 16,
+            right: 16,
+            display: "flex",
+            flexDirection: "column",
+            gap: 1.5,
+            width: "min(92vw, 380px)",
+            zIndex: 2000,
           }}
         >
-          {errorToast.message}
-        </Alert>
-      </Snackbar>
+          {toasts.map((toast) => {
+            const meta =
+              toast.severity === "success"
+                ? {
+                    label: "성공",
+                    color: theme.palette.success.main,
+                    icon: <CheckCircle2 size={18} />,
+                  }
+                : toast.severity === "error"
+                  ? {
+                      label: "오류",
+                      color: theme.palette.error.main,
+                      icon: <XCircle size={18} />,
+                    }
+                  : toast.severity === "warning"
+                    ? {
+                        label: "주의",
+                        color: theme.palette.warning.main,
+                        icon: <AlertTriangle size={18} />,
+                      }
+                    : {
+                        label: "알림",
+                        color: theme.palette.info.main,
+                        icon: <Info size={18} />,
+                      };
 
-      <Snackbar
-        open={inviteToastOpen}
-        autoHideDuration={2000}
-        onClose={() => setInviteToastOpen(false)}
-        message="초대 링크가 복사되었습니다."
-        anchorOrigin={{ vertical: "bottom", horizontal: "center" }}
-        ContentProps={{
-          sx: {
-            bgcolor: theme.palette.background.paper,
-            color: theme.palette.text.primary,
-            border: `1px solid ${theme.palette.border.primary}`,
-            boxShadow: `0 8px 24px ${alpha(theme.palette.common.black, 0.35)}`,
-            opacity: 0.98,
-          },
-        }}
-      />
+            return (
+              <Box
+                key={toast.id}
+                role="status"
+                aria-live="polite"
+                sx={{
+                  display: "flex",
+                  alignItems: "flex-start",
+                  gap: 1.5,
+                  px: 2,
+                  py: 1.5,
+                  borderRadius: 2,
+                  border: `1px solid ${alpha(meta.color, 0.35)}`,
+                  bgcolor: theme.palette.background.paper,
+                  boxShadow: `0 10px 28px ${alpha(theme.palette.common.black, 0.28)}`,
+                  borderLeft: `4px solid ${meta.color}`,
+                }}
+              >
+                <Box sx={{ color: meta.color, mt: 0.2 }}>{meta.icon}</Box>
+                <Box sx={{ flex: 1, minWidth: 0 }}>
+                  <Typography
+                    sx={{
+                      fontSize: "12px",
+                      fontWeight: 700,
+                      color: meta.color,
+                      letterSpacing: "0.3px",
+                      mb: 0.25,
+                    }}
+                  >
+                    {meta.label}
+                  </Typography>
+                  <Typography
+                    sx={{
+                      fontSize: "14px",
+                      lineHeight: 1.4,
+                      color: theme.palette.text.primary,
+                      wordBreak: "break-word",
+                    }}
+                  >
+                    {toast.message}
+                  </Typography>
+                </Box>
+                <IconButton
+                  size="small"
+                  onClick={() => removeToast(toast.id)}
+                  sx={{
+                    color: theme.palette.text.secondary,
+                    mt: -0.5,
+                  }}
+                >
+                  <X size={16} />
+                </IconButton>
+              </Box>
+            );
+          })}
+        </Box>
+      </Portal>
     </Box>
   );
 };
 
 export default MeetingRoomPage;
-
