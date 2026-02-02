@@ -36,14 +36,6 @@ public class MeetingParticipantStateRepository {
         return String.format(MEETING_PARTICIPANT_COUNT_KEY, meetingId);
     }
 
-    public static String getMeetingMemberIdsKey(Long meetingId) {
-        return String.format(MEETING_MEMBER_IDS_KEY, meetingId);
-    }
-
-    public static String getMeetingGuestNicknamesKey(Long meetingId) {
-        return String.format(MEETING_GUEST_NICKNAMES_KEY, meetingId);
-    }
-
     public Long getUserCurrentMeetingId(Long userId) {
         String userCurrentMeetingKey = getUserCurrentMeetingKey(userId);
         return Long.valueOf((redisOperator.get(userCurrentMeetingKey)).toString());
@@ -90,11 +82,7 @@ public class MeetingParticipantStateRepository {
         String meetingParticipantCountKey = getMeetingParticipantCountKey(meetingId);
         Object countValue = redisOperator.get(meetingParticipantCountKey);
         if (countValue == null) {
-            String memberIdsKey = getMeetingMemberIdsKey(meetingId);
-            String guestNicknamesKey = getMeetingGuestNicknamesKey(meetingId);
-            long memberCount = Math.max(0L, safeLong(redisOperator.sCard(memberIdsKey)));
-            long guestCount = Math.max(0L, safeLong(redisOperator.sCard(guestNicknamesKey)));
-            return Math.toIntExact(memberCount + guestCount);
+            return 0;
         }
         return Integer.parseInt(countValue.toString());
     }
@@ -107,12 +95,11 @@ public class MeetingParticipantStateRepository {
                                        Duration ttl) {
         String meetingParticipantsKey = getMeetingParticipantsKey(meetingId);
         String meetingParticipantCountKey = getMeetingParticipantCountKey(meetingId);
-        String meetingMemberIdsKey = getMeetingMemberIdsKey(meetingId);
-        String meetingGuestNicknamesKey = getMeetingGuestNicknamesKey(meetingId);
         String meetingUserKey = getMeetingUserKey(meetingId, userId);
         String userMeetingKey = getUserCurrentMeetingKey(userId);
 
-        if (!redisOperator.containsKey(meetingUserKey)) {
+        boolean isNewParticipant = !redisOperator.containsKey(meetingUserKey);
+        if (isNewParticipant) {
             List<Object> participantIds = redisOperator.lRange(meetingParticipantsKey, 0, -1);
             boolean alreadyInList = participantIds != null && participantIds.stream()
                     .anyMatch((id) -> String.valueOf(userId).equals(id.toString()));
@@ -121,16 +108,10 @@ public class MeetingParticipantStateRepository {
             }
         }
 
-        boolean isUniqueParticipant = false;
-        if (UserType.USER.name().equals(userType)) {
-            isUniqueParticipant = redisOperator.sAdd(meetingMemberIdsKey, String.valueOf(userId));
-        } else {
-            isUniqueParticipant = redisOperator.sAdd(meetingGuestNicknamesKey, nickname);
-        }
-
-        if (isUniqueParticipant) {
+        boolean shouldIncrementCount = UserType.USER.name().equals(userType) ? isNewParticipant : true;
+        if (shouldIncrementCount) {
             if (!redisOperator.containsKey(meetingParticipantCountKey)) {
-                redisOperator.set(meetingParticipantCountKey, 0, ttl);
+                redisOperator.set(meetingParticipantCountKey, "0", ttl);
             }
             redisOperator.incrementBy(meetingParticipantCountKey, 1);
         }
@@ -156,22 +137,14 @@ public class MeetingParticipantStateRepository {
 
     public void deleteMeetingParticipants(Long meetingId, Long userId) {
         String meetingParticipantsKey = getMeetingParticipantsKey(meetingId);
-        redisOperator.remove(meetingParticipantsKey,userId);
+        redisOperator.remove(meetingParticipantsKey, String.valueOf(userId));
     }
 
     public void deleteMeetingParticipantsInBatch(Long meetingId) {
         String meetingParticipantsKey = getMeetingParticipantsKey(meetingId);
         String meetingParticipantCountKey = getMeetingParticipantCountKey(meetingId);
-        String meetingMemberIdsKey = getMeetingMemberIdsKey(meetingId);
-        String meetingGuestNicknamesKey = getMeetingGuestNicknamesKey(meetingId);
         redisOperator.delete(meetingParticipantsKey);
         redisOperator.delete(meetingParticipantCountKey);
-        redisOperator.delete(meetingMemberIdsKey);
-        redisOperator.delete(meetingGuestNicknamesKey);
-    }
-
-    private long safeLong(Long value) {
-        return value == null ? 0L : value;
     }
 }
 

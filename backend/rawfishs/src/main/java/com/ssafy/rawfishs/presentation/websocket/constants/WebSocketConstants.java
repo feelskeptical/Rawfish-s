@@ -6,8 +6,6 @@ import lombok.NoArgsConstructor;
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
 public final class WebSocketConstants {
     public static final String MEETING_PARTICIPANT_COUNT_KEY = "meeting:%d:participant-count"; // meeting participant count
-    public static final String MEETING_MEMBER_IDS_KEY = "meeting:%d:member-ids"; // unique member ids
-    public static final String MEETING_GUEST_NICKNAMES_KEY = "meeting:%d:guest-nicknames"; // unique guest nicknames
     // 회의 채널
     public static final String MEETING_PUBLIC_CHANNEL = "/meetings/"; // public
     public static final String MEETING_PRIVATE_CHANNEL = "/meeting"; // private
