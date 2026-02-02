@@ -14,19 +14,15 @@ def load_file(warmup_file=None, timeout=5):
         logger.info(f"Skipping warmup.")
         return None
 
-    # Download JFK sample if not already present
+    # [수정됨] 기본 웜업 파일로 로컬 한국어 파일 사용
     if warmup_file is None:
-        jfk_url = "https://github.com/ggerganov/whisper.cpp/raw/master/samples/jfk.wav"
-        temp_dir = tempfile.gettempdir()
-        warmup_file = os.path.join(temp_dir, "whisper_warmup_jfk.wav")
-        if not os.path.exists(warmup_file) or os.path.getsize(warmup_file) == 0:
-            try:
-                logger.debug(f"Downloading warmup file from {jfk_url}")
-                with urllib.request.urlopen(jfk_url, timeout=timeout) as r, open(warmup_file, "wb") as f:
-                    f.write(r.read())
-            except Exception as e:
-                logger.warning(f"Warmup file download failed: {e}.")
-                return None
+        # 현재 스크립트 실행 위치(프로젝트 루트)에서 파일 찾기
+        warmup_file = "warmup.wav" 
+        
+        # 만약 파일을 못 찾으면 경고 로그 출력
+        if not os.path.exists(warmup_file):
+            logger.warning(f"기본 웜업 파일 '{warmup_file}'을 찾을 수 없습니다. 경로를 확인해주세요.")
+            return None
 
     # Validate file and load
     if not os.path.exists(warmup_file) or os.path.getsize(warmup_file) == 0:

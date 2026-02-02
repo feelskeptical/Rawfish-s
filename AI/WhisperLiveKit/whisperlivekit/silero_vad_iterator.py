@@ -194,9 +194,11 @@ class VADIterator:
     
     def __init__(self,
                  model,
-                 threshold: float = 0.5,
+                 ### 말인지 소음인지 구분하는 기준 0.5에서 0.3으로 바꿔줌
+                 threshold: float = 0.3,
                  sampling_rate: int = 16000,
-                 min_silence_duration_ms: int = 100,
+                 ### 말이 끝났다고 구분하는 기준 100에서 300으로 바꿔줌
+                 min_silence_duration_ms: int = 300,
                  speech_pad_ms: int = 30
                  ):
 
@@ -227,6 +229,9 @@ class VADIterator:
 
         if sampling_rate not in [8000, 16000]:
             raise ValueError('VADIterator does not support sampling rates other than [8000, 16000]')
+        
+        if min_silence_duration_ms < 300:
+             min_silence_duration_ms = 300
 
         self.min_silence_samples = sampling_rate * min_silence_duration_ms / 1000
         self.speech_pad_samples = sampling_rate * speech_pad_ms / 1000
