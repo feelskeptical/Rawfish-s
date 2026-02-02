@@ -16,11 +16,17 @@ from whisperlivekit.redis_client import RedisClient
 from whisperlivekit.stt_stream_publisher import STTStreamPublisher
 
 # 외부 레디스 연결
-load_dotenv()
-redis_client = redis.from_url(
-    os.environ["REDIS_URL"],
-    decode_responses=True
+# load_dotenv()
+# redis_client = redis.from_url(
+#     os.environ["REDIS_URL"],
+#     decode_responses=True
+# )
+
+redis_client = RedisClient(
+    host=os.getenv("REDIS_HOST", "localhost"),
+    port=int(os.getenv("REDIS_PORT", "6379")),
 )
+
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s - %(levelname)s - %(message)s")
 logging.getLogger().setLevel(logging.WARNING)
@@ -73,8 +79,10 @@ async def websocket_endpoint(websocket: WebSocket):
     await websocket.accept()
 
     # 2. URL 쿼리 파라미터에서 meeting_id, speaker_id 추출
-    meeting_id = websocket.query_params.get("meeting_id", "default-meeting")
-    speaker_id = websocket.query_params.get("speaker_id", "unknown-speaker")
+    # meeting_id = websocket.query_params.get("meeting_id", "default-meeting")
+    # speaker_id = websocket.query_params.get("speaker_id", "unknown-speaker")
+    meeting_id = "default-meeting"
+    speaker_id = "unknown-speaker"
 
     logger.info(f"WebSocket connection opened. Meeting: {meeting_id}, Speaker: {speaker_id}")
 
