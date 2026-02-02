@@ -81,6 +81,7 @@ async def websocket_endpoint(websocket: WebSocket):
     publisher = STTStreamPublisher(
         redis_client=redis_client,
         meeting_id=meeting_id,
+        speaker_id=speaker_id,
         maxlen=20000,
     )
 

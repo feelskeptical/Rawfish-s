@@ -164,8 +164,8 @@ class Rollup5mBucketWorker:
         self.max_read = max_read
         self.max_chars = max_chars
 
-        self.final_stream_key = f"meeting:{meeting_id}:final:stream"
-        self.rollup_5m_key = f"meeting:{meeting_id}:mem:rollup:5m"
+        self.final_stream_key = f"meeting:{meeting_id}:stt:stream"
+        self.rollup_5m_key = f"meeting:{meeting_id}:mem:rollup_5m"
         self.offtopic_stream_key = f"meeting:{meeting_id}:drift:offtopic:stream"
 
         # 마지막으로 확정된 버킷 시작 시각(회의 시간, 초)
@@ -256,10 +256,10 @@ class Rollup5mBucketWorker:
             # if offtopic_intervals and self._is_offtopic(audio_sec, offtopic_intervals):
             #     continue
 
-            speaker_raw = fields.get(b"speaker") if b"speaker" in fields else fields.get("speaker")
+            speaker_raw = fields.get(b"userId") if b"userId" in fields else fields.get("userId")
             start_raw = fields.get(b"start_cs") if b"start_cs" in fields else fields.get("start_cs")
             end_raw = fields.get(b"end_cs") if b"end_cs" in fields else fields.get("end_cs")
-            text_raw = fields.get(b"text") if b"text" in fields else fields.get("text")
+            text_raw = fields.get(b"stt") if b"stt" in fields else fields.get("stt")
             is_off = offtopic_intervals and self._is_offtopic(audio_sec, offtopic_intervals)
 
             text = _decode(text_raw).strip()
