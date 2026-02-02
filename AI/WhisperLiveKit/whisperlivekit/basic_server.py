@@ -11,7 +11,7 @@ from whisperlivekit import (AudioProcessor, TranscriptionEngine,
 import os
 import redis.asyncio as redis
 from whisperlivekit.redis_client import RedisClient
-from WhisperLiveKit.whisperlivekit.stt_stream_publisher_ori import STTStreamPublisher
+from WhisperLiveKit.whisperlivekit.stt_stream_publisher import STTStreamPublisher
 
 # redis_client = RedisClient(
 #     host=os.getenv("REDIS_HOST", "localhost"),

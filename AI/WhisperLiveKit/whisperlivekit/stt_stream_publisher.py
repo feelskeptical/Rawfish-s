@@ -41,10 +41,10 @@ class STTStreamPublisher:
 
 
         # 추가: final 전용 키
-        # self.final_stream_key = f"meeting:{meeting_id}:final:stream"
-        # self.final_latest_key = f"meeting:{meeting_id}:final:latest"
-        self.final_stream_key = f"meeting:stt:final:stream"
-        self.final_latest_key = f"meeting:stt:final:latest"
+        self.final_stream_key = f"meeting:{meeting_id}:stt:stream"
+        self.final_latest_key = f"meeting:{meeting_id}:stt:latest"
+        # self.final_stream_key = f"meeting:stt:final:stream"
+        # self.final_latest_key = f"meeting:stt:final:latest"
 
     def _is_status_final(self, status: str) -> bool:
         """
@@ -149,10 +149,10 @@ class STTStreamPublisher:
             #     {
             #         "event": event,
             #         "meeting_id": self.meeting_id,
-            #         "userId": str(speaker),
+            #         "speaker": str(speaker),
             #         "start_cs": str(start_cs),
             #         "end_cs": str(end_cs),
-            #         "sttData": text,
+            #         "text": text,
             #         "status": status,
             #     },
             #     maxlen=self.maxlen,
@@ -161,10 +161,10 @@ class STTStreamPublisher:
             field = f"{speaker}:{start_cs}"
             value = json.dumps(
                 {
-                    "userId": speaker,
+                    "speaker": speaker,
                     "start_cs": start_cs,
                     "end_cs": end_cs,
-                    "sttData": text,
+                    "text": text,
                     "status": status,
                     "ts": int(now),
                 },
@@ -251,10 +251,10 @@ class STTStreamPublisher:
                 {
                     "event": "final",
                     "meeting_id": self.meeting_id,
-                    "userId": str(speaker),
+                    "speaker": str(speaker),
                     "start_cs": str(start_cs),
                     "end_cs": str(end_cs),
-                    "sttData": chunk,   # ✅ 1~2문장 단위
+                    "text": chunk,   # ✅ 1~2문장 단위
                     "status": status,
                     "ts": str(int(now)),
                 },
@@ -266,10 +266,10 @@ class STTStreamPublisher:
         field = f"{speaker}:{start_cs}"
         value = json.dumps(
             {
-                "userId": speaker,
+                "speaker": speaker,
                 "start_cs": start_cs,
                 "end_cs": end_cs,
-                "sttData": text,   # ✅ 스냅샷은 full 유지
+                "text": text,   # ✅ 스냅샷은 full 유지
                 "status": status,
                 "ts": int(now),
             },
