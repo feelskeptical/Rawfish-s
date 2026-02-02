@@ -181,6 +181,7 @@ public class MeetingInfoService {
                 .toList();
         meetingParticipantRepository.saveAll(meetingParticipants);
 
+        int participantCount = meetingParticipantStateRepository.getMeetingParticipantCount(meetingId);
         meetingParticipantStateRepository.deleteMeetingParticipantsInBatch(meetingId);
 
         // stt 저장 및 삭제
@@ -193,7 +194,7 @@ public class MeetingInfoService {
         sttSubscriptionService.unSubscribe(meetingId);
         offAgendaSubscriptionService.unSubscribe(meetingId);
 
-        meeting.endMeeting(scriptUrl, false, LocalDateTime.now());
+        meeting.endMeeting(scriptUrl, false, LocalDateTime.now(), participantCount);
 
         MeetingDto.Response response = MeetingDto.Response.of(request.eventType(), null);
         pubSubService.publish(MEETING_PUBLIC_CHANNEL + meetingId, jsonConverter.serialize(response));

@@ -32,18 +32,22 @@ public class Meeting extends BaseTimeEntity {
 
     private LocalDateTime endedAt;
 
+    private int participantCount;
+
     @Builder
-    private Meeting(String title, String description, boolean isActive, String joinCode, LocalDateTime endedAt) {
+    private Meeting(String title, String description, boolean isActive, String joinCode, LocalDateTime endedAt, int participantCount) {
         this.title = title;
         this.description = description;
         this.isActive = isActive;
         this.joinCode = joinCode;
         this.endedAt = endedAt;
+        this.participantCount = participantCount;
     }
 
-    public void endMeeting(String scriptUrl, boolean isActive, LocalDateTime endedAt) {
+    public void endMeeting(String scriptUrl, boolean isActive, LocalDateTime endedAt, int participantCount) {
         this.scriptUrl = scriptUrl;
         this.isActive = isActive;
         this.endedAt = endedAt;
+        this.participantCount = participantCount;
     }
 }
