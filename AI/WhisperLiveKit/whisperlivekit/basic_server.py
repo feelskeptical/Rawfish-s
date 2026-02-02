@@ -14,18 +14,13 @@ import os
 import redis.asyncio as redis
 from whisperlivekit.redis_client import RedisClient
 from whisperlivekit.stt_stream_publisher import STTStreamPublisher
+# from dotenv import load_dotenv
 
 # 외부 레디스 연결
 # load_dotenv()
-# redis_client = redis.from_url(
-#     os.environ["REDIS_URL"],
-#     decode_responses=True
-# )
 
-redis_client = RedisClient(
-    host=os.getenv("REDIS_HOST", "localhost"),
-    port=int(os.getenv("REDIS_PORT", "6379")),
-)
+
+redis_client = None  # lifespan에서 초기화
 
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s - %(levelname)s - %(message)s")
@@ -38,7 +33,28 @@ transcription_engine = None
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    global transcription_engine
+    global transcription_engine, redis_client
+    
+    # Redis 클라이언트 초기화
+    # redis_client = RedisClient(
+    #     host="redis",
+    #     port=int("6379"),
+    # )
+
+    redis_client = redis.from_url(
+        os.environ["REDIS_URL"],
+        decode_responses=True
+    )
+    
+    # Redis 연결 테스트
+    try:
+        if await redis_client.ping():
+            logger.info("Redis connection successful")
+        else:
+            logger.warning("Redis ping failed")
+    except Exception as e:
+        logger.error(f"Redis connection error: {e}")
+    
     transcription_engine = TranscriptionEngine(
         **vars(args),
     )
@@ -79,22 +95,33 @@ async def websocket_endpoint(websocket: WebSocket):
     await websocket.accept()
 
     # 2. URL 쿼리 파라미터에서 meeting_id, speaker_id 추출
-    # meeting_id = websocket.query_params.get("meeting_id", "default-meeting")
-    # speaker_id = websocket.query_params.get("speaker_id", "unknown-speaker")
-    meeting_id = "default-meeting"
-    speaker_id = "unknown-speaker"
+    meeting_id = websocket.query_params.get("meeting_id", "default-meeting")
+    speaker_id = websocket.query_params.get("speaker_id", "unknown-speaker")
+    # meeting_id = "default-meeting"
+    # speaker_id = "unknown-speaker"
 
     logger.info(f"WebSocket connection opened. Meeting: {meeting_id}, Speaker: {speaker_id}")
+    
+    # Redis 연결 확인
+    if redis_client is None:
+        logger.error("Redis client is not initialized")
+        await websocket.close(code=1011, reason="Redis not available")
+        return
+
+
 
     # 3. Publisher 생성
+    logger.info(f"Creating STTStreamPublisher for meeting={meeting_id}, speaker={speaker_id}")
     publisher = STTStreamPublisher(
         redis_client=redis_client,
         meeting_id=meeting_id,
         speaker_id=speaker_id,
         maxlen=20000,
     )
+    logger.info(f"✅ Publisher created. Stream key: meeting:{meeting_id}:stt:stream")
 
     # 4. AudioProcessor 생성
+    logger.info("Creating AudioProcessor with stream_publisher")
     audio_processor = AudioProcessor(
         stream_publisher=publisher,
         transcription_engine=transcription_engine,
