@@ -257,6 +257,7 @@ const Step3MediaSetup = ({
                 value={selectedDevices.video}
                 onChange={(e) => handleDeviceChange("video", e.target.value)}
                 label="카메라 선택"
+                MenuProps={{ disableScrollLock: true }}
               >
                 {devices.video.map((device) => (
                   <MenuItem key={device.deviceId} value={device.deviceId}>
@@ -285,6 +286,7 @@ const Step3MediaSetup = ({
                 value={selectedDevices.audio}
                 onChange={(e) => handleDeviceChange("audio", e.target.value)}
                 label="마이크 선택"
+                MenuProps={{ disableScrollLock: true }}
               >
                 {devices.audio.map((device) => (
                   <MenuItem key={device.deviceId} value={device.deviceId}>
