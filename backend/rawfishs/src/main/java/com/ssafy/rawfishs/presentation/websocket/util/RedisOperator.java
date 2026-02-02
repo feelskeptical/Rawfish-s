@@ -82,15 +82,6 @@ public class RedisOperator {
         return redisTemplate.opsForZSet().range(key, 0, -1);
     }
 
-    public boolean sAdd(String key, Object value) {
-        return Boolean.TRUE.equals(redisTemplate.opsForSet().add(key, value));
-    }
-
-    public Long sCard(String key) {
-        return redisTemplate.opsForSet().size(key);
-    }
-
-
     public Object hGet(String key, String field) {
         return redisTemplate.opsForHash().get(key, field);
     }
