@@ -1,4 +1,4 @@
-﻿# --- (기존 import들 그대로) ---
+﻿﻿# --- (기존 import들 그대로) ---
 import asyncio
 import json
 import os
@@ -249,7 +249,7 @@ class DriftCheckWorker:
         self._agenda_stream_last_id = "$"  # "$"면 지금 이후 새 메시지만
 
         # 키
-        self.final_stream_key = f"meeting:{meeting_id}:final:stream"
+        self.final_stream_key = f"stt:{meeting_id}:final:stream"
         # self.rollup_1m_key = f"meeting:{meeting_id}:mem:rollup:1m"
         self.rollup_5m_key = f"meeting:{meeting_id}:mem:rollup:5m"
         self.now_agenda_key   = f"meeting:{meeting_id}:now_agenda"

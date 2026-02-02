@@ -71,61 +71,6 @@ async def handle_websocket_results(websocket, results_generator):
 """
 여기서 웹소켓으로 음성 받음
 meeting_id는 각 회의 고유번호 넣으면 됨. 이 값으로 redis에 넣을 키 만듬. 지금은 하드코딩으로 박혀있음.
-"""
-# @app.websocket("/asr")
-# async def websocket_endpoint(websocket: WebSocket):
-#     global transcription_engine
-#     audio_processor = AudioProcessor( 
-#         transcription_engine=transcription_engine,
-#     )
-#     await websocket.accept()
-#     logger.info("WebSocket connection opened.")
-
-#     meeting_id = "dev-meeting"  #[수정] TODO: 실제론 쿼리/첫 메시지로 받아라
-
-#     publisher = STTStreamPublisher(
-#         redis_client=redis_client,
-#         meeting_id=meeting_id,
-#         maxlen=20000,
-#     )
-
-#     audio_processor = AudioProcessor(stream_publisher=publisher)
-#     try:
-#         await websocket.send_json({"type": "config", "useAudioWorklet": bool(args.pcm_input)})
-#     except Exception as e:
-#         logger.warning(f"Failed to send config to client: {e}")
-            
-#     results_generator = await audio_processor.create_tasks()
-#     websocket_task = asyncio.create_task(handle_websocket_results(websocket, results_generator))
-
-#     try:
-#         while True:
-#             message = await websocket.receive_bytes()
-#             await audio_processor.process_audio(message)
-#     except KeyError as e:
-#         if 'bytes' in str(e):
-#             logger.warning(f"Client has closed the connection.")
-#         else:
-#             logger.error(f"Unexpected KeyError in websocket_endpoint: {e}", exc_info=True)
-#     except WebSocketDisconnect:
-#         logger.info("WebSocket disconnected by client during message receiving loop.")
-#     except Exception as e:
-#         logger.error(f"Unexpected error in websocket_endpoint main loop: {e}", exc_info=True)
-#     finally:
-#         logger.info("Cleaning up WebSocket endpoint...")
-#         if not websocket_task.done():
-#             websocket_task.cancel()
-#         try:
-#             await websocket_task
-#         except asyncio.CancelledError:
-#             logger.info("WebSocket results handler task was cancelled.")
-#         except Exception as e:
-#             logger.warning(f"Exception while awaiting websocket_task completion: {e}")
-            
-#         await audio_processor.cleanup()
-#         logger.info("WebSocket endpoint cleaned up successfully.")
-
-"""
 수정ㅋㅋ
 """
 @app.websocket("/asr")
@@ -147,6 +92,7 @@ async def websocket_endpoint(websocket: WebSocket):
     publisher = STTStreamPublisher(
         redis_client=redis_client,
         meeting_id=meeting_id,
+        speaker_id=speaker_id,
         maxlen=20000,
     )
 
