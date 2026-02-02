@@ -4,6 +4,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useLocation, useNavigate, useParams } from "react-router-dom";
 import { Box, CircularProgress, Alert, Snackbar } from "@mui/material";
+import { useTheme, alpha } from "@mui/material/styles";
 import ViewingArea from "../components/meeting/ViewingArea";
 import AgendaPanel from "../components/meeting/AgendaPanel";
 import VideoPanel from "../components/meeting/VideoPanel";
@@ -25,6 +26,7 @@ import { getAccessToken } from "../utils/authUtils";
 const wsBaseUrl = import.meta.env.VITE_WS_BASE_URL;
 
 const MeetingRoomPage = () => {
+  const theme = useTheme();
   const location = useLocation();
   const navigate = useNavigate();
   const { roomId: meetingCode } = useParams();
@@ -1018,7 +1020,14 @@ const MeetingRoomPage = () => {
               open: false,
             }))
           }
-          sx={{ width: "100%" }}
+          sx={{
+            width: "100%",
+            bgcolor: theme.palette.background.paper,
+            color: theme.palette.text.primary,
+            border: `1px solid ${theme.palette.border.primary}`,
+            boxShadow: `0 8px 24px ${alpha(theme.palette.common.black, 0.35)}`,
+            opacity: 0.98,
+          }}
         >
           {errorToast.message}
         </Alert>
@@ -1030,6 +1039,15 @@ const MeetingRoomPage = () => {
         onClose={() => setInviteToastOpen(false)}
         message="초대 링크가 복사되었습니다."
         anchorOrigin={{ vertical: "bottom", horizontal: "center" }}
+        ContentProps={{
+          sx: {
+            bgcolor: theme.palette.background.paper,
+            color: theme.palette.text.primary,
+            border: `1px solid ${theme.palette.border.primary}`,
+            boxShadow: `0 8px 24px ${alpha(theme.palette.common.black, 0.35)}`,
+            opacity: 0.98,
+          },
+        }}
       />
     </Box>
   );
