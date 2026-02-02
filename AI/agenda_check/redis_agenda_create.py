@@ -14,8 +14,8 @@ def push_agendas_every_10m(
     agenda_stream_key = f"meeting:{meeting_code}:agenda:stream"
 
     idx = 0
-    while True:
-    # for i in range(len(agendas)):
+    # while True:
+    for i in range(len(agendas)):
         agenda = agendas[idx % len(agendas)]
         idx += 1
 
@@ -30,17 +30,16 @@ def push_agendas_every_10m(
         })
 
         print(f"[{datetime.now().isoformat(timespec='seconds')}] SET {now_agenda_key} = {agenda}")
-        # if i == 0:
-        #     time.sleep()
-        # elif i == 1:
-        #     time.sleep(347)
-        # elif i == 2:
-        #     time.sleep(352)
-        # elif i == 3:
-        #     time.sleep(311)
-        # elif i == 4:
-        #     time.sleep(267)
-        time.sleep(5)  # 10분 대기
+        
+        if i == 0:
+            time.sleep(347)
+        elif i == 1:
+            time.sleep(352)
+        elif i == 2:
+            time.sleep(311)
+        elif i == 3:
+            time.sleep(267)
+        # time.sleep(5)  # 10분 대기
             
 
 if __name__ == "__main__":

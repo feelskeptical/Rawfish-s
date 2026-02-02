@@ -2,6 +2,7 @@
 
 import json
 import time
+import re
 from typing import Dict, Tuple
 
 
@@ -19,7 +20,7 @@ class STTStreamPublisher:
     4) Redis Hash   : final 전용 최신 스냅샷
     """
 
-    def __init__(self, redis_client, meeting_id: str, maxlen: int = 20000, finalize_after_sec: float = 2.5):
+    def __init__(self, redis_client, meeting_id: str, maxlen: int = 20000, finalize_after_sec: float = 1.0):
         self.redis = redis_client
         self.meeting_id = meeting_id
         self.maxlen = maxlen
@@ -33,10 +34,11 @@ class STTStreamPublisher:
         # 이미 final로 확정해서 내보낸 세그먼트인지(중복 final 방지)
         self._finalized: Dict[Tuple[int, int], Tuple[int, str]] = {}
 
+        # (speaker, start_cs) -> incomplete tail buffer (문장 끝 안 난 잔여) final 쪼개기 용
+        self._tail_buf: Dict[Tuple[int, int], str] = {}
+
         self.finalize_after_sec = finalize_after_sec
 
-        self.stream_key = f"stt:{meeting_id}:stream"
-        self.latest_key = f"stt:{meeting_id}:latest"
 
         # 추가: final 전용 키
         self.final_stream_key = f"stt:{meeting_id}:final:stream"
@@ -53,6 +55,57 @@ class STTStreamPublisher:
         if "active" in s or "partial" in s:
             return False
         return s in ("final", "completed", "done", "finish", "finished")
+    
+
+    def _split_into_sentence_chunks(self, text: str, max_sentences: int = 2, max_chars: int = 240):
+        """
+        매우 단순한 문장 분리:
+        - ., ?, !, …, 또는 줄바꿈 기준으로 끊는다.
+        - 끝맺음 없는 마지막 조각은 tail로 남긴다.
+        - 결과는 ["1~2문장 chunk", ...], tail(str)
+        """
+        s = (text or "").strip()
+        if not s:
+            return [], ""
+
+        # 문장 경계 후보: 종결부호/줄바꿈 뒤 공백
+        parts = re.split(r'(?<=[\.\?\!…])\s+|\n+', s)
+
+        # re.split은 종결 없는 문장도 하나의 part로 준다
+        parts = [p.strip() for p in parts if p and p.strip()]
+        if not parts:
+            return [], ""
+
+        # 마지막 part가 종결부호로 끝나지 않으면 tail로 보관
+        last = parts[-1]
+        if re.search(r'[\.\?\!…]$', last):
+            sentences = parts
+            tail = ""
+        else:
+            sentences = parts[:-1]
+            tail = last
+
+        chunks = []
+        buf = []
+        buf_chars = 0
+        for sent in sentences:
+            if not sent:
+                continue
+            # chunk에 추가
+            buf.append(sent)
+            buf_chars += len(sent)
+
+            # max_sentences or max_chars 조건이면 flush
+            if len(buf) >= max_sentences or buf_chars >= max_chars:
+                chunks.append(" ".join(buf).strip())
+                buf = []
+                buf_chars = 0
+
+        if buf:
+            chunks.append(" ".join(buf).strip())
+
+        return [c for c in chunks if c], tail
+
 
     async def publish(self, response):
         if not self.redis or not getattr(response, "lines", None):
@@ -89,19 +142,19 @@ class STTStreamPublisher:
             self._last[key] = (end_cs, text)
             self._pending_ts[key] = now  # 변경 시각 갱신
 
-            await self.redis.xadd(
-                self.stream_key,
-                {
-                    "event": event,
-                    "meeting_id": self.meeting_id,
-                    "speaker": str(speaker),
-                    "start_cs": str(start_cs),
-                    "end_cs": str(end_cs),
-                    "text": text,
-                    "status": status,
-                },
-                maxlen=self.maxlen,
-            )
+            # await self.redis.xadd(
+            #     self.stream_key,
+            #     {
+            #         "event": event,
+            #         "meeting_id": self.meeting_id,
+            #         "speaker": str(speaker),
+            #         "start_cs": str(start_cs),
+            #         "end_cs": str(end_cs),
+            #         "text": text,
+            #         "status": status,
+            #     },
+            #     maxlen=self.maxlen,
+            # )
 
             field = f"{speaker}:{start_cs}"
             value = json.dumps(
@@ -115,7 +168,7 @@ class STTStreamPublisher:
                 },
                 ensure_ascii=False,
             )
-            await self.redis.hset(self.latest_key, field, value)
+            # await self.redis.hset(self.latest_key, field, value)
 
         # ---- 2) 추가 로직: final 전용으로 확정된 것만 별도 기록 ----
         # (A) status가 final로 명확하면: 지금 보이는 세그먼트를 final로 내보냄
@@ -165,30 +218,47 @@ class STTStreamPublisher:
             # prefix가 아니면(중간 수정/리셋 등) 안전하게 전체를 새 엔트리로 남김
             delta = text.strip()
 
+        # (2) "증분(delta)"만 추출
+        if prev_text and text.startswith(prev_text):
+            delta = text[len(prev_text):].strip()
+        else:
+            delta = text.strip()
+
         if not delta:
-            # 늘어난 게 없으면 쓸 게 없음
             self._finalized[key] = (end_cs, text)
             return
 
         # (3) finalized에는 "full text"를 저장 (다음 delta 계산용)
         self._finalized[key] = (end_cs, text)
 
-        # (4) stream에는 delta만 쌓기 + 필요하면 full_text도 같이 넣어라(디버깅용)
-        await self.redis.xadd(
-            self.final_stream_key,
-            {
-                "event": "final",
-                "meeting_id": self.meeting_id,
-                "speaker": str(speaker),
-                "start_cs": str(start_cs),
-                "end_cs": str(end_cs),
-                "text": delta,          # ✅ 여기: 증분만
-                # "full_text": text,      # (선택) 전체 스냅샷
-                "status": status,
-                "ts": str(int(now)),
-            },
-            maxlen=self.maxlen,
-        )
+        # ✅ (NEW) tail 버퍼 붙여서 문장 단위로 쪼개기
+        tail_prev = (self._tail_buf.get(key) or "").strip()
+        merged = (tail_prev + " " + delta).strip() if tail_prev else delta.strip()
+
+        chunks, tail = self._split_into_sentence_chunks(merged, max_sentences=2, max_chars=240)
+        self._tail_buf[key] = tail  # 미완성 꼬리는 저장
+
+        # ✅ chunk가 없으면(아직 문장 끝 안 남) 저장만 하고 끝
+        if not chunks:
+            return
+
+        # ✅ chunk마다 XADD (여러 엔트리로 쌓임)
+        for chunk in chunks:
+            await self.redis.xadd(
+                self.final_stream_key,
+                {
+                    "event": "final",
+                    "meeting_id": self.meeting_id,
+                    "speaker": str(speaker),
+                    "start_cs": str(start_cs),
+                    "end_cs": str(end_cs),
+                    "text": chunk,   # ✅ 1~2문장 단위
+                    "status": status,
+                    "ts": str(int(now)),
+                },
+                maxlen=self.maxlen,
+            )
+
 
         # hash에는 최신 스냅샷(full) 유지 (원하면 delta로 바꿔도 됨)
         field = f"{speaker}:{start_cs}"
