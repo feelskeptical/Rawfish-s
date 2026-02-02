@@ -140,9 +140,8 @@ class AiTranscriptionClient {
         relativeTime = Math.floor((serverNow - this.meetingStartTime) / 1000);
       }
 
-      // Convert ArrayBuffer to base64
-      const int16Array = new Int16Array(arrayBuffer);
-      const uint8Array = new Uint8Array(int16Array.buffer);
+      // Convert ArrayBuffer (WebM/Opus) to base64 without PCM reinterpretation
+      const uint8Array = new Uint8Array(arrayBuffer);
       const binaryString = uint8Array.reduce((acc, byte) => acc + String.fromCharCode(byte), '');
       const base64Audio = btoa(binaryString);
 
