@@ -16,7 +16,7 @@ from whisperlivekit.silero_vad_iterator import FixedVADIterator, OnnxWrapper, lo
 from whisperlivekit.timed_objects import (ASRToken, ChangeSpeaker, FrontData,
                                           Segment, Silence, State, Transcript)
 from whisperlivekit.tokens_alignment import TokensAlignment
-from whisperlivekit.stt_stream_publisher import STTStreamPublisher
+from WhisperLiveKit.whisperlivekit.stt_stream_publisher import STTStreamPublisher
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s - %(levelname)s - %(message)s")
 logger = logging.getLogger(__name__)
