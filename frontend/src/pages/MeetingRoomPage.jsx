@@ -144,6 +144,9 @@ const MeetingRoomPage = () => {
   });
   const isHostUser = participantType === "HOST" || isHost;
 
+  // Track if user has valid entry to the meeting (null = checking, true = valid, false = invalid)
+  const [isValidEntry, setIsValidEntry] = useState(null);
+
   // Validate meeting access - redirect if accessed directly without proper flow
   useEffect(() => {
     // If no location.state, user accessed URL directly (not through join flow)
@@ -159,6 +162,7 @@ const MeetingRoomPage = () => {
 
     if (!hasValidEntry && !hasMatchingRecoveryData) {
       console.warn("⚠️ No valid meeting entry found, redirecting to join page");
+      setIsValidEntry(false);
       // Clean up any stale data before redirect
       sessionStorage.removeItem("meetingStartTime");
       sessionStorage.removeItem("timeOffset");
@@ -169,6 +173,9 @@ const MeetingRoomPage = () => {
       sessionStorage.removeItem("videoEnabled");
       sessionStorage.removeItem("audioEnabled");
       navigate(`/join/${meetingCode}`, { replace: true });
+    } else {
+      console.log("✅ Valid meeting entry found");
+      setIsValidEntry(true);
     }
   }, [location.state, meetingCode, navigate]);
 
@@ -631,6 +638,11 @@ const MeetingRoomPage = () => {
 
   // OpenVidu session management
   useEffect(() => {
+    // Skip if entry validation is still in progress or invalid
+    if (isValidEntry !== true) {
+      return;
+    }
+
     // Skip if invalid meeting code
     if (
       !meetingCode ||
@@ -688,7 +700,7 @@ const MeetingRoomPage = () => {
       leaveSession(meetingCode);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [meetingCode]);
+  }, [meetingCode, isValidEntry]);
 
   // Warn user before leaving page
   useEffect(() => {
