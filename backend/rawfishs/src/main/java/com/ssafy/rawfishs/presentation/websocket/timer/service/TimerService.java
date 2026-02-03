@@ -129,7 +129,7 @@ public class TimerService {
 
     private long sanitizeDuration(long durationSeconds) {
         if (durationSeconds <= 0) {
-            return 1;
+            throw new WebSocketException(ErrorType.ARGUMENT_VALID_FAILED);
         }
         return Math.min(durationSeconds, MAX_DURATION_SECONDS);
     }
@@ -144,7 +144,7 @@ public class TimerService {
         String key = String.format(MEETING_TIMER_STATE_KEY, meetingId);
         Object raw = redisOperator.get(key);
         if (raw == null) {
-            return null;
+            throw new WebSocketException(ErrorType.TIMER_NOT_FOUND);
         }
         return jsonConverter.deserialize(String.valueOf(raw), TimerDto.State.class);
     }
