@@ -31,10 +31,11 @@ const JoinMeetingPage = () => {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [isLoggedIn, setIsLoggedIn] = useState(false);
+  const isFormValid = !!formData.meetingCode.trim() && !!formData.nickname.trim();
 
   useEffect(() => {
     // Check if user is logged in
-    const token = localStorage.getItem('accessToken');
+    const token = sessionStorage.getItem('accessToken');
     const user = localStorage.getItem('user');
     if (token && user) {
       setIsLoggedIn(true);
@@ -68,17 +69,24 @@ const JoinMeetingPage = () => {
 
     try {
       // Call API to validate meeting code
-      await meetingService.joinMeeting(formData.meetingCode);
+      const meetingInfo = await meetingService.joinMeeting(
+        formData.meetingCode,
+        formData.nickname,
+      );
 
       // Save nickname to localStorage (for guest users)
       if (!isLoggedIn) {
         localStorage.setItem('guestNickname', formData.nickname);
       }
 
+      const meetingId = meetingInfo?.meetingId ?? meetingInfo?.id;
+      const meetingCode = meetingInfo?.joinCode || meetingInfo?.code || formData.meetingCode;
+
       // Navigate to media setup page first
       navigate('/media-setup', {
         state: {
-          meetingCode: formData.meetingCode,
+          meetingCode,
+          meetingId,
           nickname: formData.nickname,
         },
       });
@@ -221,6 +229,7 @@ const JoinMeetingPage = () => {
                     variant="contained"
                     size="large"
                     loading={loading}
+                    disabled={loading || !isFormValid}
                     onClick={handleJoinMeeting}
                     sx={{
                       py: 1.75,

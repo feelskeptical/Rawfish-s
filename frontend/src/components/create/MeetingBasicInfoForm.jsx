@@ -25,9 +25,10 @@ const MeetingBasicInfoForm = ({ title, description, onTitleChange, onDescription
         multiline
         rows={3}
         label="회의 설명"
-        placeholder="회의에 대한 간단한 설명을 입력하세요 (선택사항)"
+        placeholder="회의에 대한 간단한 설명을 입력하세요"
         value={description}
         onChange={onDescriptionChange}
+        required
         sx={{
           mb: 3,
           '& .MuiOutlinedInput-root': {

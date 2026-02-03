@@ -1,4 +1,5 @@
 import apiClient from "../utils/apiClient";
+import { setTokens } from "../utils/authUtils";
 
 export const meetingService = {
   createMeeting: async (meetingData) => {
@@ -9,16 +10,50 @@ export const meetingService = {
       // Mock 구현
       return new Promise((resolve) => {
         setTimeout(() => {
-          resolve({
+          const data = {
             roomId: "room_" + Date.now(),
             ...meetingData,
-          });
+            participantType: "HOST",
+          };
+          try {
+            sessionStorage.setItem("participantType", data.participantType);
+          } catch (error) {
+            console.warn("Failed to save participantType to sessionStorage:", error);
+          }
+          resolve(data);
         }, 500);
       });
     }
 
     // Real API call
     const response = await apiClient.post("/meetings", meetingData);
+    try {
+      const authHeader =
+        response.headers?.authorization || response.headers?.Authorization;
+      const headerToken = authHeader?.startsWith("Bearer ")
+        ? authHeader.replace("Bearer ", "")
+        : authHeader;
+      const bodyAccessToken = response.data?.data?.accessToken;
+      const accessToken = headerToken || bodyAccessToken;
+      if (accessToken) {
+        setTokens(accessToken);
+        sessionStorage.setItem("accessToken", accessToken);
+      }
+      const participantType = response.data?.data?.participantType;
+      if (participantType) {
+        sessionStorage.setItem("participantType", participantType);
+      }
+      const meetingToken = response.data?.data?.token;
+      if (meetingToken) {
+        sessionStorage.setItem("meetingToken", meetingToken);
+      }
+      const meetingId = response.data?.data?.meetingId;
+      if (meetingId) {
+        sessionStorage.setItem("meetingId", String(meetingId));
+      }
+    } catch (error) {
+      console.warn("Failed to save participantType to sessionStorage:", error);
+    }
     return response.data;
     // Expected request: { title, nickname }
     // Expected response:
@@ -35,7 +70,7 @@ export const meetingService = {
     // }
   },
 
-  joinMeeting: async (code, nickname) => {
+  getMeetingInfo: async (code) => {
     // Check if MOCK_MODE is enabled
     const isMockMode = import.meta.env.VITE_MOCK_MODE === "true";
 
@@ -45,301 +80,195 @@ export const meetingService = {
         setTimeout(() => {
           if (code && code.length > 0) {
             resolve({
-              roomId: code,
               title: "MVP 기능 확정 회의",
-              participantCount: 5,
+              hostNickname: "홍길동",
+              roomInfo: "프로젝트의 핵심 기능을 확정하기 위한 회의입니다.",
             });
           } else {
-            reject(new Error("회의 ID가 유효하지 않습니다."));
+            reject(new Error("회의 코드가 유효하지 않습니다."));
           }
         }, 500);
       });
     }
 
-    // Real API call
+    // Real API call - GET 요청으로 회의 정보만 조회
     const response = await apiClient.get(`/meetings/join`, {
       params: { code },
-      headers: nickname ? { "X-User-Nickname": nickname } : {},
     });
+    try {
+      const participantType = response.data?.data?.participantType;
+      if (participantType) {
+        sessionStorage.setItem("participantType", participantType);
+      }
+    } catch (error) {
+      console.warn("Failed to save participantType to sessionStorage:", error);
+    }
     return response.data?.data;
     // Expected request: GET /api/v1/meetings/join?code={code}
     // Expected response:
     // {
-    //   code: 200,
+    //   code: "200",
+    //   message: "요청이 성공하였습니다.",
     //   data: {
-    //     joinCode: 'ABC123',
-    //     token: 'eyJ0eXAi...',
-    //     title: '미팅 이름',
-    //     nickname: '참가자 이름',
-    //     ...
-    //   },
-    //   message: '요청이 성공하였습니다.'
+    //     hostNickname: "호스트닉네임",
+    //     roomInfo: "미팅 설명",
+    //     title: "미팅 제목"
+    //   }
+    // }
+  },
+
+  joinMeeting: async (code, nickname) => {
+    // Check if MOCK_MODE is enabled
+    const isMockMode = import.meta.env.VITE_MOCK_MODE === "true";
+
+    // Debug logging
+    console.log("🔍 [joinMeeting] code:", code, "| nickname:", nickname);
+
+    if (isMockMode) {
+      // Mock 구현
+      return new Promise((resolve, reject) => {
+        setTimeout(() => {
+          if (code && nickname) {
+            const data = {
+              meetingId: 1,
+              token: "mock_token_" + Date.now(),
+              userId: 10,
+              participantType: "PARTICIPANT",
+            };
+            try {
+              sessionStorage.setItem("participantType", data.participantType);
+            } catch (error) {
+              console.warn("Failed to save participantType to sessionStorage:", error);
+            }
+            resolve(data);
+          } else {
+            reject(new Error("회의 참가에 실패했습니다."));
+          }
+        }, 500);
+      });
+    }
+
+    // Real API call - POST 요청으로 실제 입장
+    const payload = { nickname };
+    console.log("🔍 [joinMeeting] Sending payload:", JSON.stringify(payload));
+
+    const response = await apiClient.post(`/meetings/join?code=${code}`, payload);
+    console.log("✅ [joinMeeting] Response:", response.data);
+    try {
+      const authHeader =
+        response.headers?.authorization || response.headers?.Authorization;
+      const headerToken = authHeader?.startsWith("Bearer ")
+        ? authHeader.replace("Bearer ", "")
+        : authHeader;
+      const bodyAccessToken = response.data?.data?.accessToken;
+      const accessToken = headerToken || bodyAccessToken;
+      if (accessToken) {
+        setTokens(accessToken);
+        sessionStorage.setItem("accessToken", accessToken);
+      }
+      const participantType = response.data?.data?.participantType;
+      if (participantType) {
+        sessionStorage.setItem("participantType", participantType);
+      }
+      const meetingToken = response.data?.data?.token;
+      if (meetingToken) {
+        sessionStorage.setItem("meetingToken", meetingToken);
+      }
+      const meetingId = response.data?.data?.meetingId;
+      if (meetingId) {
+        sessionStorage.setItem("meetingId", String(meetingId));
+      }
+    } catch (error) {
+      console.warn("Failed to save participantType to sessionStorage:", error);
+    }
+    return response.data?.data;
+    // Expected request: POST /api/v1/meetings/join?code={code}
+    // Request body: { nickname: "닉네임" }
+    // Expected response:
+    // {
+    //   code: "200",
+    //   message: "요청이 성공하였습니다.",
+    //   data: {
+    //     meetingId: 1,
+    //     token: "eyJhbGciOiJIUzI1NiJ9...",
+    //     userId: 10
+    //   }
     // }
   },
 
   getMeetingSummary: async (roomId) => {
-    // Mock 구현
-    return new Promise((resolve) => {
-      setTimeout(() => {
-        resolve({
-          roomId,
-          title: "MVP 기능 확정 회의",
-          duration: "1시간 15분",
-          summary:
-            "주요 결정사항: AI 요약 기능 및 안건 관리 시스템 우선 개발 결정. 발언 대기열 기능은 다음 스프린트로 연기.",
-          agendas: [
-            {
-              id: 1,
-              title: "안건 1: AI 요약 기능 범위",
-              duration: "25분",
-              summary:
-                "실시간 요약과 회의 종료 후 요약 기능 모두 구현하기로 결정",
-            },
-            {
-              id: 2,
-              title: "안건 2: 안건 관리 UI/UX",
-              duration: "30분",
-              summary:
-                "드래그앤드롭 기능과 진행 상황 표시 기능 추가하기로 결정",
-            },
-          ],
-          transcript: [
-            {
-              speaker: "김개발",
-              time: "00:05",
-              text: "안녕하세요. 회의를 시작하겠습니다.",
-            },
-            {
-              speaker: "이디자인",
-              time: "00:07",
-              text: "먼저 AI 요약 기능에 대해 논의해볼까요?",
-            },
-            {
-              speaker: "박기획",
-              time: "00:10",
-              text: "실시간 요약과 종료 후 요약, 둘 다 필요할 것 같습니다.",
-            },
-            {
-              speaker: "김개발",
-              time: "00:15",
-              text: "기술적으로는 둘 다 구현 가능합니다.",
-            },
-            {
-              speaker: "이디자인",
-              time: "00:18",
-              text: "UI 측면에서는 실시간 요약이 더 복잡할 것 같아요.",
-            },
-            {
-              speaker: "박기획",
-              time: "00:22",
-              text: "그럼 우선순위를 정해볼까요?",
-            },
-            {
-              speaker: "김개발",
-              time: "00:25",
-              text: "종료 후 요약을 먼저 구현하는 게 좋을 것 같습니다.",
-            },
-            {
-              speaker: "이디자인",
-              time: "00:28",
-              text: "동의합니다. 실시간은 다음 스프린트에 하면 어떨까요?",
-            },
-            {
-              speaker: "박기획",
-              time: "00:32",
-              text: "좋아요. 그럼 안건 관리 시스템도 논의해봅시다.",
-            },
-            {
-              speaker: "김개발",
-              time: "00:35",
-              text: "안건 관리는 CRUD 기능이 기본이겠죠.",
-            },
-            {
-              speaker: "이디자인",
-              time: "00:38",
-              text: "드래그앤드롭으로 순서 변경하면 좋을 것 같아요.",
-            },
-            {
-              speaker: "박기획",
-              time: "00:42",
-              text: "진행 상황도 표시되면 좋겠네요.",
-            },
-            {
-              speaker: "김개발",
-              time: "00:45",
-              text: "상태값으로 pending, current, completed 이렇게 하면 될 것 같습니다.",
-            },
-            {
-              speaker: "이디자인",
-              time: "00:48",
-              text: "색상으로 구분하면 직관적일 거예요.",
-            },
-            {
-              speaker: "박기획",
-              time: "00:52",
-              text: "타이머 기능도 필요할까요?",
-            },
-            {
-              speaker: "김개발",
-              time: "00:55",
-              text: "안건별 타이머가 있으면 시간 관리에 도움이 될 것 같습니다.",
-            },
-            {
-              speaker: "이디자인",
-              time: "00:58",
-              text: "워닝 알림도 추가하면 좋겠어요.",
-            },
-            {
-              speaker: "박기획",
-              time: "01:02",
-              text: "발언 대기열 기능은 어떻게 생각하세요?",
-            },
-            {
-              speaker: "김개발",
-              time: "01:05",
-              text: "순서대로 발언권을 관리하는 거죠?",
-            },
-            {
-              speaker: "이디자인",
-              time: "01:08",
-              text: "손들기 버튼으로 요청하면 될 것 같아요.",
-            },
-            {
-              speaker: "박기획",
-              time: "01:12",
-              text: "이건 다음 스프린트로 미룰까요?",
-            },
-            {
-              speaker: "김개발",
-              time: "01:15",
-              text: "네, AI 요약이랑 안건 관리가 더 중요한 것 같습니다.",
-            },
-            { speaker: "이디자인", time: "01:18", text: "동의합니다." },
-            {
-              speaker: "박기획",
-              time: "01:22",
-              text: "그럼 화면 녹화 기능은요?",
-            },
-            {
-              speaker: "김개발",
-              time: "01:25",
-              text: "이건 OpenVidu에서 지원하는 기능입니다.",
-            },
-            {
-              speaker: "이디자인",
-              time: "01:28",
-              text: "녹화 시작/중지 버튼만 추가하면 되겠네요.",
-            },
-            {
-              speaker: "박기획",
-              time: "01:32",
-              text: "저장 위치는 어디로 할까요?",
-            },
-            {
-              speaker: "김개발",
-              time: "01:35",
-              text: "S3에 저장하고 링크를 제공하면 될 것 같습니다.",
-            },
-            {
-              speaker: "이디자인",
-              time: "01:38",
-              text: "다운로드 버튼도 필요하겠네요.",
-            },
-            {
-              speaker: "박기획",
-              time: "01:42",
-              text: "PDF 내보내기도 논의해봅시다.",
-            },
-            {
-              speaker: "김개발",
-              time: "01:45",
-              text: "회의록을 PDF로 변환하는 건 어렵지 않아요.",
-            },
-            {
-              speaker: "이디자인",
-              time: "01:48",
-              text: "마크다운 형식도 지원하면 좋을 것 같아요.",
-            },
-            { speaker: "박기획", time: "01:52", text: "둘 다 지원합시다." },
-            { speaker: "김개발", time: "01:55", text: "네, 구현하겠습니다." },
-            {
-              speaker: "이디자인",
-              time: "01:58",
-              text: "히스토리 페이지 디자인도 필요해요.",
-            },
-            {
-              speaker: "박기획",
-              time: "02:02",
-              text: "과거 회의 목록을 보여주는 페이지죠?",
-            },
-            {
-              speaker: "김개발",
-              time: "02:05",
-              text: "마이페이지에서 접근하면 될 것 같습니다.",
-            },
-            {
-              speaker: "이디자인",
-              time: "02:08",
-              text: "검색이랑 필터 기능도 넣을까요?",
-            },
-            {
-              speaker: "박기획",
-              time: "02:12",
-              text: "기본 목록만 먼저 하고, 검색은 나중에 하죠.",
-            },
-            {
-              speaker: "김개발",
-              time: "02:15",
-              text: "페이지네이션은 필요할 거예요.",
-            },
-            {
-              speaker: "이디자인",
-              time: "02:18",
-              text: "무한 스크롤로 할까요?",
-            },
-            {
-              speaker: "박기획",
-              time: "02:22",
-              text: "페이지네이션이 더 안정적일 것 같아요.",
-            },
-            { speaker: "김개발", time: "02:25", text: "동의합니다." },
-            {
-              speaker: "이디자인",
-              time: "02:28",
-              text: "반응형 디자인도 고려해야 해요.",
-            },
-            { speaker: "박기획", time: "02:32", text: "모바일 지원은 필수죠." },
-            {
-              speaker: "김개발",
-              time: "02:35",
-              text: "MUI 브레이크포인트를 활용하면 됩니다.",
-            },
-            {
-              speaker: "이디자인",
-              time: "02:38",
-              text: "태블릿 크기도 테스트해야 해요.",
-            },
-            {
-              speaker: "박기획",
-              time: "02:42",
-              text: "그럼 오늘 회의를 정리해볼까요?",
-            },
-            {
-              speaker: "김개발",
-              time: "02:45",
-              text: "AI 요약과 안건 관리 우선 개발하기로 했습니다.",
-            },
-            {
-              speaker: "이디자인",
-              time: "02:48",
-              text: "발언 대기열은 다음 스프린트로 연기했고요.",
-            },
-          ],
-        });
-      }, 500);
-    });
-    // const response = await apiClient.get(`/meetings/${roomId}/summary`);
-    // return response.data;
+    // 목업 회의 데이터 (fallback용)
+    const mockMeetings = {
+      room_1: { title: 'MVP 기능 확정 회의', duration: '1시간 15분', participants: 5 },
+      room_2: { title: 'UI/UX 디자인 검토', duration: '45분', participants: 3 },
+      room_3: { title: '스프린트 계획 회의', duration: '2시간', participants: 7 },
+      room_4: { title: '백엔드 API 설계 논의', duration: '1시간 30분', participants: 4 },
+      room_5: { title: '프론트엔드 코드 리뷰', duration: '50분', participants: 3 },
+      room_6: { title: '데이터베이스 스키마 검토', duration: '1시간', participants: 5 },
+      room_7: { title: '보안 취약점 분석', duration: '1시간 45분', participants: 6 },
+      room_8: { title: '배포 파이프라인 구축', duration: '2시간 30분', participants: 4 },
+      room_9: { title: '사용자 피드백 분석', duration: '55분', participants: 8 },
+      room_10: { title: '성능 최적화 논의', duration: '1시간 20분', participants: 5 },
+    };
+
+    const getMockData = (id) => {
+      const meetingInfo = mockMeetings[id] || { title: '알 수 없는 회의', duration: '0분', participants: 0 };
+      return {
+        roomId: id,
+        title: meetingInfo.title,
+        duration: meetingInfo.duration,
+        participants: meetingInfo.participants,
+        summary: `${meetingInfo.title}에서 논의된 주요 안건들을 정리했습니다. 팀원들의 의견을 수렴하여 다음 스프린트 계획에 반영할 예정입니다.`,
+        agendas: [
+          { id: 1, title: '안건 1: 주요 논의 사항', duration: '20분', summary: '팀원들이 제안한 아이디어를 검토하고 우선순위를 정했습니다.' },
+          { id: 2, title: '안건 2: 일정 및 마일스톤', duration: '15분', summary: '다음 주까지 완료해야 할 작업 목록을 확정했습니다.' },
+          { id: 3, title: '안건 3: 후속 조치', duration: '10분', summary: '각자의 담당 업무를 분배하고 다음 회의 일정을 잡았습니다.' },
+        ],
+        transcript: [
+          { speaker: '김개발', time: '00:05', text: '안녕하세요, 오늘 회의를 시작하겠습니다.' },
+          { speaker: '이디자인', time: '00:10', text: '먼저 지난 회의에서 논의된 사항부터 확인해볼까요?' },
+          { speaker: '박기획', time: '00:15', text: '네, 지난번에 결정된 사항들 중 진행 상황을 공유해주세요.' },
+          { speaker: '김개발', time: '00:20', text: '제가 담당한 부분은 80% 정도 완료되었습니다.' },
+          { speaker: '이디자인', time: '00:25', text: '디자인 작업도 거의 마무리 단계입니다.' },
+          { speaker: '박기획', time: '00:30', text: '좋습니다. 그럼 오늘의 주요 안건으로 넘어가겠습니다.' },
+        ],
+      };
+    };
+
+    try {
+      // 실제 API 호출 (명세: GET /api/v1/meetings/{meetingId})
+      const response = await apiClient.get(`/meetings/${roomId}`);
+      return response.data?.data || response.data;
+    } catch (error) {
+      console.warn('회의 리포트 API 실패, 목업 데이터 사용:', error.message);
+      return getMockData(roomId);
+    }
+  },
+
+  createAgendas: async (meetingId, agendas) => {
+    const isMockMode = import.meta.env.VITE_MOCK_MODE === "true";
+
+    if (isMockMode) {
+      return new Promise((resolve) => {
+        setTimeout(() => {
+          resolve({
+            agendas: (agendas || []).map((agenda, index) => ({
+              id: index + 1,
+              title: agenda.title,
+              isChecked: false,
+              sortOrder: agenda.sortOrder ?? index + 1,
+              estimatedMinutes: agenda.estimatedMinutes ?? 0,
+            })),
+          });
+        }, 300);
+      });
+    }
+
+    const response = await apiClient.post(
+      `/meetings/${meetingId}/agendas`,
+      agendas,
+    );
+    return response.data?.data ?? response.data;
   },
 
   // OpenVidu Session Management
@@ -376,5 +305,28 @@ export const meetingService = {
   leaveSession: async (meetingCode) => {
     const response = await apiClient.delete(`/meetings/${meetingCode}/session`);
     return response.data;
+  },
+
+  // 회의 히스토리 목록 조회
+  getMeetingHistory: async () => {
+    try {
+      const response = await apiClient.get('/meetings/historys');
+      return response.data?.data || [];
+    } catch (error) {
+      console.warn('회의 히스토리 API 실패, 목업 데이터 사용:', error.message);
+      // Fallback to mock data
+      return [
+        { id: 'room_1', title: 'MVP 기능 확정 회의', date: '2024-01-19', duration: '1시간 15분', participants: 5 },
+        { id: 'room_2', title: 'UI/UX 디자인 검토', date: '2024-01-18', duration: '45분', participants: 3 },
+        { id: 'room_3', title: '스프린트 계획 회의', date: '2024-01-17', duration: '2시간', participants: 7 },
+        { id: 'room_4', title: '백엔드 API 설계 논의', date: '2024-01-16', duration: '1시간 30분', participants: 4 },
+        { id: 'room_5', title: '프론트엔드 코드 리뷰', date: '2024-01-15', duration: '50분', participants: 3 },
+        { id: 'room_6', title: '데이터베이스 스키마 검토', date: '2024-01-14', duration: '1시간', participants: 5 },
+        { id: 'room_7', title: '보안 취약점 분석', date: '2024-01-13', duration: '1시간 45분', participants: 6 },
+        { id: 'room_8', title: '배포 파이프라인 구축', date: '2024-01-12', duration: '2시간 30분', participants: 4 },
+        { id: 'room_9', title: '사용자 피드백 분석', date: '2024-01-11', duration: '55분', participants: 8 },
+        { id: 'room_10', title: '성능 최적화 논의', date: '2024-01-10', duration: '1시간 20분', participants: 5 },
+      ];
+    }
   },
 };

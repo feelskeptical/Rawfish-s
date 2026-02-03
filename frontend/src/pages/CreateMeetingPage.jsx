@@ -57,7 +57,13 @@ const CreateMeetingPage = () => {
   };
 
   const handleSetAgendas = (newAgendas) => {
-    setMeetingData({ ...meetingData, agendas: newAgendas });
+    setMeetingData({
+      ...meetingData,
+      agendas: newAgendas.map((agenda) => ({
+        ...agenda,
+        estimatedTime: String(agenda.estimatedTime ?? "").replace(/[^0-9]/g, ""),
+      })),
+    });
   };
 
   const handleCreateMeeting = async () => {
@@ -65,43 +71,52 @@ const CreateMeetingPage = () => {
       setError("회의 제목을 입력해주세요.");
       return;
     }
+    if (!String(meetingData.description || "").trim()) {
+      setError("회의 설명을 입력해주세요.");
+      return;
+    }
 
     setLoading(true);
     setError("");
 
     try {
-      // 제목이 있는 안건만 필터링
-      const filteredAgendas = meetingData.agendas.filter((agenda) => agenda.title.trim());
+      const storedUser = localStorage.getItem("user");
+      const hostNickname = storedUser
+        ? JSON.parse(storedUser).username || "호스트"
+        : "호스트";
 
-      const response = await meetingService.createMeeting({
-        ...meetingData,
-        agendas: filteredAgendas,
-      });
+      const trimmedDescription = String(meetingData.description || "").trim();
+      const createPayload = {
+        title: meetingData.title.trim(),
+        nickname: hostNickname,
+        description: trimmedDescription,
+      };
+      console.log("🔍 [createMeeting] payload:", createPayload);
+      const response = await meetingService.createMeeting(createPayload);
 
-      console.log('🔍 Full backend response:', response);
-      console.log('🔍 response.data:', response.data);
-
-      // Extract token and joinCode from response
-      const { token, joinCode, roomUrl } = response.data || {};
-      const meetingCode = joinCode || response.roomId;
-
-      console.log('🔍 Extracted values:', { token, joinCode, roomUrl, meetingCode });
+      const meetingResponse = response?.data ?? response;
+      const { meetingId, joinCode, token, roomUrl } = meetingResponse || {};
+      const meetingCode =
+        joinCode || meetingResponse?.roomId || response?.roomId;
 
       // Navigate to media setup first, then to meeting room
       navigate("/media-setup", {
         state: {
           meetingCode,
+          meetingId,
           token, // ✅ LiveKit 토큰 전달
           roomUrl,
-          nickname: localStorage.getItem("user")
-            ? JSON.parse(localStorage.getItem("user")).username
-            : "호스트",
+          nickname: hostNickname,
           isHost: true,
           isFirstJoin: true, // ✅ 호스트 최초 입장 플래그
         },
       });
     } catch (err) {
-      setError(err.message || "회의 생성에 실패했습니다.");
+      const serverMessage =
+        err?.response?.data?.message ||
+        err?.response?.data?.error ||
+        err?.response?.data?.detail;
+      setError(serverMessage || err.message || "회의 생성에 실패했습니다.");
     } finally {
       setLoading(false);
     }

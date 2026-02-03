@@ -81,6 +81,7 @@ const AgendaTemplateModal = ({ open, onClose, onSelectTemplate }) => {
       onClose={onClose}
       maxWidth="md"
       fullWidth
+      disableScrollLock
       PaperProps={{
         sx: {
           borderRadius: 3,

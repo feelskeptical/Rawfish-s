@@ -36,7 +36,6 @@ export const useAuth = () => {
   // Logout function
   const logout = useCallback((redirectTo = '/login') => {
     localStorage.removeItem('accessToken');
-    localStorage.removeItem('refreshToken');
     localStorage.removeItem('user');
     setIsAuthenticated(false);
     setUsername('');

@@ -44,7 +44,7 @@ import {
 } from "lucide-react";
 
 // 드래그 가능한 안건 아이템 컴포넌트
-const SortableAgendaItem = ({ id, children }) => {
+const SortableAgendaItem = ({ id, children, canDrag }) => {
   const {
     attributes,
     listeners,
@@ -52,16 +52,24 @@ const SortableAgendaItem = ({ id, children }) => {
     transform,
     transition,
     isDragging,
-  } = useSortable({ id });
+  } = useSortable({ id, disabled: !canDrag });
 
   const style = {
-    transform: CSS.Transform.toString(transform),
+    // Y축(상하)으로만 움직이도록 X값 제거
+    transform: transform
+      ? CSS.Transform.toString({ ...transform, x: 0 })
+      : undefined,
     transition,
     opacity: isDragging ? 0.5 : 1,
   };
 
   return (
-    <Box ref={setNodeRef} style={style} {...attributes} {...listeners}>
+    <Box
+      ref={setNodeRef}
+      style={style}
+      {...attributes}
+      {...(canDrag ? listeners : {})}
+    >
       {children}
     </Box>
   );
@@ -76,6 +84,7 @@ const AgendaPanel = ({
   onAgendaReorder,
   isOpen,
   onToggle,
+  canManage = true,
 }) => {
   const theme = useTheme();
 
@@ -90,6 +99,7 @@ const AgendaPanel = ({
   );
 
   const handleDragEnd = (event) => {
+    if (!canManage) return;
     const { active, over } = event;
     if (active.id !== over?.id) {
       const oldIndex = agendas.findIndex((a) => a.id === active.id);
@@ -103,10 +113,20 @@ const AgendaPanel = ({
   const [editDialogOpen, setEditDialogOpen] = useState(false);
   const [editingAgenda, setEditingAgenda] = useState(null);
   const [editTitle, setEditTitle] = useState("");
+  const [editMinutes, setEditMinutes] = useState("");
+
+  const [addDialogOpen, setAddDialogOpen] = useState(false);
+  const [newTitle, setNewTitle] = useState("");
+  const [newMinutes, setNewMinutes] = useState("");
 
   // 케밥 메뉴 상태
   const [menuAnchor, setMenuAnchor] = useState(null);
   const [menuAgenda, setMenuAgenda] = useState(null);
+
+  const extractMinutes = (value) => {
+    const match = String(value ?? "").match(/\d+/);
+    return match ? match[0] : "";
+  };
 
   const handleMenuClose = () => {
     setMenuAnchor(null);
@@ -116,22 +136,59 @@ const AgendaPanel = ({
   const handleEditClick = (agenda) => {
     setEditingAgenda(agenda);
     setEditTitle(agenda.title);
+    setEditMinutes(extractMinutes(agenda.estimatedMinutes ?? agenda.duration));
     setEditDialogOpen(true);
   };
 
   const handleEditConfirm = () => {
     if (editingAgenda && editTitle.trim()) {
-      onAgendaEdit?.({ ...editingAgenda, title: editTitle.trim() });
+      const minutesValue = parseInt(editMinutes, 10);
+      const estimatedMinutes = Number.isNaN(minutesValue)
+        ? editingAgenda.estimatedMinutes ?? 5
+        : minutesValue;
+      onAgendaEdit?.({
+        ...editingAgenda,
+        title: editTitle.trim(),
+        estimatedMinutes,
+      });
     }
     setEditDialogOpen(false);
     setEditingAgenda(null);
     setEditTitle("");
+    setEditMinutes("");
   };
 
   const handleEditCancel = () => {
     setEditDialogOpen(false);
     setEditingAgenda(null);
     setEditTitle("");
+    setEditMinutes("");
+  };
+
+  const handleAddOpen = () => {
+    if (!canManage) return;
+    setNewTitle("");
+    setNewMinutes("5");
+    setAddDialogOpen(true);
+  };
+
+  const handleAddConfirm = () => {
+    if (!newTitle.trim()) return;
+    const minutesValue = parseInt(newMinutes, 10);
+    const estimatedMinutes = Number.isNaN(minutesValue) ? 5 : minutesValue;
+    onAgendaAdd?.({
+      title: newTitle.trim(),
+      estimatedMinutes,
+    });
+    setAddDialogOpen(false);
+    setNewTitle("");
+    setNewMinutes("");
+  };
+
+  const handleAddCancel = () => {
+    setAddDialogOpen(false);
+    setNewTitle("");
+    setNewMinutes("");
   };
 
   const getStatusIcon = (status) => {
@@ -334,7 +391,8 @@ const AgendaPanel = ({
             </Typography>
             <IconButton
               size="small"
-              onClick={onAgendaAdd}
+              onClick={handleAddOpen}
+              disabled={!canManage}
               sx={{
                 width: 28,
                 height: 28,
@@ -343,6 +401,11 @@ const AgendaPanel = ({
                 color: theme.palette.primary.main,
                 "&:hover": {
                   bgcolor: alpha(theme.palette.primary.main, 0.2),
+                },
+                "&.Mui-disabled": {
+                  color: theme.palette.text.disabled,
+                  borderColor: alpha(theme.palette.text.disabled, 0.3),
+                  bgcolor: alpha(theme.palette.text.disabled, 0.05),
                 },
               }}
             >
@@ -380,14 +443,18 @@ const AgendaPanel = ({
               }}
             >
               {agendas.map((agenda) => (
-                <SortableAgendaItem key={agenda.id} id={agenda.id}>
+                <SortableAgendaItem
+                  key={agenda.id}
+                  id={agenda.id}
+                  canDrag={canManage}
+                >
                   <Box
                     sx={{
                       ...getStatusStyle(agenda.status),
                       borderRadius: "12px",
                       p: 2,
                       transition: "all 0.2s",
-                      cursor: "pointer",
+                      cursor: canManage ? "pointer" : "default",
                       "&:hover": {
                         bgcolor:
                           agenda.status === "current"
@@ -398,24 +465,29 @@ const AgendaPanel = ({
                         },
                       },
                     }}
+                    onClick={() => {
+                      if (!canManage) return;
+                      const isCompleted = agenda.status === "completed";
+                      onAgendaCheck?.(agenda.id, !isCompleted);
+                    }}
                   >
                     <Stack direction="row" spacing={1.5} alignItems="flex-start">
                       <Box
                         sx={{
                           pt: 0.25,
                           flexShrink: 0,
-                          cursor: "pointer",
-                          "&:hover": { opacity: 0.7 },
+                          cursor: canManage ? "pointer" : "default",
                         }}
                         onClick={(e) => {
                           e.stopPropagation();
+                          if (!canManage) return;
                           const isCompleted = agenda.status === "completed";
                           onAgendaCheck?.(agenda.id, !isCompleted);
                         }}
                       >
                         {getStatusIcon(agenda.status)}
                       </Box>
-                      <Stack flex={1} spacing={0.75}>
+                      <Stack flex={1} spacing={0.75} sx={{ minWidth: 0 }}>
                         <Typography
                           sx={{
                             fontSize: "14px",
@@ -427,6 +499,8 @@ const AgendaPanel = ({
                                   ? theme.palette.text.secondary
                                   : "#e5e7eb",
                             lineHeight: 1.4,
+                            wordBreak: "break-word",
+                            overflowWrap: "anywhere",
                           }}
                         >
                           {agenda.title}
@@ -440,28 +514,30 @@ const AgendaPanel = ({
                           </Typography>
                         </Stack>
                       </Stack>
-                      <IconButton
-                        className="edit-button"
-                        size="small"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          setMenuAnchor(e.currentTarget);
-                          setMenuAgenda(agenda);
-                        }}
-                        sx={{
-                          width: 24,
-                          height: 24,
-                          opacity: 0,
-                          transition: "opacity 0.2s",
-                          color: theme.palette.text.hint,
-                          "&:hover": {
-                            color: theme.palette.primary.main,
-                            bgcolor: alpha(theme.palette.primary.main, 0.1),
-                          },
-                        }}
-                      >
-                        <MoreVertical size={14} />
-                      </IconButton>
+                      {canManage && (
+                        <IconButton
+                          className="edit-button"
+                          size="small"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setMenuAnchor(e.currentTarget);
+                            setMenuAgenda(agenda);
+                          }}
+                          sx={{
+                            width: 24,
+                            height: 24,
+                            opacity: 0,
+                            transition: "opacity 0.2s",
+                            color: theme.palette.text.hint,
+                            "&:hover": {
+                              color: theme.palette.primary.main,
+                              bgcolor: alpha(theme.palette.primary.main, 0.1),
+                            },
+                          }}
+                        >
+                          <MoreVertical size={14} />
+                        </IconButton>
+                      )}
                     </Stack>
                   </Box>
                 </SortableAgendaItem>
@@ -500,6 +576,16 @@ const AgendaPanel = ({
             }}
             sx={{ mt: 1 }}
           />
+          <TextField
+            fullWidth
+            label="예상 소요 시간 (분)"
+            value={editMinutes}
+            onChange={(e) =>
+              setEditMinutes(e.target.value.replace(/[^0-9]/g, ""))
+            }
+            inputProps={{ inputMode: "numeric", pattern: "[0-9]*" }}
+            sx={{ mt: 2 }}
+          />
         </DialogContent>
         <DialogActions sx={{ px: 3, pb: 2 }}>
           <Button onClick={handleEditCancel} color="inherit">
@@ -516,6 +602,59 @@ const AgendaPanel = ({
       </Dialog>
 
       {/* 케밥 메뉴 */}
+      <Dialog
+        open={addDialogOpen}
+        onClose={handleAddCancel}
+        PaperProps={{
+          sx: {
+            bgcolor: theme.palette.background.paper,
+            borderRadius: 3,
+            minWidth: 360,
+          },
+        }}
+      >
+        <DialogTitle sx={{ color: theme.palette.text.primary }}>
+          안건 추가
+        </DialogTitle>
+        <DialogContent>
+          <TextField
+            autoFocus
+            fullWidth
+            label="안건 제목"
+            value={newTitle}
+            onChange={(e) => setNewTitle(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") {
+                handleAddConfirm();
+              }
+            }}
+            sx={{ mt: 1 }}
+          />
+          <TextField
+            fullWidth
+            label="예상 소요 시간 (분)"
+            value={newMinutes}
+            onChange={(e) =>
+              setNewMinutes(e.target.value.replace(/[^0-9]/g, ""))
+            }
+            inputProps={{ inputMode: "numeric", pattern: "[0-9]*" }}
+            sx={{ mt: 2 }}
+          />
+        </DialogContent>
+        <DialogActions sx={{ px: 3, pb: 2 }}>
+          <Button onClick={handleAddCancel} color="inherit">
+            취소
+          </Button>
+          <Button
+            onClick={handleAddConfirm}
+            variant="contained"
+            disabled={!newTitle.trim()}
+          >
+            추가
+          </Button>
+        </DialogActions>
+      </Dialog>
+
       <Menu
         anchorEl={menuAnchor}
         open={Boolean(menuAnchor)}
