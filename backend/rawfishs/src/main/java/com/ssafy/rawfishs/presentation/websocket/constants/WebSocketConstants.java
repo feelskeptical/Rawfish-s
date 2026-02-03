@@ -15,6 +15,7 @@ public final class WebSocketConstants {
 
     // 회의 STT redis key
     public static final String MEETING_STT_STREAM_KEY = "meeting:%d:stt"; // 회의 stt redis stream key
+    public static final String MEETING_ACTIVE_KEY = "meeting:active";
 
     // 회의 참가자 redis key
     public static final String USER_CURRENT_MEETING_KEY = "user:%d:current-meeting";

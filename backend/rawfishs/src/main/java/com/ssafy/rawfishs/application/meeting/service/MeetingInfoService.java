@@ -194,6 +194,8 @@ public class MeetingInfoService {
         sttSubscriptionService.unSubscribe(meetingId);
         offAgendaSubscriptionService.unSubscribe(meetingId);
 
+        meetingStateRepository.deleteMeeting(meetingId);
+
         meeting.endMeeting(scriptUrl, false, LocalDateTime.now(), participantCount);
 
         MeetingDto.Response response = MeetingDto.Response.of(request.eventType(), null);
