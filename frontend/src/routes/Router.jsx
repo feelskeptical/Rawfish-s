@@ -18,11 +18,13 @@ const AppRouter = () => {
       <Route path="/login" element={<LoginPage />} />
       <Route path="/signup" element={<SignupPage />} />
       <Route path="/join" element={<JoinMeetingFlowPage />} />
+      <Route path="/join/:code" element={<JoinMeetingFlowPage />} />
       <Route path="/create" element={<CreateMeetingFlowPage />} />
       <Route path="/media-setup" element={<MediaSetupPage />} />
       <Route path="/meeting/:roomId" element={<MeetingRoomPage />} />
       <Route path="/meeting/:roomId/end" element={<MeetingEndPage />} />
       <Route path="/summary" element={<MeetingSummaryPage />} />
+      <Route path="/summary/:roomId" element={<MeetingSummaryPage />} />
     </Routes>
   );
 };

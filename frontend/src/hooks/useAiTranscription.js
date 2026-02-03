@@ -1,0 +1,182 @@
+/**
+ * AI 음성 전사 Hook
+ *
+ * AI WebSocket 클라이언트와 오디오 프로세서의 생명주기를 관리합니다.
+ * - Livekit 오디오 트랙과 동기화
+ * - MediaRecorder로 WebM/Opus 오디오 전송 (250ms 간격)
+ * - 연결 상태 및 에러 관리
+ * - AI 팀 가이드 스펙 준수
+ */
+
+import { useState, useEffect, useRef, useCallback } from 'react';
+import AiTranscriptionClient from '../services/aiTranscriptionClient';
+import AudioProcessor from '../services/audioProcessor';
+
+/**
+ * @param {Object} config
+ * @param {string} config.aiServerUrl - AI 서버 URL (예: wss://ai.flipped.cloud/asr)
+ * @param {string} config.speakerId - 화자 ID (user ID)
+ * @param {string} config.meetingId - 회의 ID
+ * @param {LocalAudioTrack} config.audioTrack - Livekit LocalAudioTrack
+ * @param {boolean} config.enabled - 활성화 여부 (기본: true)
+ * @param {number} config.timeOffset - 서버-클라이언트 시간 차이 (ms)
+ * @param {number} config.meetingStartTime - 회의 시작 시각 (timestamp ms)
+ * @returns {{isConnected: boolean, error: Error|null}}
+ */
+export const useAiTranscription = ({
+  aiServerUrl,
+  speakerId,
+  meetingId,
+  audioTrack,
+  enabled = true,
+  timeOffset = 0,
+  meetingStartTime = null
+}) => {
+  const [isConnected, setIsConnected] = useState(false);
+  const [error, setError] = useState(null);
+
+  const clientRef = useRef(null);
+  const processorRef = useRef(null);
+  const audioTrackRef = useRef(audioTrack);
+
+  // audioTrack ref 업데이트
+  useEffect(() => {
+    audioTrackRef.current = audioTrack;
+  }, [audioTrack]);
+
+  // 에러 초기화
+  const clearError = useCallback(() => {
+    setError(null);
+  }, []);
+
+  // WebSocket 클라이언트 초기화 및 연결
+  useEffect(() => {
+    // 필수 조건 확인
+    if (!enabled || !aiServerUrl || !speakerId || !meetingId || !audioTrack) {
+      // 조건 미충족 시 정리
+      if (processorRef.current) {
+        processorRef.current.stop();
+        processorRef.current = null;
+      }
+      if (clientRef.current) {
+        clientRef.current.disconnect();
+        clientRef.current = null;
+      }
+      setIsConnected(false);
+      return;
+    }
+
+    console.log('[useAiTranscription] Initializing...', {
+      aiServerUrl,
+      speakerId,
+      meetingId,
+      hasAudioTrack: !!audioTrack
+    });
+
+    // 오디오 프로세서 시작 함수 (연결 후 호출됨)
+    const startAudioProcessor = () => {
+      if (processorRef.current) {
+        console.log('[useAiTranscription] AudioProcessor already running');
+        return;
+      }
+
+      const currentAudioTrack = audioTrackRef.current;
+      if (!currentAudioTrack) {
+        console.warn('[useAiTranscription] No audio track available');
+        return;
+      }
+
+      console.log('[useAiTranscription] Starting AudioProcessor after WebSocket connected');
+
+      processorRef.current = new AudioProcessor({
+        audioTrack: currentAudioTrack,
+        onAudioData: (arrayBuffer) => {
+          // WebSocket으로 오디오 데이터 전송
+          if (clientRef.current) {
+            clientRef.current.sendAudioData(arrayBuffer);
+          }
+        },
+        onError: (err) => {
+          console.error('[useAiTranscription] AudioProcessor error:', err);
+          setError(err);
+        },
+        timeslice: 250 // 250ms 간격으로 전송
+      });
+
+      processorRef.current.start();
+    };
+
+    try {
+      // WebSocket 클라이언트 생성
+      clientRef.current = new AiTranscriptionClient({
+        baseUrl: aiServerUrl,
+        speakerId,
+        meetingId,
+        timeOffset,
+        meetingStartTime,
+        onConnected: () => {
+          console.log('[useAiTranscription] WebSocket connected');
+          setIsConnected(true);
+          setError(null);
+
+          // ✅ WebSocket 연결 후 AudioProcessor 시작
+          startAudioProcessor();
+        },
+        onDisconnected: () => {
+          console.log('[useAiTranscription] WebSocket disconnected');
+          setIsConnected(false);
+
+          // AudioProcessor 중지
+          if (processorRef.current) {
+            processorRef.current.stop();
+            processorRef.current = null;
+          }
+        },
+        onError: (err) => {
+          console.error('[useAiTranscription] WebSocket error:', err);
+          setError(err);
+        },
+        onMessage: (data) => {
+          // STT 결과 로깅 (lines 배열에 텍스트가 있음)
+          if (data.lines && data.lines.length > 0) {
+            console.log('[useAiTranscription] STT Result:', data.lines);
+          }
+        }
+      });
+
+      // WebSocket 연결 시작
+      clientRef.current.connect();
+
+      console.log('[useAiTranscription] WebSocket connecting...');
+
+    } catch (err) {
+      console.error('[useAiTranscription] Initialization error:', err);
+      setError(err);
+    }
+
+    // Cleanup
+    return () => {
+      console.log('[useAiTranscription] Cleaning up...');
+
+      if (processorRef.current) {
+        processorRef.current.stop();
+        processorRef.current = null;
+      }
+
+      if (clientRef.current) {
+        clientRef.current.disconnect();
+        clientRef.current = null;
+      }
+
+      setIsConnected(false);
+    };
+  }, [enabled, aiServerUrl, speakerId, meetingId, audioTrack]);
+
+  return {
+    isConnected,
+    error,
+    clearError
+  };
+};
+
+export default useAiTranscription;

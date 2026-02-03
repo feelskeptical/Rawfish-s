@@ -1,6 +1,6 @@
 import axios from "axios";
 import { API_BASE_URL } from "./constants";
-import { getAccessToken, setTokens, clearTokens } from "./authUtils";
+import { getAccessToken, clearTokens, reissueToken } from "./authUtils";
 
 const apiClient = axios.create({
   baseURL: API_BASE_URL,
@@ -34,32 +34,23 @@ apiClient.interceptors.response.use(
   async (error) => {
     const originalRequest = error.config;
 
-    if (error.response?.status === 401 && !originalRequest._retry) {
+    // 로그인/회원가입 등 인증 전 요청은 토큰 재발급 로직 제외
+    const isAuthRequest =
+      originalRequest.url?.includes("/auth/sign-in") ||
+      originalRequest.url?.includes("/auth/sign-up");
+
+    if (
+      error.response?.status === 401 &&
+      !originalRequest._retry &&
+      !isAuthRequest
+    ) {
       originalRequest._retry = true;
 
       // 동시 401 방지
       if (!isRefreshing) {
         isRefreshing = true;
         try {
-          // reissue는 바디 X, 쿠키(refreshToken) + Authorization(accessToken) 사용
-          const reissueRes = await axios.post(
-            `${API_BASE_URL}/auth/reissue`,
-            null,
-            { withCredentials: true },
-          );
-
-          // accessToken은 헤더 Authorization: Bearer xxx 로 온다고 했으니 헤더에서 꺼냄
-          const authHeader =
-            reissueRes.headers["authorization"] ||
-            reissueRes.headers["Authorization"];
-          const newAccessToken = authHeader?.startsWith("Bearer ")
-            ? authHeader.replace("Bearer ", "")
-            : authHeader;
-
-          if (!newAccessToken)
-            throw new Error("No access token in reissue response");
-
-          setTokens(newAccessToken);
+          const newAccessToken = await reissueToken();
           isRefreshing = false;
           onRefreshed(newAccessToken);
 
@@ -68,6 +59,16 @@ apiClient.interceptors.response.use(
         } catch (refreshError) {
           isRefreshing = false;
           clearTokens();
+
+          // 회의 관련 API는 fallback 처리되므로 리다이렉트하지 않음
+          const isMeetingRequest =
+            originalRequest.url?.includes("/meetings/") ||
+            originalRequest.url?.includes("/meetings");
+
+          if (isMeetingRequest) {
+            return Promise.reject(refreshError);
+          }
+
           window.location.href = "/login";
           return Promise.reject(refreshError);
         }

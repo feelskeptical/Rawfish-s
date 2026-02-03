@@ -5,6 +5,9 @@ export const MEETING_EVENT = {
   QUEUE_ADD: "QUEUE_ADD",
   QUEUE_SYNC: "QUEUE_SYNC",
   QUEUE_REMOVE: "QUEUE_REMOVE",
+  ENQUEUE: "ENQUEUE",
+  GET_QUEUE: "GET_QUEUE",
+  DEQUEUE: "DEQUEUE",
 
   // agenda
   AGENDA_SYNC: "AGENDA_SYNC",
@@ -15,10 +18,24 @@ export const MEETING_EVENT = {
 
   // meeting
   LEAVE: "LEAVE",
+  MEETING_END: "MEETING_END",
+
+  // stt
+  STT_LIVE: "STT_LIVE",
+  STT_SYNC: "STT_SYNC",
 };
 
 class MeetingWsService {
-  constructor({ client, meetingId, onQueue, onAgendas }) {
+  constructor({
+    client,
+    meetingId,
+    onQueue,
+    onAgendas,
+    onErrorMessage,
+    onMeetingEnd,
+    onSttLive,
+    onSttSync,
+  }) {
     if (!client) {
       throw new Error("MeetingWsService requires a client instance");
     }
@@ -26,43 +43,82 @@ class MeetingWsService {
     this.meetingId = meetingId;
     this.onQueue = onQueue;
     this.onAgendas = onAgendas;
+    this.onErrorMessage = onErrorMessage;
+    this.onMeetingEnd = onMeetingEnd;
+    this.onSttLive = onSttLive;
+    this.onSttSync = onSttSync;
 
-    this._topic = meetingId ? `/topic/meetings/${meetingId}` : null;
+    this._publicTopic = meetingId ? `/topic/meetings/${meetingId}` : null;
+    this._privateTopic = "/user/queue/meeting";
+    this._errorTopic = "/user/queue/error";
     this._appDestination = meetingId ? `/app/meetings/${meetingId}` : null;
-    this._subscription = null;
+    this._subscriptions = {
+      public: null,
+      private: null,
+      error: null,
+    };
   }
 
   setMeetingId(meetingId) {
     this.meetingId = meetingId;
-    this._topic = meetingId ? `/topic/meetings/${meetingId}` : null;
+    if (this._subscriptions.public) {
+      try {
+        this._subscriptions.public.unsubscribe?.();
+      } finally {
+        this._subscriptions.public = null;
+      }
+    }
+    this._publicTopic = meetingId ? `/topic/meetings/${meetingId}` : null;
     this._appDestination = meetingId ? `/app/meetings/${meetingId}` : null;
   }
 
   subscribe() {
-    if (!this._topic) return null;
-    if (this._subscription) return this._subscription;
-    this._subscription = this.client.subscribe(this._topic, (msg) =>
-      this._handleMessage(msg)
-    );
-    return this._subscription;
+    const next = { ...this._subscriptions };
+
+    if (this._publicTopic && !next.public) {
+      next.public = this.client.subscribe(this._publicTopic, (msg) =>
+        this._handleMessage(msg),
+      );
+      console.info("[MeetingWsService] subscribed:", this._publicTopic);
+    }
+
+    if (!next.private) {
+      next.private = this.client.subscribe(this._privateTopic, (msg) =>
+        this._handleMessage(msg),
+      );
+      console.info("[MeetingWsService] subscribed:", this._privateTopic);
+    }
+
+    if (!next.error) {
+      next.error = this.client.subscribe(this._errorTopic, (msg) =>
+        this._handleErrorMessage(msg),
+      );
+      console.info("[MeetingWsService] subscribed:", this._errorTopic);
+    }
+
+    this._subscriptions = next;
+    return this._subscriptions;
   }
 
   unsubscribe() {
+    const subs = this._subscriptions;
     try {
-      this._subscription?.unsubscribe?.();
+      subs.public?.unsubscribe?.();
+      subs.private?.unsubscribe?.();
+      subs.error?.unsubscribe?.();
     } finally {
-      this._subscription = null;
+      this._subscriptions = {
+        public: null,
+        private: null,
+        error: null,
+      };
     }
   }
 
   sendEvent(eventType, payload) {
     if (!this._appDestination) return false;
     const body =
-      payload && typeof payload === "object" && !Array.isArray(payload)
-        ? { eventType, ...payload }
-        : payload !== undefined
-          ? { eventType, payload }
-          : { eventType };
+      payload === undefined ? { eventType } : { eventType, payload };
     return this.client.send(this._appDestination, body);
   }
 
@@ -73,6 +129,10 @@ class MeetingWsService {
 
   getQueue() {
     this.sendEvent(MEETING_EVENT.QUEUE_SYNC, null);
+  }
+
+  dequeue() {
+    this.sendEvent(MEETING_EVENT.QUEUE_REMOVE, null);
   }
 
   // agenda
@@ -101,11 +161,30 @@ class MeetingWsService {
     this.sendEvent(MEETING_EVENT.LEAVE, null);
   }
 
+  endMeeting() {
+    return this.sendEvent(MEETING_EVENT.MEETING_END, null);
+  }
+
+  // stt
+  sttSync() {
+    return this.sendEvent(MEETING_EVENT.STT_SYNC, null);
+  }
+
   _handleMessage(message) {
     if (!message) return;
 
     const eventType = message.eventType || message.type;
     const payload = message.payload ?? message.data ?? message.body ?? message;
+    const payloadObject =
+      payload && typeof payload === "object" && !Array.isArray(payload)
+        ? payload
+        : null;
+    const payloadEventType = payloadObject?.eventType;
+
+    if (!eventType && payloadEventType === MEETING_EVENT.MEETING_END) {
+      this.onMeetingEnd?.();
+      return;
+    }
 
     if (message?.agendas && Array.isArray(message.agendas)) {
       this.onAgendas?.(message.agendas);
@@ -115,6 +194,18 @@ class MeetingWsService {
     }
 
     if (!eventType) {
+      const agendaList = message?.agendas || payloadObject?.agendas;
+      const queueList =
+        message?.queueUsers ||
+        message?.queue ||
+        message?.users ||
+        payloadObject?.queueUsers ||
+        payloadObject?.queue ||
+        payloadObject?.users;
+
+      if (Array.isArray(agendaList)) this.onAgendas?.(agendaList);
+      if (Array.isArray(queueList)) this.onQueue?.(queueList);
+
       if (Array.isArray(payload)) {
         const looksLikeAgenda = payload.some(
           (a) => a?.title || a?.estimatedMinutes || a?.sortOrder
@@ -131,11 +222,17 @@ class MeetingWsService {
     switch (eventType) {
       case MEETING_EVENT.QUEUE_ADD:
       case MEETING_EVENT.QUEUE_SYNC:
-      case MEETING_EVENT.QUEUE_REMOVE: {
+      case MEETING_EVENT.QUEUE_REMOVE:
+      case MEETING_EVENT.ENQUEUE:
+      case MEETING_EVENT.GET_QUEUE:
+      case MEETING_EVENT.DEQUEUE: {
         const list =
           message.queueUsers ||
           message.queue ||
           message.users ||
+          payloadObject?.queueUsers ||
+          payloadObject?.queue ||
+          payloadObject?.users ||
           (Array.isArray(payload) ? payload : null);
         if (Array.isArray(list)) this.onQueue?.(list);
         break;
@@ -145,13 +242,51 @@ class MeetingWsService {
       case MEETING_EVENT.AGENDA_UPDATE:
       case MEETING_EVENT.AGENDA_REMOVE:
       case MEETING_EVENT.AGENDA_CHECK: {
-        const list = message.agendas || (Array.isArray(payload) ? payload : null);
+        const list =
+          message.agendas ||
+          payloadObject?.agendas ||
+          (Array.isArray(payload) ? payload : null);
         if (Array.isArray(list)) this.onAgendas?.(list);
+        break;
+      }
+      case MEETING_EVENT.MEETING_END: {
+        this.onMeetingEnd?.();
+        break;
+      }
+      case MEETING_EVENT.STT_LIVE: {
+        const sttItem =
+          payloadObject || (payload && typeof payload === "object" ? payload : null);
+        if (sttItem) this.onSttLive?.(sttItem);
+        break;
+      }
+      case MEETING_EVENT.STT_SYNC: {
+        const list = Array.isArray(payload) ? payload : null;
+        if (Array.isArray(list)) this.onSttSync?.(list);
         break;
       }
       default:
         break;
     }
+  }
+
+  _handleErrorMessage(message) {
+    if (!message) return;
+
+    const payload = message.payload ?? message.data ?? message.body ?? message;
+    const errorMessage =
+      message.message ||
+      message.error ||
+      message.detail ||
+      (typeof payload === "string" ? payload : null) ||
+      "WebSocket error";
+
+    const error = new Error(errorMessage);
+    const code = message.code ?? message.errorCode ?? message.status;
+    if (code !== undefined) {
+      error.code = code;
+    }
+
+    this.onErrorMessage?.(error, message);
   }
 }
 export default MeetingWsService;

@@ -1,9 +1,18 @@
-/* eslint-disable react-hooks/set-state-in-effect */
+﻿/* eslint-disable react-hooks/set-state-in-effect */
 /* eslint-disable no-unused-vars */
 // MeetingRoomPage.jsx
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useLocation, useNavigate, useParams } from "react-router-dom";
-import { Box, CircularProgress, Alert, Snackbar } from "@mui/material";
+import {
+  Box,
+  CircularProgress,
+  Alert,
+  IconButton,
+  Typography,
+  Portal,
+} from "@mui/material";
+import { useTheme, alpha } from "@mui/material/styles";
+import { AlertTriangle, CheckCircle2, Info, X, XCircle } from "lucide-react";
 import ViewingArea from "../components/meeting/ViewingArea";
 import AgendaPanel from "../components/meeting/AgendaPanel";
 import VideoPanel from "../components/meeting/VideoPanel";
@@ -15,37 +24,161 @@ import FloatingTimer from "../components/meeting/FloatingTimer";
 import InviteCodeModal from "../components/create/InviteCodeModal";
 
 import DeviceSettingsDialog from "../components/meeting/DeviceSettingsDialog";
-// import { useOpenVidu } from "../hooks/useOpenVidu"; // ⚠️ Legacy OpenVidu 2.x
-import { useLiveKit as useOpenVidu } from "../hooks/useLiveKit"; // ✅ LiveKit (OpenVidu 3.x compatible)
+import { useLiveKit as useOpenVidu } from "../hooks/useLiveKit"; // LiveKit (OpenVidu 3.x compatible)
 import { useMeetingSocket } from "../hooks/useMeetingSocket";
+import { useAiTranscription } from "../hooks/useAiTranscription";
+import { useAuth } from "../hooks/useAuth";
+import livekitService from "../services/livekitService";
+import { getAccessToken } from "../utils/authUtils";
 
 const wsBaseUrl = import.meta.env.VITE_WS_BASE_URL;
 
 const MeetingRoomPage = () => {
+  const theme = useTheme();
   const location = useLocation();
   const navigate = useNavigate();
   const { roomId: meetingCode } = useParams();
+  const { isAuthenticated } = useAuth();
 
-  // Get nickname, media settings, and token from router state
+  // Get nickname, media settings, token, meetingId, and userId from router state
+  // If not available (e.g., after refresh), recover from sessionStorage
+  const stateData = location.state || {};
+
+  // Detect page reload (F5, browser refresh)
+  // Browser's History API persists location.state across refreshes,
+  // so we need to detect reload and prioritize sessionStorage values
+  const isPageReload = useMemo(() => {
+    try {
+      const navEntries = performance.getEntriesByType("navigation");
+      return navEntries.length > 0 && navEntries[0].type === "reload";
+    } catch {
+      return false;
+    }
+  }, []);
+
+  // Recover media settings from sessionStorage (for refresh)
+  const recoveredVideoEnabled = sessionStorage.getItem("videoEnabled");
+  const recoveredAudioEnabled = sessionStorage.getItem("audioEnabled");
+
+  // console.log("📦 [MeetingRoom] Recovery check:", {
+  //   hasLocationState: !!location.state,
+  //   isPageReload,
+  //   stateDataKeys: Object.keys(stateData),
+  //   recoveredVideoEnabled,
+  //   recoveredAudioEnabled,
+  // });
+
+  // On page reload, prioritize sessionStorage values over location.state
+  // because user may have changed settings during the meeting
   const {
-    nickname,
-    videoEnabled,
-    audioEnabled,
-    token,
-    roomUrl,
-    isHost,
-    isFirstJoin,
-  } = location.state || {
-    nickname: "Guest",
-    videoEnabled: true,
-    audioEnabled: true,
-    token: null,
-    roomUrl: null,
-    isHost: false,
-    isFirstJoin: false,
-  };
+    nickname = "Guest",
+    videoEnabled: stateVideoEnabled,
+    audioEnabled: stateAudioEnabled,
+    token = null,
+    roomUrl = null,
+    isHost = false,
+    isFirstJoin = false,
+    meetingId = null,
+    userId = null,
+    meetingStartTime = null,
+    serverNow = null,
+  } = stateData;
 
-  console.log('🔍 MeetingRoomPage received:', { nickname, videoEnabled, audioEnabled, token, roomUrl, isHost, isFirstJoin });
+  // Determine final media settings:
+  // - On reload: use sessionStorage (reflects user's last settings)
+  // - On fresh navigation: use location.state, fallback to sessionStorage, then defaults
+  const videoEnabled =
+    isPageReload && recoveredVideoEnabled !== null
+      ? recoveredVideoEnabled === "true"
+      : stateVideoEnabled !== undefined
+        ? stateVideoEnabled
+        : recoveredVideoEnabled !== null
+          ? recoveredVideoEnabled === "true"
+          : true;
+
+  const audioEnabled =
+    isPageReload && recoveredAudioEnabled !== null
+      ? recoveredAudioEnabled === "true"
+      : stateAudioEnabled !== undefined
+        ? stateAudioEnabled
+        : recoveredAudioEnabled !== null
+          ? recoveredAudioEnabled === "true"
+          : true;
+
+  // console.log('📦 [MeetingRoom] Final media settings:', {
+  //   videoEnabled,
+  //   audioEnabled,
+  //   isPageReload,
+  //   fromSessionStorage: isPageReload && (recoveredVideoEnabled !== null || recoveredAudioEnabled !== null),
+  // });
+
+  const [storedMeetingToken] = useState(() => {
+    try {
+      return sessionStorage.getItem("meetingToken");
+    } catch (error) {
+      console.warn("Failed to read meetingToken from sessionStorage:", error);
+      return null;
+    }
+  });
+
+  const [storedMeetingId] = useState(() => {
+    try {
+      return sessionStorage.getItem("meetingId");
+    } catch (error) {
+      console.warn("Failed to read meetingId from sessionStorage:", error);
+      return null;
+    }
+  });
+
+  const effectiveMeetingToken = token || storedMeetingToken || null;
+  const effectiveMeetingId = meetingId || storedMeetingId || meetingCode;
+  const [participantType] = useState(() => {
+    try {
+      return sessionStorage.getItem("participantType");
+    } catch (error) {
+      console.warn(
+        "Failed to read participantType from sessionStorage:",
+        error,
+      );
+      return null;
+    }
+  });
+  const isHostUser = participantType === "HOST" || isHost;
+
+  // Track if user has valid entry to the meeting (null = checking, true = valid, false = invalid)
+  const [isValidEntry, setIsValidEntry] = useState(null);
+
+  // Validate meeting access - redirect if accessed directly without proper flow
+  useEffect(() => {
+    // If no location.state, user accessed URL directly (not through join flow)
+    const hasValidEntry =
+      location.state && (location.state.token || location.state.meetingId);
+
+    // Check if recovery data matches current meeting code
+    const storedCode = sessionStorage.getItem("meetingCode");
+    const hasMatchingRecoveryData =
+      storedCode === meetingCode &&
+      sessionStorage.getItem("meetingToken") &&
+      sessionStorage.getItem("meetingId");
+
+    if (!hasValidEntry && !hasMatchingRecoveryData) {
+      console.warn("⚠️ No valid meeting entry found, redirecting to join page");
+      setIsValidEntry(false);
+      // Clean up any stale data before redirect
+      sessionStorage.removeItem("meetingStartTime");
+      sessionStorage.removeItem("timeOffset");
+      sessionStorage.removeItem("meetingToken");
+      sessionStorage.removeItem("meetingId");
+      sessionStorage.removeItem("meetingCode");
+      sessionStorage.removeItem("participantType");
+      sessionStorage.removeItem("videoEnabled");
+      sessionStorage.removeItem("audioEnabled");
+      navigate(`/join/${meetingCode}`, { replace: true });
+    } else {
+      console.log("✅ Valid meeting entry found");
+      setIsValidEntry(true);
+    }
+  }, [location.state, meetingCode, navigate]);
 
   // OpenVidu hook
   const {
@@ -56,6 +189,7 @@ const MeetingRoomPage = () => {
     leaveSession,
     toggleMicrophone,
     toggleCamera,
+    toggleScreenShare,
     getDevices,
     switchVideoDevice,
     switchAudioDevice,
@@ -63,22 +197,26 @@ const MeetingRoomPage = () => {
 
   const [activeRightTab, setActiveRightTab] = useState("transcript");
   const [isScreenSharing, setIsScreenSharing] = useState(false);
+  const [screenSharerId, setScreenSharerId] = useState(null);
   const [meetingInfoOpen, setMeetingInfoOpen] = useState(false);
   const [deviceSettingsOpen, setDeviceSettingsOpen] = useState(false);
-  const [showInviteModal, setShowInviteModal] = useState(isHost && isFirstJoin);
+  const [showInviteModal, setShowInviteModal] = useState(
+    Boolean(isHost && isFirstJoin),
+  );
   const [availableDevices, setAvailableDevices] = useState({
     videoDevices: [],
     audioDevices: [],
   });
 
-  // 초대 링크 복사 Toast 상태
-  const [inviteToastOpen, setInviteToastOpen] = useState(false);
+  const [toasts, setToasts] = useState([]);
+  const toastTimersRef = useRef(new Map());
+  const lastToastMessageRef = useRef({ message: "", at: 0 });
+  const TOAST_DURATION_MS = 7000;
+  const TOAST_MAX_VISIBLE = 4;
 
-  // 패널 접기/펼치기 상태 관리
   const [isAgendaOpen, setIsAgendaOpen] = useState(true);
   const [isSidePanelOpen, setIsSidePanelOpen] = useState(true);
 
-  // 타이머 상태 관리
   const [timerSeconds, setTimerSeconds] = useState(0);
   const [initialTimerSeconds, setInitialTimerSeconds] = useState(0);
   const [isTimerRunning, setIsTimerRunning] = useState(false);
@@ -86,54 +224,91 @@ const MeetingRoomPage = () => {
   const [isTimerVisible, setIsTimerVisible] = useState(false);
   const [isTimerMinimized, setIsTimerMinimized] = useState(false);
 
+  // Meeting time sync (meetingStartTime from server)
+  const meetingStartRef = useRef(null);
+  const [meetingElapsedSeconds, setMeetingElapsedSeconds] = useState(0);
+  const [timeOffset, setTimeOffset] = useState(0); // serverNow - clientNow (in ms)
+  const [isQueueRequested, setIsQueueRequested] = useState(false);
+  const meetingEndRef = useRef(false);
+
   const localParticipantId = participants.find((p) => p.isLocal)?.id || null;
 
-  const isMeetingWsEnabled = useMemo(() => {
-    // ⚠️ TEMPORARILY DISABLED - WebSocket 백엔드 문제 해결 전까지 비활성화
-    return false;
+  // ✅ 로컬 참가자 정보 추출 (AI 전사용)
+  const localParticipant = useMemo(() => {
+    return participants.find((p) => p.isLocal);
+  }, [participants]);
 
-    // ✅ 최소 조건: meetingCode가 있고, OpenVidu 세션 연결이 끝난 뒤에만 WS 연결 시도
-    // (회의방 생성/권한이 더 필요하면 여기 조건을 더 빡세게 잡으면 됨)
-    // return Boolean(wsBaseUrl && meetingCode && sessionState.isConnected);
-  }, []);
+  const localUserId = localParticipant?.userId || localParticipant?.id;
 
-  // ✅ Meeting WebSocket hook
-  const {
-    isConnected: isMeetingWsConnected,
-    error: meetingWsError,
-    queueUsers,
-    agendas,
-    enqueue,
-    getQueue,
-    agendaSync,
-    agendaAdd,
-    agendaUpdate,
-    agendaRemove,
-    agendaCheck,
-    agendaReorder,
-  } = useMeetingSocket({
-    wsBaseUrl,
-    joinCode: meetingCode, // 지금은 meetingCode를 joinCode로 쓰는 형태
-    meetingId: meetingCode, // 백엔드가 meetingId를 따로 주면 그걸로 교체
-    enabled: isMeetingWsEnabled, // ✅ 핵심: 준비 전에는 연결 시도 자체를 하지 않음
+  // ✅ AI 전사 활성화 조건: 회의 연결됨 + 마이크 켜짐
+  const isAiTranscriptionEnabled = useMemo(() => {
+    return sessionState.isConnected && mediaDevice.audioEnabled;
+  }, [sessionState.isConnected, mediaDevice.audioEnabled]);
+
+  // ✅ Livekit 오디오 트랙 가져오기
+  const localAudioTrack = useMemo(() => {
+    return livekitService.getLocalAudioTrack();
+  }, [sessionState.isConnected, mediaDevice.audioEnabled]);
+
+  // ✅ AI 전사 Hook 사용 (speaker_id + meeting_id 전달)
+  const { isConnected: isAiConnected, error: aiError } = useAiTranscription({
+    aiServerUrl: import.meta.env.VITE_AI_SERVER_URL,
+    speakerId: userId || localUserId,
+    meetingId: effectiveMeetingId,
+    audioTrack: localAudioTrack,
+    enabled: isAiTranscriptionEnabled,
+    timeOffset,
+    meetingStartTime: meetingStartRef.current,
   });
 
-  // ✅ WS 연결 초기 동기화
+  const removeToast = useCallback((id) => {
+    setToasts((prev) => prev.filter((toast) => toast.id !== id));
+    const timer = toastTimersRef.current.get(id);
+    if (timer) {
+      clearTimeout(timer);
+      toastTimersRef.current.delete(id);
+    }
+  }, []);
+
+  const showToast = useCallback(
+    (message, severity = "warning") => {
+      if (!message) return;
+      const now = Date.now();
+      const last = lastToastMessageRef.current;
+      if (last.message === message && now - last.at < 1500) return;
+      lastToastMessageRef.current = { message, at: now };
+
+      const id = `${now}-${Math.random().toString(16).slice(2)}`;
+      setToasts((prev) => {
+        const next = [...prev, { id, message, severity }];
+        if (next.length > TOAST_MAX_VISIBLE) {
+          const overflow = next.length - TOAST_MAX_VISIBLE;
+          const removed = next.splice(0, overflow);
+          removed.forEach((toast) => {
+            const timer = toastTimersRef.current.get(toast.id);
+            if (timer) {
+              clearTimeout(timer);
+              toastTimersRef.current.delete(toast.id);
+            }
+          });
+        }
+        return next;
+      });
+
+      const timer = setTimeout(() => removeToast(id), TOAST_DURATION_MS);
+      toastTimersRef.current.set(id, timer);
+    },
+    [removeToast],
+  );
+
   useEffect(() => {
-    if (!isMeetingWsConnected) return;
-    getQueue?.();
-    agendaSync?.();
-  }, [isMeetingWsConnected, getQueue, agendaSync]);
+    return () => {
+      toastTimersRef.current.forEach((timer) => clearTimeout(timer));
+      toastTimersRef.current.clear();
+    };
+  }, []);
 
-  /**
-   * ✅ 나가기 핸들러
-   * - 트랙/세션 정리 후 summary로 이동
-   */
-  const handleLeave = useCallback(async () => {
-    // OpenVidu 세션 정리 (모든 미디어 트랙 stop 포함)
-    await leaveSession(meetingCode);
-
-    // DOM의 모든 video/audio 엘리먼트 정리
+  const cleanupMediaElements = useCallback(() => {
     document.querySelectorAll("video, audio").forEach((element) => {
       try {
         if (element.srcObject) {
@@ -145,14 +320,195 @@ const MeetingRoomPage = () => {
         console.error("Error cleaning up media element:", error);
       }
     });
+  }, []);
 
-    // 브라우저가 정리할 시간을 주기 위해 약간의 delay
+  const finalizeLeaveSession = useCallback(async () => {
+    await leaveSession(meetingCode);
+    cleanupMediaElements();
     await new Promise((resolve) => setTimeout(resolve, 100));
+  }, [leaveSession, meetingCode, cleanupMediaElements]);
 
+  /**
+   * Clean up meeting-related data from storage
+   */
+  const cleanupMeetingData = useCallback(() => {
+    // Clean up sessionStorage - meeting-specific data
+    sessionStorage.removeItem("meetingStartTime");
+    sessionStorage.removeItem("timeOffset");
+    sessionStorage.removeItem("meetingToken");
+    sessionStorage.removeItem("meetingId");
+    sessionStorage.removeItem("meetingCode");
+    sessionStorage.removeItem("participantType");
+    sessionStorage.removeItem("videoEnabled");
+    sessionStorage.removeItem("audioEnabled");
+
+    // For guest users, also clean up accessToken from sessionStorage
+    // (Logged-in users keep their auth token in localStorage)
+    if (!isAuthenticated) {
+      sessionStorage.removeItem("accessToken");
+      console.log("🧹 Guest user: cleared meeting tokens from sessionStorage");
+    }
+
+    console.log("🧹 Cleaned up meeting data from sessionStorage");
+  }, [isAuthenticated]);
+
+  const handleMeetingEnd = useCallback(async () => {
+    if (meetingEndRef.current) return;
+    meetingEndRef.current = true;
+    if (!isHostUser) {
+      showToast("회의가 종료되었습니다. 요약 페이지로 이동합니다.", "info");
+    }
+    cleanupMeetingData();
+    await finalizeLeaveSession();
+    if (!isHostUser) {
+      await new Promise((resolve) => setTimeout(resolve, 600));
+    }
+    if (isHostUser) {
+      navigate(`/meeting/${meetingCode}/end`);
+    } else {
+      navigate("/summary", {
+        state: { roomId: meetingId || meetingCode },
+      });
+    }
+  }, [
+    cleanupMeetingData,
+    finalizeLeaveSession,
+    navigate,
+    meetingId,
+    meetingCode,
+    isHostUser,
+    showToast,
+  ]);
+
+  const meetingWsAuthToken = useMemo(() => {
+    const accessToken = getAccessToken();
+    return accessToken || effectiveMeetingToken || null;
+  }, [effectiveMeetingToken]);
+
+  const isMeetingWsEnabled = useMemo(() => {
+    return Boolean(wsBaseUrl && effectiveMeetingId && meetingWsAuthToken);
+  }, [wsBaseUrl, effectiveMeetingId, meetingWsAuthToken]);
+
+  useEffect(() => {
+    console.log(
+      "[MeetingRoom] WS auth token present:",
+      Boolean(meetingWsAuthToken),
+      {
+        meetingId: effectiveMeetingId,
+        hasMeetingToken: Boolean(effectiveMeetingToken),
+        hasAccessToken: Boolean(getAccessToken()),
+        isMeetingWsEnabled,
+      },
+    );
+  }, [
+    meetingWsAuthToken,
+    effectiveMeetingId,
+    effectiveMeetingToken,
+    isMeetingWsEnabled,
+  ]);
+
+  const {
+    isConnected: isMeetingWsConnected,
+    error: meetingWsError,
+    queueUsers,
+    agendas,
+    sttItems,
+    enqueue,
+    getQueue,
+    dequeue,
+    agendaSync,
+    agendaAdd,
+    agendaUpdate,
+    agendaRemove,
+    agendaCheck,
+    agendaReorder,
+    endMeeting,
+  } = useMeetingSocket({
+    wsBaseUrl,
+    joinCode: meetingCode,
+    meetingId: effectiveMeetingId, // POST 응답으로 받은 meetingId 사용
+    enabled: isMeetingWsEnabled,
+    onMeetingEnd: handleMeetingEnd,
+    authTokenOverride: meetingWsAuthToken,
+  });
+
+  useEffect(() => {
+    if (!isMeetingWsConnected) return;
+    getQueue?.();
+    agendaSync?.();
+  }, [isMeetingWsConnected, getQueue, agendaSync]);
+
+  // ✅ AI 전사 연결 상태 로깅 (에러 발생 시에만)
+  useEffect(() => {
+    if (aiError) {
+      console.log("[MeetingRoom] AI Transcription Error:", {
+        enabled: isAiTranscriptionEnabled,
+        connected: isAiConnected,
+        audioTrack: !!localAudioTrack,
+        userId: userId || localUserId,
+        meetingId: effectiveMeetingId,
+        meetingCode,
+        error: aiError,
+      });
+    }
+  }, [
+    aiError,
+    isAiTranscriptionEnabled,
+    isAiConnected,
+    localAudioTrack,
+    localUserId,
+    userId,
+    effectiveMeetingId,
+    meetingCode,
+  ]);
+
+  useEffect(() => {
+    if (!meetingWsError) return;
+    const message =
+      meetingWsError?.message || "미팅 WebSocket 오류가 발생했습니다.";
+    showToast(`Meeting WS Error: ${message}`, "warning");
+  }, [meetingWsError, showToast]);
+
+  useEffect(() => {
+    if (!aiError) return;
+    const message = aiError?.message || "AI 전사 연결 오류가 발생했습니다.";
+    showToast(`AI 전사 오류: ${message}`, "warning");
+  }, [aiError, showToast]);
+
+  /**
+   */
+  const handleLeave = useCallback(async () => {
+    cleanupMeetingData();
+    await finalizeLeaveSession();
     navigate(`/meeting/${meetingCode}/end`);
-  }, [navigate, meetingCode, leaveSession]);
+  }, [cleanupMeetingData, finalizeLeaveSession, navigate, meetingCode]);
 
-  // 타이머 로직
+  const handleEndMeeting = useCallback(() => {
+    if (!isMeetingWsConnected) {
+      showToast("회의 종료를 위해 회의 연결을 확인해주세요.", "warning");
+    }
+    const ok = endMeeting?.();
+    console.log("[MeetingRoom] Host end meeting clicked", {
+      isMeetingWsConnected,
+      meetingId: effectiveMeetingId,
+      sent: ok,
+    });
+    if (ok === false) {
+      showToast(
+        "회의 종료 신호 전송에 실패했습니다. 연결 상태를 확인해주세요.",
+        "warning",
+      );
+    }
+  }, [isMeetingWsConnected, endMeeting, showToast, meetingId, meetingCode]);
+
+  const handleLeaveClick = useCallback(async () => {
+    if (isHostUser) {
+      handleEndMeeting();
+      return;
+    }
+    await handleLeave();
+  }, [isHostUser, handleEndMeeting, handleLeave]);
+
   useEffect(() => {
     let interval = null;
     if (isTimerRunning && timerSeconds > 0) {
@@ -165,32 +521,175 @@ const MeetingRoomPage = () => {
     return () => clearInterval(interval);
   }, [isTimerRunning, timerSeconds]);
 
+  // Calculate time offset and meeting start time on mount (runs once)
+  useEffect(() => {
+    // Parse server times - can be either timestamp (number) or time string "HH:mm:ss"
+    const parseTime = (timeValue) => {
+      if (!timeValue) return null;
+      // If already a number (timestamp), return as is
+      if (typeof timeValue === "number") return timeValue;
+
+      // Otherwise parse time string
+      const today = new Date();
+      const [hours, minutes, secondsWithMs] = timeValue.split(":");
+      const [seconds, ms = "0"] = secondsWithMs.split(".");
+      return new Date(
+        today.getFullYear(),
+        today.getMonth(),
+        today.getDate(),
+        parseInt(hours, 10),
+        parseInt(minutes, 10),
+        parseInt(seconds, 10),
+        parseInt(ms, 10),
+      ).getTime();
+    };
+
+    // Try to get meeting start time from props first, then from sessionStorage
+    const recoveredMeetingStartTime = sessionStorage.getItem("meetingStartTime")
+      ? parseInt(sessionStorage.getItem("meetingStartTime"), 10)
+      : null;
+    const recoveredTimeOffset = sessionStorage.getItem("timeOffset")
+      ? parseInt(sessionStorage.getItem("timeOffset"), 10)
+      : null;
+
+    const startTime = parseTime(meetingStartTime) || recoveredMeetingStartTime;
+    if (!startTime) return;
+
+    meetingStartRef.current = startTime;
+
+    // Use recovered timeOffset if available (from sessionStorage on refresh)
+    // Otherwise calculate from serverNow (first join)
+    if (recoveredTimeOffset !== null) {
+      setTimeOffset(recoveredTimeOffset);
+      console.log("⏰ Time sync (recovered):", {
+        meetingStartTime: new Date(startTime).toLocaleTimeString(),
+        recoveredOffset: recoveredTimeOffset,
+        offsetSeconds: (recoveredTimeOffset / 1000).toFixed(2),
+      });
+    } else if (serverNow) {
+      const serverNowMs = parseTime(serverNow);
+      const clientNowMs = Date.now();
+      const calculatedOffset = serverNowMs - clientNowMs;
+
+      setTimeOffset(calculatedOffset);
+      console.log("⏰ Time sync (calculated):", {
+        meetingStartTime: new Date(startTime).toLocaleTimeString(),
+        serverNow:
+          typeof serverNow === "number"
+            ? new Date(serverNow).toLocaleTimeString()
+            : serverNow,
+        clientNow: new Date(clientNowMs).toISOString(),
+        offset: calculatedOffset,
+        offsetSeconds: (calculatedOffset / 1000).toFixed(2),
+      });
+    } else {
+      console.warn("⚠️ No timeOffset or serverNow available, using 0 offset");
+      setTimeOffset(0);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []); // Run only once on mount
+
+  // Meeting elapsed timer (synchronized with server time)
+  useEffect(() => {
+    if (!sessionState.isConnected || !meetingStartRef.current) return;
+
+    const tick = () => {
+      const clientNow = Date.now();
+      const serverNow = clientNow + timeOffset;
+      const elapsed = Math.floor((serverNow - meetingStartRef.current) / 1000);
+      setMeetingElapsedSeconds(Math.max(0, elapsed));
+    };
+
+    tick();
+    const intervalId = setInterval(tick, 1000);
+    return () => clearInterval(intervalId);
+  }, [sessionState.isConnected, timeOffset]);
+
   const handleTimerStart = useCallback((seconds) => {
     setTimerSeconds(seconds);
     setInitialTimerSeconds(seconds);
     setIsTimerRunning(true);
     setIsTimerVisible(true);
-    setIsTimerMinimized(false); // 시작 시 펼침 상태로
+    setIsTimerMinimized(false); // start expanded
     setIsTimerDialogOpen(false);
   }, []);
 
+  const handleTimerOpen = useCallback(() => {
+    if (!isHostUser) return;
+    setIsTimerDialogOpen(true);
+  }, [isHostUser]);
+
+  // Validate meeting code format (8 characters, not a route keyword)
+  useEffect(() => {
+    if (
+      !meetingCode ||
+      meetingCode.length !== 8 ||
+      meetingCode === "join" ||
+      meetingCode === "end"
+    ) {
+      console.error("Invalid meeting code:", meetingCode);
+      navigate("/join", {
+        replace: true,
+        state: {
+          error: "Invalid meeting code. Please enter a valid 8-character code.",
+        },
+      });
+    }
+  }, []); // Run only once on mount
+
   // OpenVidu session management
   useEffect(() => {
+    // Skip if entry validation is still in progress or invalid
+    if (isValidEntry !== true) {
+      return;
+    }
+
+    // Skip if invalid meeting code
+    if (
+      !meetingCode ||
+      meetingCode.length !== 8 ||
+      meetingCode === "join" ||
+      meetingCode === "end"
+    ) {
+      return;
+    }
+
     const initSession = async () => {
       try {
-        console.log('🔍 MeetingRoomPage calling joinSession with:', { meetingCode, nickname, videoEnabled, audioEnabled, token });
+        console.log("🔹 [MeetingRoom] initSession called:", {
+          meetingCode,
+          nickname,
+          token: effectiveMeetingToken ? "present" : "missing",
+          isHost,
+          meetingId: effectiveMeetingId,
+          userId,
+          videoEnabled,
+          audioEnabled,
+          recoveredVideoEnabled: sessionStorage.getItem("videoEnabled"),
+          recoveredAudioEnabled: sessionStorage.getItem("audioEnabled"),
+        });
+
         // Pass token if available (from meeting creation)
         await joinSession(
           meetingCode,
           nickname,
           videoEnabled,
           audioEnabled,
-          token,
+          effectiveMeetingToken,
         );
+
+        // Save initial media settings to sessionStorage for refresh recovery
+        sessionStorage.setItem("videoEnabled", videoEnabled.toString());
+        sessionStorage.setItem("audioEnabled", audioEnabled.toString());
+        console.log("💾 Saved initial media settings:", {
+          videoEnabled,
+          audioEnabled,
+        });
       } catch (error) {
         console.error("Failed to join session:", error);
-        // Navigate back to join page on error
-        navigate("/meeting/join", {
+        // Navigate back to join page on error (include meetingCode for easy rejoin)
+        navigate(meetingCode ? `/join/${meetingCode}` : "/join", {
+          replace: true,
           state: { error: "Failed to join meeting. Please try again." },
         });
       }
@@ -205,7 +704,7 @@ const MeetingRoomPage = () => {
       leaveSession(meetingCode);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [meetingCode]);
+  }, [meetingCode, isValidEntry]);
 
   // Warn user before leaving page
   useEffect(() => {
@@ -249,24 +748,51 @@ const MeetingRoomPage = () => {
     return "normal";
   }, [timerSeconds, initialTimerSeconds]);
 
-  // ✅ 현재 안건 / 타이틀은 WS 기반으로 파생
   const currentAgendaTitle = useMemo(() => {
     if (!agendas?.length) return "안건이 없습니다";
     const firstUnchecked = agendas.find((a) => !a.isChecked);
     return firstUnchecked ? firstUnchecked.title : agendas[0].title;
   }, [agendas]);
 
-  // ✅ SidePanel speakQueue는 WS queueUsers 형태에 맞춰 변환
   const speakQueueForSidePanel = useMemo(() => {
     return (queueUsers || []).map((u) => ({
       id: `${u.name}-${u.order}`,
-      name: u.name,
-      waitTime: u.enqueuedAt ?? "", // 서버가 time string 준다고 했으니 그대로 사용
+      name: u.name || `참가자 ${u.order ?? ""}`.trim(),
+      waitTime: u.enqueuedAt ?? "", // server time string (if provided)
       order: u.order,
+      userId: u.userId ?? u.id,
     }));
   }, [queueUsers]);
 
-  // ✅ AgendaPanel이 기대하는 형태(기존 meetingData.agendas)로 변환
+  const isCurrentUserQueued = useMemo(() => {
+    if (!queueUsers?.length) return false;
+    const currentUserId = userId || localUserId;
+    return queueUsers.some((u) => {
+      if (currentUserId !== null && currentUserId !== undefined) {
+        if (u.userId === currentUserId || u.id === currentUserId) return true;
+      }
+      if (nickname && u.name === nickname) return true;
+      return false;
+    });
+  }, [queueUsers, userId, localUserId, nickname]);
+
+  useEffect(() => {
+    const currentUserId = userId || localUserId;
+    const hasIdentifier = Boolean(currentUserId || nickname);
+    if (!hasIdentifier) return;
+    setIsQueueRequested(isCurrentUserQueued);
+  }, [isCurrentUserQueued, userId, localUserId, nickname]);
+
+  const transcriptItems = useMemo(() => {
+    return (sttItems || []).map((item, index) => ({
+      id: `${item.nickname || "user"}-${item.spokenAt || index}-${index}`,
+      speaker: item.nickname || "Unknown",
+      text: item.stt || "",
+      timestamp: item.spokenAt || "",
+      isPartial: false,
+    }));
+  }, [sttItems]);
+
   const agendasForAgendaPanel = useMemo(() => {
     return (agendas || []).map((a) => ({
       id: a.id,
@@ -280,16 +806,8 @@ const MeetingRoomPage = () => {
   }, [agendas]);
 
   /**
-   * ✅ 안전장치(중요)
-   * - MeetingRoomPage에서 "STOMP not connected"가 난 이유:
-   *   연결되기 전에 enqueue/agendaAdd 같은 SEND를 때렸기 때문
-   * - 그래서 "UI 이벤트 핸들러"에서 연결 여부 가드 걸어줌
    */
   const guardMeetingWs = useCallback(() => {
-    // Mock 모드에서는 항상 통과
-    const isMockMode = import.meta.env.VITE_MOCK_MODE === "true";
-    if (isMockMode) return true;
-
     if (!isMeetingWsConnected) {
       console.warn("[MeetingRoomPage] Meeting WS not connected yet");
       return false;
@@ -297,28 +815,32 @@ const MeetingRoomPage = () => {
     return true;
   }, [isMeetingWsConnected]);
 
-  // ✅ AgendaPanel 이벤트 핸들러 (실제 WS 전송)
-  const handleAgendaAdd = useCallback(() => {
-    if (!guardMeetingWs()) return;
+  const handleAgendaAdd = useCallback(
+    (agendaInput) => {
+      if (!isHostUser) return;
+      if (!guardMeetingWs()) return;
 
-    // 지금은 입력 UI가 없어서 "기본값"으로 추가
-    // AgendaPanel 내부에 입력 모달이 있다면, 그 payload를 여기로 넘기도록 바꾸면 됨.
-    agendaAdd?.({
-      title: "새 안건",
-      sortOrder: (agendas?.length || 0) + 1,
-      estimatedMinutes: 5,
-    });
+      const title = String(agendaInput?.title || "새 안건").trim() || "새 안건";
+      const rawMinutes = String(agendaInput?.estimatedMinutes ?? "");
+      const minutesMatch = rawMinutes.match(/\d+/);
+      const estimatedMinutes = minutesMatch ? Number(minutesMatch[0]) : 5;
 
-    // 추가 후 동기화(서버가 add 응답 payload만 준다고 했으니)
-    agendaSync?.();
-  }, [guardMeetingWs, agendaAdd, agendaSync, agendas]);
+      agendaAdd?.({
+        title,
+        sortOrder: (agendas?.length || 0) + 1,
+        estimatedMinutes,
+      });
+
+      agendaSync?.();
+    },
+    [isHostUser, guardMeetingWs, agendaAdd, agendaSync, agendas],
+  );
 
   const handleAgendaEdit = useCallback(
     (agenda) => {
+      if (!isHostUser) return;
       if (!guardMeetingWs()) return;
 
-      // AgendaPanel에서 agenda 객체를 넘긴다고 가정
-      // title/estimatedMinutes 수정용. sortOrder는 서버 스펙에 없어서 제외
       agendaUpdate?.({
         agendaId: agenda.id,
         title: agenda.title,
@@ -327,56 +849,113 @@ const MeetingRoomPage = () => {
 
       agendaSync?.();
     },
-    [guardMeetingWs, agendaUpdate, agendaSync],
+    [isHostUser, guardMeetingWs, agendaUpdate, agendaSync],
   );
 
   const handleAgendaToggleCheck = useCallback(
     (agendaId, isChecked) => {
+      if (!isHostUser) return;
       if (!guardMeetingWs()) return;
 
       agendaCheck?.({ agendaId, isChecked });
       agendaSync?.();
     },
-    [guardMeetingWs, agendaCheck, agendaSync],
+    [isHostUser, guardMeetingWs, agendaCheck, agendaSync],
   );
 
   const handleAgendaRemove = useCallback(
     (agendaId) => {
+      if (!isHostUser) return;
       if (!guardMeetingWs()) return;
 
       agendaRemove?.({ agendaId });
       agendaSync?.();
     },
-    [guardMeetingWs, agendaRemove, agendaSync],
+    [isHostUser, guardMeetingWs, agendaRemove, agendaSync],
   );
 
-  // ✅ 안건 순서 변경 (드래그 앤 드롭)
   const handleAgendaReorder = useCallback(
     (reorderedAgendas) => {
+      if (!isHostUser) return;
       agendaReorder?.(reorderedAgendas);
     },
-    [agendaReorder],
+    [isHostUser, agendaReorder],
   );
 
-  // ✅ 발언 요청(손들기) -> enqueue
   const handleSpeakRequest = useCallback(() => {
     if (!guardMeetingWs()) return;
 
-    enqueue?.();
-    // enqueue 응답으로 users 목록이 올 가능성이 있지만, 안정적으로 한번 더 sync
+    if (isQueueRequested) {
+      dequeue?.();
+      setIsQueueRequested(false);
+    } else {
+      enqueue?.();
+      setIsQueueRequested(true);
+    }
     getQueue?.();
-  }, [guardMeetingWs, enqueue, getQueue]);
+  }, [guardMeetingWs, isQueueRequested, enqueue, dequeue, getQueue]);
 
-  // Handle media toggle
+  // Handle media toggle (save to sessionStorage for refresh recovery)
   const handleMicToggle = () => {
     const newState = !mediaDevice.audioEnabled;
     toggleMicrophone(newState);
+    sessionStorage.setItem("audioEnabled", newState.toString());
   };
 
   const handleCameraToggle = () => {
     const newState = !mediaDevice.videoEnabled;
     toggleCamera(newState);
+    sessionStorage.setItem("videoEnabled", newState.toString());
   };
+
+  const handleScreenShareToggle = async () => {
+    try {
+      const newState = !isScreenSharing;
+      const success = await toggleScreenShare(newState);
+
+      // Only update state if user didn't cancel
+      if (success !== false) {
+        setIsScreenSharing(newState);
+        if (newState) {
+          setScreenSharerId(localParticipantId);
+        } else {
+          setScreenSharerId(null);
+        }
+      }
+    } catch (error) {
+      console.error("Failed to toggle screen share:", error);
+      // Reset state on error
+      setIsScreenSharing(false);
+      setScreenSharerId(null);
+    }
+  };
+
+  // 화면 공유 상태 감지 (다른 참가자 또는 본인)
+  useEffect(() => {
+    // Check if any participant is sharing screen by checking LiveKit participants
+    let foundScreenShare = false;
+
+    participants.forEach((participant) => {
+      const livekitParticipant = livekitService.getParticipantBySid(
+        participant.id,
+      );
+      if (livekitParticipant && livekitParticipant.videoTrackPublications) {
+        // Check if participant has screen share track
+        livekitParticipant.videoTrackPublications.forEach((publication) => {
+          if (publication.source === "screen_share") {
+            foundScreenShare = true;
+            setIsScreenSharing(true);
+            setScreenSharerId(participant.id);
+          }
+        });
+      }
+    });
+
+    if (!foundScreenShare && !livekitService.isScreenSharing()) {
+      setIsScreenSharing(false);
+      setScreenSharerId(null);
+    }
+  }, [participants]);
 
   const handleVideoDeviceChange = async (deviceId) => {
     try {
@@ -394,14 +973,14 @@ const MeetingRoomPage = () => {
     }
   };
 
-  // 초대 링크 복사 핸들러
   const handleInviteClick = async () => {
     try {
       const inviteLink = `${window.location.origin}/join?code=${meetingCode}`;
       await navigator.clipboard.writeText(inviteLink);
-      setInviteToastOpen(true);
+      showToast("초대 링크가 복사되었습니다.", "success");
     } catch (error) {
       console.error("Failed to copy invite link:", error);
+      showToast("초대 링크 복사에 실패했습니다.", "error");
     }
   };
 
@@ -449,18 +1028,17 @@ const MeetingRoomPage = () => {
     );
   }
 
-  // ✅ MeetingInfoDialog 용 데이터(실제 값 기반으로 최소만 구성)
   const meetingDataForDialog = {
     title: `Meeting (${meetingCode})`,
     currentAgenda: currentAgendaTitle,
     focusStatus: "focus",
     timer: formatTime(timerSeconds),
-    totalTime: "", // 원하면 회의 시작시간 찍어서 계산 가능
+    totalTime: formatTime(meetingElapsedSeconds),
     participantCount: participants.length,
     agendas: agendasForAgendaPanel,
     participants,
     speakQueue: speakQueueForSidePanel,
-    transcript: [], // STT 붙이면 여기로
+    transcript: transcriptItems,
   };
 
   return (
@@ -479,23 +1057,13 @@ const MeetingRoomPage = () => {
         bottom: 0,
       }}
     >
-      {/* ✅ WS 에러 표시(원하면 UI 위치 조정) */}
-      {meetingWsError && (
-        <Box sx={{ px: 2, pt: 1 }}>
-          <Alert severity="warning">
-            Meeting WS Error:{" "}
-            {meetingWsError?.message || "웹소켓 오류가 발생했습니다."}
-          </Alert>
-        </Box>
-      )}
-
       {/* Viewing Area - 상단 정보 영역 */}
       <Box sx={{ height: "80px", flexShrink: 0 }}>
         <ViewingArea
           currentAgenda={currentAgendaTitle}
           focusStatus={"focus"}
           timer={formatTime(timerSeconds)}
-          totalTime={""}
+          totalTime={formatTime(meetingElapsedSeconds)}
           participantCount={participants.length}
           onInfoClick={() => setMeetingInfoOpen(true)}
           dockedTimerVisible={isTimerVisible && isTimerMinimized}
@@ -505,7 +1073,6 @@ const MeetingRoomPage = () => {
         />
       </Box>
 
-      {/* Content Area - 중앙 3단 레이아웃 */}
       <Box
         sx={{
           flex: 1,
@@ -514,7 +1081,6 @@ const MeetingRoomPage = () => {
           overflow: "hidden",
         }}
       >
-        {/* ✅ AgendaPanel 실제 WS 연결 */}
         <AgendaPanel
           agendas={agendasForAgendaPanel}
           isOpen={isAgendaOpen}
@@ -522,69 +1088,63 @@ const MeetingRoomPage = () => {
           onAgendaAdd={handleAgendaAdd}
           onAgendaEdit={handleAgendaEdit}
           /**
-           * 아래 2개는 AgendaPanel이 이런 props를 받을 때만 사용
-           * - 만약 AgendaPanel에서 체크/삭제 이벤트를 내부에서 안 빼고 있다면,
-           *   AgendaPanel에 onAgendaCheck/onAgendaRemove props를 추가하는게 정석
            */
           onAgendaCheck={handleAgendaToggleCheck}
           onAgendaRemove={handleAgendaRemove}
           onAgendaReorder={handleAgendaReorder}
+          canManage={false} // TODO: 백엔드 reorder API 완성 후 isHostUser로 변경
         />
 
         <VideoPanel
           participants={participants}
           isScreenSharing={isScreenSharing}
-          screenSharerId={isScreenSharing ? localParticipantId : null}
+          screenSharerId={screenSharerId}
         />
 
-        {/* ✅ SidePanel에 발언 큐/참가자 전달 */}
         <SidePanel
           activeTab={activeRightTab}
           onTabChange={setActiveRightTab}
           isOpen={isSidePanelOpen}
           onToggle={() => setIsSidePanelOpen(!isSidePanelOpen)}
-          transcript={[]} // STT 붙이면 실제 transcript state로 교체
+          transcript={transcriptItems}
           speakQueue={speakQueueForSidePanel}
           participants={participants}
         />
       </Box>
 
-      {/* Interaction Area - 하단 액션 버튼 */}
       <Box sx={{ height: "88px", flexShrink: 0 }}>
         <InteractionArea
           isMicOn={mediaDevice.audioEnabled}
           isCameraOn={mediaDevice.videoEnabled}
           isScreenSharing={isScreenSharing}
+          isHandRaised={isQueueRequested}
+          isHost={isHostUser}
           onMicToggle={handleMicToggle}
           onCameraToggle={handleCameraToggle}
-          onScreenShareToggle={() => setIsScreenSharing(!isScreenSharing)}
+          onScreenShareToggle={handleScreenShareToggle}
           onSpeakRequest={handleSpeakRequest}
-          onLeave={handleLeave}
-          onTimerClick={() => setIsTimerDialogOpen(true)}
+          onLeave={handleLeaveClick}
+          onTimerClick={handleTimerOpen}
           onInviteClick={handleInviteClick}
           onSettingsClick={() => setDeviceSettingsOpen(true)}
         />
       </Box>
 
-      {/* 회의 정보 다이얼로그 */}
       <MeetingInfoDialog
         open={meetingInfoOpen}
         onClose={() => setMeetingInfoOpen(false)}
         meetingData={meetingDataForDialog}
       />
 
-      {/* 타이머 설정 다이얼로그 */}
       <TimerDialog
         open={isTimerDialogOpen}
         onClose={() => setIsTimerDialogOpen(false)}
         currentTimer={timerSeconds}
         onStart={(totalSeconds) => {
-          // ✅ 기존 인라인 로직 대신 handleTimerStart로 통일(유지보수↑)
           handleTimerStart(totalSeconds);
         }}
       />
 
-      {/* 플로팅 타이머 */}
       <FloatingTimer
         visible={isTimerVisible}
         isMinimized={isTimerMinimized}
@@ -595,7 +1155,6 @@ const MeetingRoomPage = () => {
         onClose={handleTimerReset}
       />
 
-      {/* 디바이스 설정 다이얼로그 */}
       <DeviceSettingsDialog
         open={deviceSettingsOpen}
         onClose={() => setDeviceSettingsOpen(false)}
@@ -607,7 +1166,6 @@ const MeetingRoomPage = () => {
         onAudioDeviceChange={handleAudioDeviceChange}
       />
 
-      {/* 초대 코드 모달 (호스트 최초 입장 시) */}
       <InviteCodeModal
         open={showInviteModal}
         onClose={() => setShowInviteModal(false)}
@@ -615,14 +1173,102 @@ const MeetingRoomPage = () => {
         title="회의 초대"
       />
 
-      {/* 초대 링크 복사 Toast */}
-      <Snackbar
-        open={inviteToastOpen}
-        autoHideDuration={2000}
-        onClose={() => setInviteToastOpen(false)}
-        message="초대 링크가 복사되었습니다!"
-        anchorOrigin={{ vertical: "bottom", horizontal: "center" }}
-      />
+      <Portal>
+        <Box
+          sx={{
+            position: "fixed",
+            top: 16,
+            right: 16,
+            display: "flex",
+            flexDirection: "column",
+            gap: 1.5,
+            width: "min(92vw, 380px)",
+            zIndex: 2000,
+          }}
+        >
+          {toasts.map((toast) => {
+            const meta =
+              toast.severity === "success"
+                ? {
+                    label: "성공",
+                    color: theme.palette.success.main,
+                    icon: <CheckCircle2 size={18} />,
+                  }
+                : toast.severity === "error"
+                  ? {
+                      label: "오류",
+                      color: theme.palette.error.main,
+                      icon: <XCircle size={18} />,
+                    }
+                  : toast.severity === "warning"
+                    ? {
+                        label: "주의",
+                        color: theme.palette.warning.main,
+                        icon: <AlertTriangle size={18} />,
+                      }
+                    : {
+                        label: "알림",
+                        color: theme.palette.info.main,
+                        icon: <Info size={18} />,
+                      };
+
+            return (
+              <Box
+                key={toast.id}
+                role="status"
+                aria-live="polite"
+                sx={{
+                  display: "flex",
+                  alignItems: "flex-start",
+                  gap: 1.5,
+                  px: 2,
+                  py: 1.5,
+                  borderRadius: 2,
+                  border: `1px solid ${alpha(meta.color, 0.35)}`,
+                  bgcolor: theme.palette.background.paper,
+                  boxShadow: `0 10px 28px ${alpha(theme.palette.common.black, 0.28)}`,
+                  borderLeft: `4px solid ${meta.color}`,
+                }}
+              >
+                <Box sx={{ color: meta.color, mt: 0.2 }}>{meta.icon}</Box>
+                <Box sx={{ flex: 1, minWidth: 0 }}>
+                  <Typography
+                    sx={{
+                      fontSize: "12px",
+                      fontWeight: 700,
+                      color: meta.color,
+                      letterSpacing: "0.3px",
+                      mb: 0.25,
+                    }}
+                  >
+                    {meta.label}
+                  </Typography>
+                  <Typography
+                    sx={{
+                      fontSize: "14px",
+                      lineHeight: 1.4,
+                      color: theme.palette.text.primary,
+                      wordBreak: "break-word",
+                    }}
+                  >
+                    {toast.message}
+                  </Typography>
+                </Box>
+                <IconButton
+                  size="small"
+                  onClick={() => removeToast(toast.id)}
+                  sx={{
+                    color: theme.palette.text.secondary,
+                    mt: -0.5,
+                  }}
+                >
+                  <X size={16} />
+                </IconButton>
+              </Box>
+            );
+          })}
+        </Box>
+      </Portal>
     </Box>
   );
 };

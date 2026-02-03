@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback } from "react";
-import { useNavigate, useSearchParams } from "react-router-dom";
+import { useNavigate, useSearchParams, useParams } from "react-router-dom";
 import {
   Box,
   Container,
@@ -7,6 +7,7 @@ import {
   CardContent,
   useTheme,
   Alert,
+  Typography,
 } from "@mui/material";
 import { LogIn } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
@@ -41,6 +42,7 @@ const JoinMeetingFlowPage = () => {
   const theme = useTheme();
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
+  const { code: urlCode } = useParams();
   const { isAuthenticated, username, logout } = useAuth();
 
   const [currentStep, setCurrentStep] = useState(1);
@@ -48,8 +50,9 @@ const JoinMeetingFlowPage = () => {
   const [error, setError] = useState("");
   const [mediaLoading, setMediaLoading] = useState(true);
 
+  // Get code from URL path parameter (/join/:code) or query parameter (?code=xxx)
   const [meetingCode, setMeetingCode] = useState(
-    searchParams.get("code") || "",
+    urlCode || searchParams.get("code") || "",
   );
   const [nickname, setNickname] = useState(username || "");
   const [meetingInfo, setMeetingInfo] = useState(null);
@@ -57,18 +60,53 @@ const JoinMeetingFlowPage = () => {
 
   const [errors, setErrors] = useState({});
 
-  // Media settings
-  const [mediaSettings, setMediaSettings] = useState({
-    videoEnabled: true,
-    audioEnabled: true,
+  // Media settings (recover from sessionStorage if available)
+  const [mediaSettings, setMediaSettings] = useState(() => {
+    const savedVideo = sessionStorage.getItem("videoEnabled");
+    const savedAudio = sessionStorage.getItem("audioEnabled");
+    return {
+      videoEnabled: savedVideo !== null ? savedVideo === "true" : true,
+      audioEnabled: savedAudio !== null ? savedAudio === "true" : true,
+    };
   });
 
   // Update nickname when username changes
   useEffect(() => {
-    if (username && !nickname) {
+    if (username) {
       setNickname(username);
+      console.log("✅ Logged in user detected:", username);
+    } else {
+      // Load guest nickname from localStorage if not authenticated
+      const guestNickname = localStorage.getItem("guestNickname");
+      if (guestNickname && !nickname) {
+        setNickname(guestNickname);
+      }
+      console.log("👤 Guest mode - no username");
     }
-  }, [username, nickname]);
+  }, [username]); // Remove nickname from dependencies to allow username to override
+
+  // Auto-validate meeting code from URL if present
+  useEffect(() => {
+    const codeFromUrl = urlCode || searchParams.get("code");
+    if (
+      codeFromUrl &&
+      codeFromUrl.length === 8 &&
+      !meetingInfo &&
+      !meetingInfoLoading
+    ) {
+      console.log("🔍 Auto-validating meeting code from URL:", codeFromUrl);
+      // Automatically fetch meeting info if valid code is provided in URL
+      fetchMeetingInfo(codeFromUrl).then((success) => {
+        if (success) {
+          console.log("✅ Meeting info loaded, skipping to step 2");
+          setCurrentStep(2); // Skip to step 2 if meeting info loaded successfully
+        } else {
+          console.log("❌ Meeting info load failed, staying on step 1");
+        }
+      });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []); // Only run once on mount
 
   const handleChange = (e) => {
     const { name, value } = e.target;
@@ -108,13 +146,27 @@ const JoinMeetingFlowPage = () => {
     setError("");
 
     try {
-      const response = await meetingService.joinMeeting(code, nickname);
+      const response = await meetingService.getMeetingInfo(code);
       setMeetingInfo(response);
       return true;
     } catch (err) {
-      setError(
-        err.message || "회의를 찾을 수 없습니다. 회의 코드를 확인해주세요.",
-      );
+      // Handle different error cases with user-friendly messages
+      let errorMessage = "회의를 찾을 수 없습니다. 회의 코드를 확인해주세요.";
+
+      if (err.response?.status === 404) {
+        errorMessage =
+          "존재하지 않는 회의 코드입니다. 코드를 다시 확인해주세요.";
+      } else if (err.response?.status === 401) {
+        // MEETING_ACCESS_DENIED: 회의가 종료되었거나 접근 권한 없음
+        errorMessage = "이미 종료된 회의이거나 접근 권한이 없습니다.";
+      } else if (err.response?.status === 400) {
+        errorMessage =
+          "잘못된 회의 코드 형식입니다. 8자리 코드를 입력해주세요.";
+      } else if (err.message) {
+        errorMessage = err.message;
+      }
+
+      setError(errorMessage);
       return false;
     } finally {
       setMeetingInfoLoading(false);
@@ -164,17 +216,100 @@ const JoinMeetingFlowPage = () => {
     setError("");
 
     try {
+      // For guest users, clean up ALL previous meeting data before joining
+      if (!isAuthenticated) {
+        console.log("🧹 Guest user: cleaning up ALL previous meeting data");
+        // Clear sessionStorage
+        sessionStorage.removeItem("meetingStartTime");
+        sessionStorage.removeItem("timeOffset");
+        sessionStorage.removeItem("meetingToken");
+        sessionStorage.removeItem("meetingId");
+        sessionStorage.removeItem("meetingCode");
+        sessionStorage.removeItem("participantType");
+        sessionStorage.removeItem("accessToken");
+        sessionStorage.removeItem("videoEnabled");
+        sessionStorage.removeItem("audioEnabled");
+        // Clear localStorage (guest tokens)
+        localStorage.removeItem("accessToken");
+        // Note: Cookies are handled by the server (httpOnly)
+      }
+
+      // POST 요청으로 실제 회의 입장
+      const joinResponse = await meetingService.joinMeeting(
+        meetingCode,
+        nickname,
+      );
+
       // Save nickname to localStorage (for guest users)
       if (!isAuthenticated) {
         localStorage.setItem("guestNickname", nickname);
       }
 
-      // Navigate to meeting room
+      console.log("✅ Join response:", {
+        meetingId: joinResponse.meetingId,
+        userId: joinResponse.userId,
+        token: joinResponse.token ? "present" : "missing",
+        meetingStartTime: joinResponse.meetingStartTime,
+        serverNow: joinResponse.serverNow,
+      });
+
+      // Save meeting session to sessionStorage for recovery on refresh
+      // Store meetingStartTime and timeOffset (not serverNow, to avoid refresh issues)
+      if (joinResponse.meetingStartTime && joinResponse.serverNow) {
+        const parseTimeToTimestamp = (timeStr) => {
+          const now = new Date();
+          const [hours, minutes, secondsWithMs] = timeStr.split(":");
+          const [seconds, ms = "0"] = secondsWithMs.split(".");
+          return new Date(
+            now.getFullYear(),
+            now.getMonth(),
+            now.getDate(),
+            parseInt(hours, 10),
+            parseInt(minutes, 10),
+            parseInt(seconds, 10),
+            parseInt(ms, 10),
+          ).getTime();
+        };
+
+        const meetingStartTimestamp = parseTimeToTimestamp(
+          joinResponse.meetingStartTime,
+        );
+        const serverNowTimestamp = parseTimeToTimestamp(joinResponse.serverNow);
+        const clientNowMs = Date.now();
+        const timeOffset = serverNowTimestamp - clientNowMs;
+
+        sessionStorage.setItem(
+          "meetingStartTime",
+          meetingStartTimestamp.toString(),
+        );
+        sessionStorage.setItem("timeOffset", timeOffset.toString());
+        sessionStorage.setItem("meetingCode", meetingCode);
+
+        console.log("💾 Saved to sessionStorage:", {
+          meetingStartTime: joinResponse.meetingStartTime,
+          serverNow: joinResponse.serverNow,
+          meetingStartTimestamp: new Date(meetingStartTimestamp).toISOString(),
+          timeOffset: `${timeOffset}ms`,
+          clientNow: new Date(clientNowMs).toISOString(),
+        });
+      } else {
+        console.warn(
+          "⚠️ meetingStartTime or serverNow missing from response, skipping sessionStorage save",
+        );
+      }
+
+      // Navigate to meeting room with token, meetingId, userId
       navigate(`/meeting/${meetingCode}`, {
         state: {
           nickname,
           videoEnabled: mediaSettings.videoEnabled,
           audioEnabled: mediaSettings.audioEnabled,
+          token: joinResponse.token,
+          meetingId: joinResponse.meetingId,
+          userId: joinResponse.userId,
+          meetingStartTime: joinResponse.meetingStartTime,
+          serverNow: joinResponse.serverNow,
+          participantType: joinResponse.participantType,
         },
       });
     } catch (err) {
@@ -278,12 +413,35 @@ const JoinMeetingFlowPage = () => {
           display: "flex",
           alignItems: "center",
           justifyContent: "center",
-          py: { xs: 4, sm: 6, md: 8 },
+          pt: { xs: 2, sm: 3, md: 4 },
+          pb: { xs: 4, sm: 6, md: 8 },
           px: { xs: 2, sm: 3 },
         }}
       >
         <Container maxWidth="md">
-          {error && (
+          {error && currentStep === 1 && (
+            <Alert severity="error" sx={{ mb: 3 }} onClose={() => setError("")}>
+              <Box>
+                <Typography variant="body1" sx={{ fontWeight: 600, mb: 0.5 }}>
+                  {error}
+                </Typography>
+                {error.includes("존재하지 않는") && (
+                  <Typography variant="body2" sx={{ mt: 1, opacity: 0.9 }}>
+                    • 회의 코드가 정확한지 확인해주세요
+                    <br />• 회의 주최자에게 올바른 코드를 받았는지 확인해주세요
+                  </Typography>
+                )}
+                {(error.includes("종료된") || error.includes("접근 권한")) && (
+                  <Typography variant="body2" sx={{ mt: 1, opacity: 0.9 }}>
+                    이 회의는 이미 종료되었거나 접근이 제한되었습니다. 새로운
+                    회의에 참가하려면 다른 코드를 입력해주세요.
+                  </Typography>
+                )}
+              </Box>
+            </Alert>
+          )}
+
+          {error && currentStep !== 1 && (
             <Alert severity="error" sx={{ mb: 3 }}>
               {error}
             </Alert>

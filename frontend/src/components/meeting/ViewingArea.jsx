@@ -1,7 +1,7 @@
-import React from 'react';
-import { Box, Stack, Typography, Chip, IconButton } from '@mui/material';
-import { useTheme, alpha } from '@mui/material/styles';
-import { Clock, Users, Info } from 'lucide-react';
+﻿import React from "react";
+import { Box, Stack, Typography, Chip, IconButton } from "@mui/material";
+import { useTheme, alpha } from "@mui/material/styles";
+import { Clock, Users, Info } from "lucide-react";
 
 const ViewingArea = ({
   currentAgenda,
@@ -12,25 +12,27 @@ const ViewingArea = ({
   onInfoClick,
   dockedTimerVisible,
   dockedTime,
-  dockedTimerStatus = 'normal', // 'normal' | 'warning' | 'ended'
+  dockedTimerStatus = "normal", // 'normal' | 'warning' | 'ended'
   onUndock,
 }) => {
   const theme = useTheme();
 
+  const meetingTimeLabel = totalTime || "00:00";
+
   const getDockedStyle = () => {
     switch (dockedTimerStatus) {
-      case 'warning':
+      case "warning":
         return {
           bgcolor: theme.palette.warning.light,
           border: `1px solid ${alpha(theme.palette.warning.main, 0.5)}`,
           color: theme.palette.warning.main,
         };
-      case 'ended':
+      case "ended":
         return {
           bgcolor: theme.palette.error.light,
           border: `1px solid ${alpha(theme.palette.error.main, 0.5)}`,
           color: theme.palette.error.main,
-          animation: 'pulse-docked 2s infinite',
+          animation: "pulse-docked 2s infinite",
         };
       default:
         return {
@@ -45,34 +47,34 @@ const ViewingArea = ({
 
   const getFocusConfig = (status) => {
     switch (status) {
-      case 'focus':
+      case "focus":
         return {
-          icon: '🟢',
-          text: '집중',
+          icon: "🟢",
+          text: "집중",
           color: theme.palette.status.focus.color,
           bgColor: theme.palette.status.focus.bg,
           borderColor: theme.palette.status.focus.border,
         };
-      case 'caution':
+      case "caution":
         return {
-          icon: '🟡',
-          text: '주의',
+          icon: "🟡",
+          text: "주의",
           color: theme.palette.status.caution.color,
           bgColor: theme.palette.status.caution.bg,
           borderColor: theme.palette.status.caution.border,
         };
-      case 'off-track':
+      case "off-track":
         return {
-          icon: '🔴',
-          text: '안건 이탈',
+          icon: "🔴",
+          text: "안건 이탈",
           color: theme.palette.status.offTrack.color,
           bgColor: theme.palette.status.offTrack.bg,
           borderColor: theme.palette.status.offTrack.border,
         };
       default:
         return {
-          icon: '⚪',
-          text: '대기',
+          icon: "⚪",
+          text: "대기",
           color: theme.palette.text.hint,
           bgColor: alpha(theme.palette.text.hint, 0.1),
           borderColor: alpha(theme.palette.text.hint, 0.3),
@@ -85,16 +87,15 @@ const ViewingArea = ({
   return (
     <Box
       sx={{
-        height: '100%',
+        height: "100%",
         bgcolor: theme.palette.background.paper,
         borderBottom: `1px solid ${theme.palette.border.primary}`,
-        display: 'flex',
-        alignItems: 'center',
+        display: "flex",
+        alignItems: "center",
         px: 3,
         gap: 2,
       }}
     >
-      {/* 회의 정보 버튼 */}
       <IconButton
         onClick={onInfoClick}
         sx={{
@@ -103,7 +104,7 @@ const ViewingArea = ({
           bgcolor: alpha(theme.palette.text.disabled, 0.1),
           border: `1px solid ${alpha(theme.palette.text.disabled, 0.2)}`,
           color: theme.palette.text.disabled,
-          '&:hover': {
+          "&:hover": {
             bgcolor: alpha(theme.palette.text.disabled, 0.2),
             color: theme.palette.primary.main,
           },
@@ -112,31 +113,47 @@ const ViewingArea = ({
         <Info size={20} />
       </IconButton>
 
-      {/* 현재 안건 */}
       <Stack direction="row" spacing={1.5} alignItems="center" flex={2}>
         <Typography
           sx={{
-            fontSize: '13px',
+            fontSize: "13px",
             fontWeight: 600,
             color: theme.palette.text.hint,
-            textTransform: 'uppercase',
-            letterSpacing: '0.5px',
+            textTransform: "uppercase",
+            letterSpacing: "0.5px",
           }}
         >
           현재 안건
         </Typography>
         <Typography
           sx={{
-            fontSize: '18px',
+            fontSize: "18px",
             fontWeight: 700,
-            color: 'white',
+            color: "white",
           }}
         >
           {currentAgenda}
         </Typography>
+
+        <Chip
+          icon={<Clock size={16} color={theme.palette.primary.main} />}
+          label={meetingTimeLabel}
+          size="small"
+          sx={{
+            ml: 1,
+            bgcolor: alpha(theme.palette.primary.main, 0.12),
+            border: `1px solid ${alpha(theme.palette.primary.main, 0.35)}`,
+            color: theme.palette.primary.main,
+            fontWeight: 700,
+            fontVariantNumeric: "tabular-nums",
+            height: "32px",
+            "& .MuiChip-label": {
+              px: 1.25,
+            },
+          }}
+        />
       </Stack>
 
-      {/* 도킹된 타이머 (숨김 상태일 때 표시) */}
       {dockedTimerVisible && (
         <Chip
           icon={<Clock size={16} color={dockedStyle.color} />}
@@ -145,90 +162,82 @@ const ViewingArea = ({
           sx={{
             ...dockedStyle,
             fontWeight: 700,
-            fontSize: '14px',
-            height: '36px',
-            cursor: 'pointer',
+            fontSize: "14px",
+            height: "36px",
+            cursor: "pointer",
             px: 1,
-            animation: dockedTimerStatus === 'ended' ? 'pulse-docked 2s infinite' : 'fadeIn 0.3s ease',
-            '@keyframes fadeIn': {
-              from: { opacity: 0, transform: 'scale(0.9)' },
-              to: { opacity: 1, transform: 'scale(1)' },
+            animation:
+              dockedTimerStatus === "ended"
+                ? "pulse-docked 2s infinite"
+                : "fadeIn 0.3s ease",
+            "@keyframes fadeIn": {
+              from: { opacity: 0, transform: "scale(0.9)" },
+              to: { opacity: 1, transform: "scale(1)" },
             },
-            '@keyframes pulse-docked': {
-              '0%': { boxShadow: `0 0 0 0 ${dockedStyle.color}40` },
-              '70%': { boxShadow: `0 0 0 6px ${dockedStyle.color}00` },
-              '100%': { boxShadow: `0 0 0 0 ${dockedStyle.color}00` },
+            "@keyframes pulse-docked": {
+              "0%": { boxShadow: `0 0 0 0 ${dockedStyle.color}40` },
+              "70%": { boxShadow: `0 0 0 6px ${dockedStyle.color}00` },
+              "100%": { boxShadow: `0 0 0 0 ${dockedStyle.color}00` },
             },
-            '&:hover': {
-              filter: 'brightness(1.2)',
+            "&:hover": {
+              filter: "brightness(1.2)",
             },
           }}
         />
       )}
 
-      {/* 안건 집중도 */}
       <Box>
         <Chip
-          icon={<span style={{ fontSize: '16px' }}>{focusConfig.icon}</span>}
+          icon={<span style={{ fontSize: "16px" }}>{focusConfig.icon}</span>}
           label={focusConfig.text}
           sx={{
             bgcolor: focusConfig.bgColor,
             border: `1px solid ${focusConfig.borderColor}`,
             color: focusConfig.color,
             fontWeight: 600,
-            fontSize: '14px',
-            height: '36px',
+            fontSize: "14px",
+            height: "36px",
             px: 1,
           }}
         />
       </Box>
 
-      {/* 타이머 */}
       <Stack direction="row" spacing={2} alignItems="center">
-        <Stack direction="row" spacing={1} alignItems="center">
-          <Clock size={18} color={theme.palette.primary.main} />
-          <Stack>
-            <Typography sx={{ fontSize: '11px', color: theme.palette.text.hint, lineHeight: 1 }}>
-              안건
-            </Typography>
-            <Typography
-              sx={{
-                fontSize: '18px',
-                fontWeight: 700,
-                color: theme.palette.primary.main,
-                fontVariantNumeric: 'tabular-nums',
-                lineHeight: 1.2,
-              }}
-            >
-              {timer}
-            </Typography>
-          </Stack>
-        </Stack>
-
-        <Box sx={{ width: '1px', height: '40px', bgcolor: theme.palette.border.primary }} />
+        <Box
+          sx={{
+            width: "1px",
+            height: "40px",
+            bgcolor: theme.palette.border.primary,
+          }}
+        />
 
         <Stack direction="row" spacing={1} alignItems="center">
           <Clock size={18} color={theme.palette.text.hint} />
           <Stack>
-            <Typography sx={{ fontSize: '11px', color: theme.palette.text.hint, lineHeight: 1 }}>
+            <Typography
+              sx={{
+                fontSize: "11px",
+                color: theme.palette.text.hint,
+                lineHeight: 1,
+              }}
+            >
               전체
             </Typography>
             <Typography
               sx={{
-                fontSize: '16px',
+                fontSize: "16px",
                 fontWeight: 600,
                 color: theme.palette.text.disabled,
-                fontVariantNumeric: 'tabular-nums',
+                fontVariantNumeric: "tabular-nums",
                 lineHeight: 1.2,
               }}
             >
-              {totalTime}
+              {meetingTimeLabel}
             </Typography>
           </Stack>
         </Stack>
       </Stack>
 
-      {/* 참가자 수 */}
       <Chip
         icon={<Users size={16} color={theme.palette.text.disabled} />}
         label={`${participantCount}명 참여 중`}

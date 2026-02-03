@@ -1,43 +1,38 @@
-import { Box, Container, useTheme } from '@mui/material';
+import { Box, Container, useTheme, CircularProgress, Typography } from '@mui/material';
 import { motion } from 'framer-motion';
 import AppHeader from '../components/common/AppHeader';
 import WelcomeSection from '../components/home/WelcomeSection';
-import ActionCards from '../components/home/ActionCards';
+
 import RecentMeetings from '../components/home/RecentMeetings';
 import { useAuth } from '../hooks/useAuth';
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
+import { meetingService } from '../services/meetingService';
 
 const MyPage = () => {
   const theme = useTheme();
   const { username, logout, requireAuth } = useAuth();
+  const [recentMeetings, setRecentMeetings] = useState([]);
+  const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     requireAuth('/login');
   }, [requireAuth]);
 
-  const recentMeetings = [
-    {
-      id: 'room_1',
-      title: 'MVP 기능 확정 회의',
-      date: '2024-01-19',
-      duration: '1시간 15분',
-      participants: 5,
-    },
-    {
-      id: 'room_2',
-      title: 'UI/UX 디자인 검토',
-      date: '2024-01-18',
-      duration: '45분',
-      participants: 3,
-    },
-    {
-      id: 'room_3',
-      title: '스프린트 계획 회의',
-      date: '2024-01-17',
-      duration: '2시간',
-      participants: 7,
-    },
-  ];
+  useEffect(() => {
+    const fetchMeetingHistory = async () => {
+      try {
+        setLoading(true);
+        const meetings = await meetingService.getMeetingHistory();
+        setRecentMeetings(meetings);
+      } catch (error) {
+        console.error('회의 히스토리 로딩 실패:', error);
+      } finally {
+        setLoading(false);
+      }
+    };
+
+    fetchMeetingHistory();
+  }, []);
 
   const containerVariants = {
     hidden: { opacity: 0 },
@@ -46,6 +41,30 @@ const MyPage = () => {
       transition: { staggerChildren: 0.1 },
     },
   };
+
+  if (loading) {
+    return (
+      <Box
+        sx={{
+          minHeight: '100vh',
+          bgcolor: theme.palette.background.default,
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+        }}
+      >
+        <Box sx={{ textAlign: 'center' }}>
+          <CircularProgress
+            size={60}
+            sx={{ color: theme.palette.primary.main, mb: 2 }}
+          />
+          <Typography variant="h6" sx={{ color: theme.palette.text.secondary }}>
+            회의 기록을 불러오는 중...
+          </Typography>
+        </Box>
+      </Box>
+    );
+  }
 
   return (
     <Box
@@ -68,7 +87,7 @@ const MyPage = () => {
           variants={containerVariants}
         >
           <WelcomeSection username={username} />
-          <ActionCards />
+
           <RecentMeetings meetings={recentMeetings} />
         </motion.div>
       </Container>
