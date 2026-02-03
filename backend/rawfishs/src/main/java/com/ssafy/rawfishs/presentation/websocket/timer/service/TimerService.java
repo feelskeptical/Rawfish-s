@@ -1,0 +1,169 @@
+package com.ssafy.rawfishs.presentation.websocket.timer.service;
+
+import com.ssafy.rawfishs.common.response.error.ErrorType;
+import com.ssafy.rawfishs.domain.meetingparticipant.repository.MeetingParticipantStateRepository;
+import com.ssafy.rawfishs.domain.meetingparticipant.type.ParticipantType;
+import com.ssafy.rawfishs.presentation.websocket.exception.WebSocketException;
+import com.ssafy.rawfishs.presentation.websocket.meeting.dto.MeetingDto;
+import com.ssafy.rawfishs.presentation.websocket.meeting.dto.MeetingEventType;
+import com.ssafy.rawfishs.presentation.websocket.timer.dto.TimerDto;
+import com.ssafy.rawfishs.infrastructure.redis.pubsub.service.RedisPubSubService;
+import com.ssafy.rawfishs.presentation.websocket.util.JsonConverter;
+import com.ssafy.rawfishs.presentation.websocket.util.RedisOperator;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.messaging.simp.SimpMessageSendingOperations;
+import org.springframework.stereotype.Service;
+
+import java.time.Duration;
+import java.time.LocalDateTime;
+import java.time.ZoneId;
+import java.time.ZonedDateTime;
+import java.time.format.DateTimeFormatter;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.ScheduledFuture;
+import java.util.concurrent.TimeUnit;
+
+import static com.ssafy.rawfishs.presentation.websocket.constants.WebSocketConstants.MEETING_PRIVATE_CHANNEL;
+import static com.ssafy.rawfishs.presentation.websocket.constants.WebSocketConstants.MEETING_PUBLIC_CHANNEL;
+import static com.ssafy.rawfishs.presentation.websocket.constants.WebSocketConstants.MEETING_TIMER_STATE_KEY;
+
+@Slf4j
+@Service
+public class TimerService {
+    private static final long MAX_DURATION_SECONDS = 60L * 60L * 6L;
+    private static final Duration TIMER_STATE_TTL = Duration.ofDays(1);
+    private static final ZoneId KST_ZONE = ZoneId.of("Asia/Seoul");
+    private static final DateTimeFormatter KST_FORMATTER = DateTimeFormatter.ISO_OFFSET_DATE_TIME;
+
+    private final SimpMessageSendingOperations messageTemplate;
+    private final MeetingParticipantStateRepository meetingParticipantStateRepository;
+    private final RedisOperator redisOperator;
+    private final RedisPubSubService pubSubService;
+    private final JsonConverter jsonConverter;
+    private final ScheduledExecutorService scheduler = Executors.newScheduledThreadPool(1);
+    private final Map<Long, ScheduledFuture<?>> activeTimers = new ConcurrentHashMap<>();
+    private final Map<Long, TimerState> activeTimerStates = new ConcurrentHashMap<>();
+
+    public TimerService(SimpMessageSendingOperations messageTemplate,
+                        MeetingParticipantStateRepository meetingParticipantStateRepository,
+                        RedisOperator redisOperator,
+                        RedisPubSubService pubSubService,
+                        JsonConverter jsonConverter) {
+        this.messageTemplate = messageTemplate;
+        this.meetingParticipantStateRepository = meetingParticipantStateRepository;
+        this.redisOperator = redisOperator;
+        this.pubSubService = pubSubService;
+        this.jsonConverter = jsonConverter;
+    }
+
+    public void startTimer(Long meetingId, TimerDto.StartRequest request, Long userId) {
+        validateMeetingHost(meetingId, userId);
+        long durationSeconds = sanitizeDuration(request.durationSeconds());
+
+        ZonedDateTime nowKst = ZonedDateTime.now(KST_ZONE);
+        String serverNow = nowKst.format(KST_FORMATTER);
+        String serverStartAt = serverNow;
+        LocalDateTime startedAt = nowKst.toLocalDateTime();
+        LocalDateTime endsAt = startedAt.plusSeconds(durationSeconds);
+
+        cancelTimer(meetingId);
+
+        TimerDto.SyncPayload startPayload = TimerDto.SyncPayload.of(durationSeconds, serverNow, serverStartAt, true);
+        MeetingDto.Response startResponse = MeetingDto.Response.of(MeetingEventType.TIMER_START, startPayload);
+        pubSubService.publish(MEETING_PUBLIC_CHANNEL + meetingId, jsonConverter.serialize(startResponse));
+        saveTimerState(meetingId, TimerDto.State.of(startedAt, endsAt, durationSeconds, true));
+
+        ScheduledFuture<?> future = scheduler.schedule(() -> {
+            String endNow = ZonedDateTime.now(KST_ZONE).format(KST_FORMATTER);
+            String endStartAt = toKstIsoString(startedAt);
+            TimerDto.SyncPayload endPayload = TimerDto.SyncPayload.of(durationSeconds, endNow, endStartAt, false);
+            MeetingDto.Response endResponse = MeetingDto.Response.of(MeetingEventType.TIMER_END, endPayload);
+            pubSubService.publish(MEETING_PUBLIC_CHANNEL + meetingId, jsonConverter.serialize(endResponse));
+            activeTimerStates.remove(meetingId);
+            saveTimerState(meetingId, TimerDto.State.of(startedAt, endsAt, durationSeconds, false));
+        }, durationSeconds, TimeUnit.SECONDS);
+
+        activeTimers.put(meetingId, future);
+        activeTimerStates.put(meetingId, new TimerState(startedAt, endsAt, durationSeconds));
+        log.info("[info] timer started meetingId={}, durationSeconds={}", meetingId, durationSeconds);
+    }
+
+    public void stopTimer(Long meetingId, Long userId) {
+        validateMeetingHost(meetingId, userId);
+        TimerState state = activeTimerStates.remove(meetingId);
+        if (state == null) {
+            return;
+        }
+
+        cancelTimer(meetingId);
+        String stopNow = ZonedDateTime.now(KST_ZONE).format(KST_FORMATTER);
+        String stopStartAt = toKstIsoString(state.startedAt());
+        TimerDto.SyncPayload stopPayload = TimerDto.SyncPayload.of(state.durationSeconds(), stopNow, stopStartAt, false);
+        MeetingDto.Response stopResponse = MeetingDto.Response.of(MeetingEventType.TIMER_END, stopPayload);
+        pubSubService.publish(MEETING_PUBLIC_CHANNEL + meetingId, jsonConverter.serialize(stopResponse));
+        saveTimerState(meetingId, TimerDto.State.of(state.startedAt(), state.endsAt(), state.durationSeconds(), false));
+        log.info("[info] timer stopped meetingId={}, durationSeconds={}", meetingId, state.durationSeconds());
+    }
+
+    public void syncTimer(Long meetingId, String username) {
+        TimerDto.State state = getTimerState(meetingId);
+        if (state == null) {
+            return;
+        }
+        String serverNow = ZonedDateTime.now(KST_ZONE).format(KST_FORMATTER);
+        String serverStartAt = toKstIsoString(state.startedAt());
+        TimerDto.SyncPayload payload = TimerDto.SyncPayload.of(state.durationSeconds(), serverNow, serverStartAt, state.active());
+        MeetingDto.Response response = MeetingDto.Response.of(MeetingEventType.TIMER_SYNC, payload);
+        messageTemplate.convertAndSendToUser(username, "/queue" + MEETING_PRIVATE_CHANNEL, response);
+    }
+
+    private void cancelTimer(Long meetingId) {
+        ScheduledFuture<?> previous = activeTimers.remove(meetingId);
+        if (previous != null) {
+            previous.cancel(false);
+        }
+    }
+
+    private long sanitizeDuration(long durationSeconds) {
+        if (durationSeconds <= 0) {
+            throw new WebSocketException(ErrorType.ARGUMENT_VALID_FAILED);
+        }
+        return Math.min(durationSeconds, MAX_DURATION_SECONDS);
+    }
+
+    private void saveTimerState(Long meetingId, TimerDto.State state) {
+        String key = String.format(MEETING_TIMER_STATE_KEY, meetingId);
+        String json = jsonConverter.serialize(state);
+        redisOperator.set(key, json, TIMER_STATE_TTL);
+    }
+
+    private TimerDto.State getTimerState(Long meetingId) {
+        String key = String.format(MEETING_TIMER_STATE_KEY, meetingId);
+        Object raw = redisOperator.get(key);
+        if (raw == null) {
+            throw new WebSocketException(ErrorType.TIMER_NOT_FOUND);
+        }
+        return jsonConverter.deserialize(String.valueOf(raw), TimerDto.State.class);
+    }
+
+    private void validateMeetingHost(Long meetingId, Long userId) {
+        String participantType = meetingParticipantStateRepository.getMeetingParticipantInfo(meetingId, userId, "participantType");
+        if (!ParticipantType.HOST.name().equals(participantType)) {
+            throw new WebSocketException(ErrorType.MEETING_HOST_REQUIRED);
+        }
+    }
+
+    private String toKstIsoString(LocalDateTime dateTime) {
+        return dateTime.atZone(KST_ZONE).format(KST_FORMATTER);
+    }
+
+    private record TimerState(
+            LocalDateTime startedAt,
+            LocalDateTime endsAt,
+            long durationSeconds
+    ) {
+    }
+}

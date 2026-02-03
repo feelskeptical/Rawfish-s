@@ -29,6 +29,11 @@ public enum MeetingEventType {
     // STT,
     STT_LIVE("실시간 STT 스크립트"),
     STT_SYNC("STT 히스토리 조회"),
+
+    // timer
+    TIMER_SYNC("타이머 조회"),
+    TIMER_START("타이머 시작"),
+    TIMER_END("타이머 종료"),
     ;
 
     private final String description;
