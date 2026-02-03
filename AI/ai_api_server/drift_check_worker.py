@@ -32,6 +32,7 @@ class LLMJudgeResult:
     status: str
     risk_score: int
     confidence: float
+    is_deep_dive: bool
     reason: str
     message: str
     current_topic: str
@@ -124,28 +125,42 @@ async def call_llm_judge(
     print(f"[{start.isoformat(timespec='seconds')}] Agenda Text:\n{agenda_text}\nSummaries Text:\n{summaries_text}\nRaw Text:\n{raw_text}\n")
 
     system_prompt = (
-        "당신은 AI 회의 진행자다. 아래 안건 체크리스트 기준으로 현재 발화가 "
-        f"안건에서 벗어났는지 판단하라. 현재 안건은 {agenda_text} 다.\n\n"
-        "5분 요약은 배경, 최근 raw 발화는 최신 증거로 사용한다.\n\n"
-        f"민감도: {sensitivity}\n"
-        "LOW: 가벼운 잡담 허용. MEDIUM: 보통 수준. HIGH: 엄격하게 이탈을 판정.\n\n"
-        "반드시 아래 키를 가진 JSON 객체만 반환하라:\n"
-        "- status: ON_TRACK | TRANSITION | OFF_TOPIC\n"
-        "- risk_score: 0-100 (높을수록 이탈)\n"
-        "- confidence: 0-1\n"
-        "- reason: 짧은 근거 설명\n"
-        "- message: 사용자용 안내 문구\n"
-        "- current_topic: 현재 대화 주제 요약\n"
-        "- recovery_suggestion: 안건 복귀 제안\n"
-        "정보가 부족하면 TRANSITION으로 판단하고 confidence를 낮게 설정하라."
+        "당신은 회의의 흐름과 맥락을 깊이 이해하는 AI 진행자입니다. "
+        "현재 발화가 안건에서 **논리적으로** 벗어났는지 판단하세요. 단순 텍스트 매칭이 아닙니다.\n\n"
+        
+        "**[중요 판단 기준]**\n"
+        "1. **Deep Dive 허용 (가장 중요):** 현재 안건의 구체적인 구현 방법, 기술적 세부 사항, 하위 문제 해결을 위한 논의는 '안건 이탈'이 아닙니다. (예: '로그인 구현' 안건에서 'JWT 토큰 만료 시간' 논의는 ON_TRACK)\n"
+        "2. **맥락적 연결성:** [5분 요약]의 흐름이 [최근 발화]로 자연스럽게 이어지고, 그 큰 줄기가 [안건]과 맞닿아 있다면 ON_TRACK입니다.\n"
+        "3. **진짜 이탈(OFF_TOPIC)의 정의:**\n"
+        "   - 회의 목적과 전혀 무관한 잡담 (점심 메뉴, 연예인 등)\n"
+        "   - 현재 안건과 논리적 고리가 끊긴 다른 프로젝트/업무 이야기\n"
+        "   - [5분 요약]의 흐름과도 뜬금없이 단절된 새로운 주제\n\n"
+
+        f"현재 민감도 설정: {sensitivity}\n"
+        "LOW: 넓은 범위의 브레인스토밍 허용. MEDIUM: 일반적 기준. HIGH: 잡담만 칼같이 차단.\n\n"
+
+        "반드시 아래 JSON 객체만 반환하세요:\n"
+        "{\n"
+        '  "status": "ON_TRACK" | "TRANSITION" | "OFF_TOPIC",\n'
+        '  "risk_score": 0-100,\n'
+        '  "confidence": 0.0-1.0,\n'
+        '  "is_deep_dive": true/false (안건의 세부 심화 논의인가?),\n'  # [추가됨]
+        '  "reason": "판단 근거 (Deep Dive 여부 포함)",\n'
+        '  "message": "사용자 안내 (이탈 시에만 경고)",\n'
+        '  "current_topic": "현재 주제",\n'
+        '  "recovery_suggestion": "복귀 제안"\n'
+        "}"
     )
 
     user_prompt = (
-        "[안건 체크리스트]\n"
+        "아래 정보를 종합하여 판단하세요.\n\n"
+        "[1. 현재 안건 (목표)]\n"
         f"{agenda_text}\n\n"
-        "[5분 요약]\n"
+        
+        "[2. 대화의 흐름 (5분 요약 - 맥락)]\n"
         f"{summaries_text}\n\n"
-        "[마지막 요약 이후 최근 Raw 발화]\n"
+        
+        "[3. 현재 발화 (판단 대상)]\n"
         f"{raw_text}"
     )
 
@@ -174,6 +189,7 @@ async def call_llm_judge(
         result = response.json()
         content = result["choices"][0]["message"]["content"]
         end = datetime.now()
+        print(f"content 전체 내용{content}")
         print(f"API 호출 시간: {(end - start).total_seconds()} seconds")
 
     try:
@@ -192,10 +208,18 @@ async def call_llm_judge(
     current_topic = str(parsed.get("current_topic", "")).strip()
     recovery_suggestion = str(parsed.get("recovery_suggestion", "")).strip()
 
+    is_deep_dive = bool(parsed.get("is_deep_dive", False))
+    
+    if status == "OFF_TOPIC" and is_deep_dive:
+        status = "ON_TRACK"
+        risk_score = 10  # 리스크 낮춤
+        reason = f"(심화 논의 인정) {reason}"
+    
     return LLMJudgeResult(
         status=status,
         risk_score=risk_score,
         confidence=confidence,
+        is_deep_dive=is_deep_dive,
         reason=reason,
         message=message,
         current_topic=current_topic,
@@ -249,16 +273,16 @@ class DriftCheckWorker:
         self._agenda_stream_last_id = "$"  # "$"면 지금 이후 새 메시지만
 
         # 키
-        self.final_stream_key = f"meeting:{meeting_id}:final:stream"
+        self.final_stream_key = f"meeting:{meeting_id}:stt:stream"
         # self.rollup_1m_key = f"meeting:{meeting_id}:mem:rollup:1m"
-        self.rollup_5m_key = f"meeting:{meeting_id}:mem:rollup:5m"
+        self.rollup_5m_key = f"meeting:{meeting_id}:mem:rollup_5m"
         self.now_agenda_key   = f"meeting:{meeting_id}:now_agenda"
-        self.agenda_stream_key = f"meeting:{meeting_id}:agenda:stream"  # <-- 추가 :contentReference[oaicite:1]{index=1}
+        self.agenda_stream_key = f"meeting:{meeting_id}:current-agenda"
 
         self.state_key = f"meeting:{meeting_id}:drift:state"
         self.events_channel = f"meeting:{meeting_id}:events"
-        self.events_stream_key = f"meeting:{meeting_id}:drift:events:stream"
-        self.offtopic_stream_key = f"meeting:{meeting_id}:drift:offtopic:stream"
+        self.events_stream_key = f"meeting:{meeting_id}:off-topic"
+        self.offtopic_stream_key = f"meeting:{meeting_id}:drift:off-topic:stream"
         self.lock_key = f"meeting:{meeting_id}:drift:lock"
 
     # ---------- agenda stream 감시 (추가) ----------
@@ -377,7 +401,7 @@ class DriftCheckWorker:
                 max_sec = audio_sec
             min_sec = audio_sec
 
-            text = str(fields.get("text", "")).strip()
+            text = str(fields.get("stt", "")).strip()
             if text:
                 lines.append(text)
 
@@ -406,7 +430,7 @@ class DriftCheckWorker:
                     "riskScore": str(payload.get("riskScore", "")),
                     "confidence": str(payload.get("confidence", "")),
                     "reason": str(payload.get("reason", "")),
-                    "message": str(payload.get("message", "")),
+                    "alertMessage": str(payload.get("alertMessage", "")),
                     "currentTopic": str(payload.get("currentTopic", "")),
                     "recoverySuggestion": str(payload.get("recoverySuggestion", "")),
                 }
@@ -555,7 +579,7 @@ class DriftCheckWorker:
                 "meetingId": self.meeting_id,
 
                 # 지금 구조에서는 사실상 "현재 안건 문자열"
-                "agendaId": agenda_id,
+                "topic": agenda_id,
 
                 "state": new_state,
                 "prevState": prev_state,
@@ -567,7 +591,7 @@ class DriftCheckWorker:
                 "riskScore": llm_res.risk_score,
                 "confidence": llm_res.confidence,
                 "reason": llm_res.reason,
-                "message": llm_res.message,
+                "alertMessage": llm_res.message,
                 "currentTopic": llm_res.current_topic,
                 "recoverySuggestion": llm_res.recovery_suggestion,
                 "offTopic": llm_res.status == "OFF_TOPIC",
@@ -577,13 +601,16 @@ class DriftCheckWorker:
                 "agendaLiveMeta": self.agenda_live_meta,
             }
             await self._publish_event(payload)
-            if new_state == "OFF_TRACK" or prev_state == "OFF_TRACK":
+            # if new_state == "OFF_TRACK" or prev_state == "OFF_TRACK":
+            if new_state == "OFF_TRACK":
                 await self._record_transition_event(payload)
 
 
     async def run_forever(self):
         # ✅ 아젠다 스트림 감시 태스크를 함께 실행
         agenda_task = asyncio.create_task(self.watch_agenda_stream())
+        print("안건 이탈 체크 시작했다!!!!")
+
         try:
             while True:
                 try:
@@ -599,18 +626,22 @@ class DriftCheckWorker:
                 pass
 
 
-async def main():
-    redis = Redis(host="localhost", port=6379, decode_responses=True)
-    sensitivity = os.getenv("DRIFT_SENSITIVITY", "medium")
-    worker = DriftCheckWorker(
-        redis,
-        meeting_id="dev-meeting",
-        every_sec=60,
-        sensitivity=sensitivity,
-        warmup_sec=300,
-    )
-    await worker.run_forever()
+# async def main():
+#     redis = Redis(host="localhost", port=6379, decode_responses=True)
+#     # redis = Redis.from_url(
+#     #     os.environ["REDIS_URL"],
+#     #     decode_responses=False
+#     # )
+#     sensitivity = os.getenv("DRIFT_SENSITIVITY", "medium")
+#     worker = DriftCheckWorker(
+#         redis,
+#         meeting_id="dev-meeting",
+#         every_sec=60,
+#         sensitivity=sensitivity,
+#         warmup_sec=300,
+#     )
+#     await worker.run_forever()
 
 
-if __name__ == "__main__":
-    asyncio.run(main())
+# if __name__ == "__main__":
+#     asyncio.run(main())

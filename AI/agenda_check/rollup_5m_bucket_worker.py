@@ -359,16 +359,16 @@ class Rollup5mBucketWorker:
 
 
 async def main():
-    # redis = Redis(host="localhost", port=6379, decode_responses=False)
-    redis= Redis.from_url(
-    os.environ["REDIS_URL"],
-    decode_responses=False
-    )
+    redis = Redis(host="localhost", port=6379, decode_responses=False)
+    # redis= Redis.from_url(
+    #     os.environ["REDIS_URL"],
+    #     decode_responses=False
+    # )
     worker = Rollup5mBucketWorker(
         redis,
-        meeting_id="dev-meeting",
+        meeting_id="999_test",
         tick_every_sec=5,
-        bucket_sec=300,
+        bucket_sec=35,
         finalize_delay_sec=5,
     )
     await worker.run_forever()

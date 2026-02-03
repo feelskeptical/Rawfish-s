@@ -6,13 +6,11 @@ import os
 import httpx
 from dataclasses import dataclass
 from typing import List, Tuple, Optional
-from dotenv import load_dotenv
 
 import httpx
 from dotenv import load_dotenv
 from redis.asyncio import Redis
 
-load_dotenv()
 
 from datetime import datetime
 
@@ -164,8 +162,8 @@ class Rollup5mBucketWorker:
         self.max_read = max_read
         self.max_chars = max_chars
 
-        self.final_stream_key = f"meeting:{meeting_id}:final:stream"
-        self.rollup_5m_key = f"meeting:{meeting_id}:mem:rollup:5m"
+        self.final_stream_key = f"meeting:{meeting_id}:stt:stream"
+        self.rollup_5m_key = f"meeting:{meeting_id}:mem:rollup_5m"
         self.offtopic_stream_key = f"meeting:{meeting_id}:drift:offtopic:stream"
 
         # 마지막으로 확정된 버킷 시작 시각(회의 시간, 초)
@@ -178,19 +176,32 @@ class Rollup5mBucketWorker:
     def _audio_sec_from_fields(self, fields) -> int:
         start_raw = fields.get(b"start_cs") if b"start_cs" in fields else fields.get("start_cs")
         end_raw = fields.get(b"end_cs") if b"end_cs" in fields else fields.get("end_cs")
+        print(f"start_raw: {start_raw}, end_raw: {end_raw}")
+
         start_cs = _to_int(_decode(start_raw), 0)
         end_cs = _to_int(_decode(end_raw), 0)
+        print(f"start_cs: {start_cs}, end_cs: {end_cs}")
+
         audio_cs = end_cs if end_cs > 0 else start_cs
         if audio_cs <= 0:
             return 0
         return int(audio_cs // 100)
 
     async def _get_latest_audio_and_ingest_ts(self) -> Tuple[int, int]:
+        # print("최신 오디오 및 수신 타임스탬프 가져오기")
+        # print(f"DEBUG: 요청하려는 키 = '{self.final_stream_key}'") # 따옴표 필수
+        exists = await self.redis.exists(self.final_stream_key)
+        # print(f"DEBUG: 해당 키 존재 여부 (1=있음, 0=없음) = {exists}")
+        type_chk = await self.redis.type(self.final_stream_key)
+        # print(f"DEBUG: 해당 키의 타입 = {type_chk}")
+
         items = await self.redis.xrevrange(self.final_stream_key, max="+", min="-", count=1)
         if not items:
+            print("No items found in final stream")
             return 0, 0
         _id, fields = items[0]
         ts_raw = fields.get(b"ts") if b"ts" in fields else fields.get("ts")
+        # print(f"ts_raw: {ts_raw}")
         ingest_ts = _to_int(_decode(ts_raw), 0)
         audio_sec = self._audio_sec_from_fields(fields)
         return audio_sec, ingest_ts
@@ -256,10 +267,10 @@ class Rollup5mBucketWorker:
             # if offtopic_intervals and self._is_offtopic(audio_sec, offtopic_intervals):
             #     continue
 
-            speaker_raw = fields.get(b"speaker") if b"speaker" in fields else fields.get("speaker")
+            speaker_raw = fields.get(b"userId") if b"userId" in fields else fields.get("userId")
             start_raw = fields.get(b"start_cs") if b"start_cs" in fields else fields.get("start_cs")
             end_raw = fields.get(b"end_cs") if b"end_cs" in fields else fields.get("end_cs")
-            text_raw = fields.get(b"text") if b"text" in fields else fields.get("text")
+            text_raw = fields.get(b"stt") if b"stt" in fields else fields.get("stt")
             is_off = offtopic_intervals and self._is_offtopic(audio_sec, offtopic_intervals)
 
             text = _decode(text_raw).strip()
@@ -301,15 +312,22 @@ class Rollup5mBucketWorker:
         await self.redis.xadd(self.rollup_5m_key, payload, maxlen=2000, approximate=True)
 
     async def tick_once(self):
+
         now_ts = int(time.time())
+        # print("[rollup검증확인용] latest_audio_sec, latest_ingest_ts =", latest_audio_sec, latest_ingest_ts)
+        # print("[rollup검증확인용] current_bucket_end =", current_bucket_end)
+        # print("[rollup검증확인용] now_ts =", now_ts, "finalize_gate =", (latest_ingest_ts + self.finalize_delay_sec if latest_ingest_ts else None))
+
 
         # 최신 세그먼트의 오디오 시간 기준으로 버킷을 계산한다.
         latest_audio_sec, latest_ingest_ts = await self._get_latest_audio_and_ingest_ts()
         if latest_audio_sec <= 0:
+            print("[rollup] no latest audio_sec")
             return
 
         current_bucket_end = self._bucket_start(latest_audio_sec)
         if current_bucket_end <= 0:
+            print("[rollup] no valid current_bucket_end")
             return
 
         just_finished_bucket_end = current_bucket_end
@@ -317,10 +335,12 @@ class Rollup5mBucketWorker:
 
         # 최근 유입 이후 일정 시간이 지나야 확정
         if latest_ingest_ts and now_ts < latest_ingest_ts + self.finalize_delay_sec:
+            print("[rollup] waiting finalize gate", now_ts, latest_ingest_ts)
             return
 
         # 중복 방지
         if await self._already_finalized(just_finished_bucket_start):
+            print("[rollup] already finalized", just_finished_bucket_start)
             return
 
         offtopic_intervals = await self._get_offtopic_intervals(just_finished_bucket_start, just_finished_bucket_end)
@@ -352,6 +372,7 @@ class Rollup5mBucketWorker:
         self._last_finalized_bucket_start = just_finished_bucket_start
 
     async def run_forever(self):
+        print("5분 요약 시작했다!!!!")
         while True:
             try:
                 await self.tick_once()
@@ -360,17 +381,21 @@ class Rollup5mBucketWorker:
             await asyncio.sleep(self.tick_every_sec)
 
 
-async def main():
-    redis = Redis(host="localhost", port=6379, decode_responses=False)
-    worker = Rollup5mBucketWorker(
-        redis,
-        meeting_id="dev-meeting",
-        tick_every_sec=5,
-        bucket_sec=300,
-        finalize_delay_sec=5,
-    )
-    await worker.run_forever()
+# async def main():
+#     redis = Redis(host="localhost", port=6379, decode_responses=False)
+#     # redis= Redis.from_url(
+#     #     os.environ["REDIS_URL"],
+#     #     decode_responses=False
+#     # )
+#     worker = Rollup5mBucketWorker(
+#         redis,
+#         meeting_id="dev-meeting",
+#         tick_every_sec=5,
+#         bucket_sec=300,
+#         finalize_delay_sec=5,
+#     )
+#     await worker.run_forever()
 
 
-if __name__ == "__main__":
-    asyncio.run(main())
+# if __name__ == "__main__":
+#     asyncio.run(main())

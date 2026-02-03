@@ -64,4 +64,6 @@ uvicorn main:app --reload
 ```bash
 cd c:\binz\공통\공통깃\S14P11D207\AI\ai_api_server
 uvicorn main:app --reload --host 0.0.0.0 --port 8001
+uvicorn main:app --host 0.0.0.0 --port 8001
+
 ```

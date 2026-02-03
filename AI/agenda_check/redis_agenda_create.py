@@ -11,7 +11,7 @@ def push_agendas_every_10m(
     r = redis.Redis.from_url(redis_url, decode_responses=True)
 
     now_agenda_key = f"meeting:{meeting_code}:now_agenda"
-    agenda_stream_key = f"meeting:{meeting_code}:agenda:stream"
+    agenda_stream_key = f"meeting:{meeting_code}:current-agenda"
 
     idx = 0
     # while True:
@@ -54,7 +54,7 @@ if __name__ == "__main__":
 
     push_agendas_every_10m(
         redis_url="redis://localhost:6379/0",
-        meeting_code="dev-meeting",
+        meeting_code="999_test",
         agendas=agendas,
 
     )

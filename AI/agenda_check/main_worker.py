@@ -12,7 +12,7 @@ from pathlib import Path
 from redis.asyncio import Redis
 
 from drift_check_worker import DriftCheckWorker
-from rollup_5m_bucket_worker2 import Rollup5mBucketWorker
+from agenda_check.rollup_5m_bucket_worker import Rollup5mBucketWorker
 
 
 # class AgendaPusher:

@@ -272,7 +272,7 @@ class DriftCheckWorker:
         self._agenda_stream_last_id = "$"  # "$"면 지금 이후 새 메시지만
 
         # 키
-        self.final_stream_key = f"stt:{meeting_id}:stt:stream"
+        self.final_stream_key = f"meeting:{meeting_id}:stt:stream"
         # self.rollup_1m_key = f"meeting:{meeting_id}:mem:rollup:1m"
         self.rollup_5m_key = f"meeting:{meeting_id}:mem:rollup_5m"
         self.now_agenda_key   = f"meeting:{meeting_id}:now_agenda"
@@ -623,11 +623,11 @@ class DriftCheckWorker:
 
 
 async def main():
-    # redis = Redis(host="localhost", port=6379, decode_responses=True)
-    redis = Redis.from_url(
-        os.environ["REDIS_URL"],
-        decode_responses=False
-    )
+    redis = Redis(host="localhost", port=6379, decode_responses=True)
+    # redis = Redis.from_url(
+    #     os.environ["REDIS_URL"],
+    #     decode_responses=False
+    # )
     sensitivity = os.getenv("DRIFT_SENSITIVITY", "medium")
     worker = DriftCheckWorker(
         redis,
