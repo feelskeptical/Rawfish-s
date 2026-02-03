@@ -2,6 +2,7 @@ import {
   Box,
   Typography,
   Button,
+  TextField,
   Stack,
   useTheme,
   Container,
@@ -9,7 +10,7 @@ import {
 import { alpha } from "@mui/material/styles";
 import { motion } from "framer-motion";
 import { Plus, LogIn, Check } from "lucide-react";
-import { useNavigate } from 'react-router-dom';
+import { useNavigate } from "react-router-dom";
 import HeroVisual from "./HeroVisual";
 
 const HeroSection = ({
@@ -127,7 +128,7 @@ const HeroSection = ({
                   variant="outlined"
                   size="large"
                   startIcon={<LogIn size={20} />}
-                  onClick={() => navigate('/join')}
+                  onClick={() => navigate("/join")}
                   sx={{
                     py: 2,
                     fontSize: "1.125rem",
@@ -145,29 +146,27 @@ const HeroSection = ({
               </Stack>
             </motion.div>
 
-            {!isAuthenticated && (
-              <motion.div variants={itemVariants}>
-                <Box
+            <motion.div variants={itemVariants}>
+              <Box
+                sx={{
+                  display: "flex",
+                  alignItems: "center",
+                  gap: 1,
+                  color: theme.palette.success.main,
+                }}
+              >
+                <Check size={18} />
+                <Typography
+                  variant="body2"
                   sx={{
-                    display: "flex",
-                    alignItems: "center",
-                    gap: 1,
-                    color: theme.palette.success.main,
+                    fontSize: "0.9375rem",
+                    fontWeight: 500,
                   }}
                 >
-                  <Check size={18} />
-                  <Typography
-                    variant="body2"
-                    sx={{
-                      fontSize: "0.9375rem",
-                      fontWeight: 500,
-                    }}
-                  >
-                    로그인 없이도 바로 시작할 수 있습니다
-                  </Typography>
-                </Box>
-              </motion.div>
-            )}
+                  로그인 없이도 바로 시작할 수 있습니다
+                </Typography>
+              </Box>
+            </motion.div>
           </motion.div>
 
           {/* Right Visual */}
