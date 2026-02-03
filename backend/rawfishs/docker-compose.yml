@@ -1,0 +1,57 @@
+version: '3.8'
+
+services:
+
+  # spring app
+  api:
+    image: chaechaepower/rawfishs:${DOCKER_TAG}
+    container_name: api
+    ports:
+      - "8080:8080"
+    env_file:
+      - ./.env
+    environment:
+      TZ: Asia/Seoul
+    networks:
+      - was-net
+      - monitoring
+
+  # prometheus
+  prometheus:
+    image: prom/prometheus
+    container_name: prometheus
+    volumes:
+      - ./prometheus.yml:/etc/prometheus/prometheus.yml
+    networks:
+      - monitoring
+
+  # grafana
+  grafana:
+    image: grafana/grafana
+    container_name: grafana
+    ports:
+      - "3001:3000"
+    environment:
+      - GF_SERVER_ROOT_URL=https://i14d207.p.ssafy.io/grafana
+      - GF_SERVER_SERVE_FROM_SUB_PATH=true
+      - GF_SECURITY_ADMIN_USER=${GRAFANA_USER}
+      - GF_SECURITY_ADMIN_PASSWORD=${GRAFANA_PASSWORD}
+    volumes:
+      - grafana_data:/var/lib/grafana
+    networks:
+      - monitoring
+
+  # Redis Exporter
+  redis_exporter:
+    image: oliver006/redis_exporter
+    container_name: redis_exporter
+    command:
+      - '--redis.addr=${REDIS_URL}'
+    networks:
+      - monitoring
+
+networks:
+  was-net:
+    external: true
+  monitoring:
+    driver: bridge
