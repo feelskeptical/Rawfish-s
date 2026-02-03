@@ -26,14 +26,13 @@ public enum MeetingEventType {
     AGENDA_CHECK("안건 체크"),
     OFF_AGENDA("안건 이탈"),
 
-    // stt
+    // STT,
     STT_LIVE("실시간 STT 스크립트"),
     STT_SYNC("STT 히스토리 조회"),
 
     // timer
     TIMER_SYNC("타이머 조회"),
     TIMER_START("타이머 시작"),
-    TIMER_STOP("타이머 중단"),
     TIMER_END("타이머 종료"),
     ;
 
