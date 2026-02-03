@@ -7,6 +7,7 @@ import com.ssafy.rawfishs.presentation.websocket.exception.WebSocketException;
 import com.ssafy.rawfishs.presentation.websocket.meeting.dto.MeetingDto;
 import com.ssafy.rawfishs.presentation.websocket.meeting.dto.MeetingEventType;
 import com.ssafy.rawfishs.presentation.websocket.timer.dto.TimerDto;
+import com.ssafy.rawfishs.infrastructure.redis.pubsub.service.RedisPubSubService;
 import com.ssafy.rawfishs.presentation.websocket.util.JsonConverter;
 import com.ssafy.rawfishs.presentation.websocket.util.RedisOperator;
 import lombok.extern.slf4j.Slf4j;
@@ -26,12 +27,12 @@ import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
 
 import static com.ssafy.rawfishs.presentation.websocket.constants.WebSocketConstants.MEETING_PRIVATE_CHANNEL;
+import static com.ssafy.rawfishs.presentation.websocket.constants.WebSocketConstants.MEETING_PUBLIC_CHANNEL;
 import static com.ssafy.rawfishs.presentation.websocket.constants.WebSocketConstants.MEETING_TIMER_STATE_KEY;
 
 @Slf4j
 @Service
 public class TimerService {
-    private static final String TIMER_TOPIC_PREFIX = "/topic/meeting/";
     private static final long MAX_DURATION_SECONDS = 60L * 60L * 6L;
     private static final Duration TIMER_STATE_TTL = Duration.ofDays(1);
     private static final ZoneId KST_ZONE = ZoneId.of("Asia/Seoul");
@@ -40,6 +41,7 @@ public class TimerService {
     private final SimpMessageSendingOperations messageTemplate;
     private final MeetingParticipantStateRepository meetingParticipantStateRepository;
     private final RedisOperator redisOperator;
+    private final RedisPubSubService pubSubService;
     private final JsonConverter jsonConverter;
     private final ScheduledExecutorService scheduler = Executors.newScheduledThreadPool(1);
     private final Map<Long, ScheduledFuture<?>> activeTimers = new ConcurrentHashMap<>();
@@ -48,10 +50,12 @@ public class TimerService {
     public TimerService(SimpMessageSendingOperations messageTemplate,
                         MeetingParticipantStateRepository meetingParticipantStateRepository,
                         RedisOperator redisOperator,
+                        RedisPubSubService pubSubService,
                         JsonConverter jsonConverter) {
         this.messageTemplate = messageTemplate;
         this.meetingParticipantStateRepository = meetingParticipantStateRepository;
         this.redisOperator = redisOperator;
+        this.pubSubService = pubSubService;
         this.jsonConverter = jsonConverter;
     }
 
@@ -69,7 +73,7 @@ public class TimerService {
 
         TimerDto.SyncPayload startPayload = TimerDto.SyncPayload.of(durationSeconds, serverNow, serverStartAt, true);
         MeetingDto.Response startResponse = MeetingDto.Response.of(MeetingEventType.TIMER_START, startPayload);
-        messageTemplate.convertAndSend(TIMER_TOPIC_PREFIX + meetingId, startResponse);
+        pubSubService.publish(MEETING_PUBLIC_CHANNEL + meetingId, jsonConverter.serialize(startResponse));
         saveTimerState(meetingId, TimerDto.State.of(startedAt, endsAt, durationSeconds, true));
 
         ScheduledFuture<?> future = scheduler.schedule(() -> {
@@ -77,7 +81,7 @@ public class TimerService {
             String endStartAt = toKstIsoString(startedAt);
             TimerDto.SyncPayload endPayload = TimerDto.SyncPayload.of(durationSeconds, endNow, endStartAt, false);
             MeetingDto.Response endResponse = MeetingDto.Response.of(MeetingEventType.TIMER_END, endPayload);
-            messageTemplate.convertAndSend(TIMER_TOPIC_PREFIX + meetingId, endResponse);
+            pubSubService.publish(MEETING_PUBLIC_CHANNEL + meetingId, jsonConverter.serialize(endResponse));
             activeTimerStates.remove(meetingId);
             saveTimerState(meetingId, TimerDto.State.of(startedAt, endsAt, durationSeconds, false));
         }, durationSeconds, TimeUnit.SECONDS);
@@ -99,7 +103,7 @@ public class TimerService {
         String stopStartAt = toKstIsoString(state.startedAt());
         TimerDto.SyncPayload stopPayload = TimerDto.SyncPayload.of(state.durationSeconds(), stopNow, stopStartAt, false);
         MeetingDto.Response stopResponse = MeetingDto.Response.of(MeetingEventType.TIMER_END, stopPayload);
-        messageTemplate.convertAndSend(TIMER_TOPIC_PREFIX + meetingId, stopResponse);
+        pubSubService.publish(MEETING_PUBLIC_CHANNEL + meetingId, jsonConverter.serialize(stopResponse));
         saveTimerState(meetingId, TimerDto.State.of(state.startedAt(), state.endsAt(), state.durationSeconds(), false));
         log.info("[info] timer stopped meetingId={}, durationSeconds={}", meetingId, state.durationSeconds());
     }
