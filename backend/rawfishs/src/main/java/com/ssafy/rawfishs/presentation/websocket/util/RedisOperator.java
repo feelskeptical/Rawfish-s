@@ -116,4 +116,12 @@ public class RedisOperator {
         redisTemplate.opsForStream().add(streamKey, record);
     }
 
+
+    public void setAdd(String streamKey, String value) {
+        redisTemplate.opsForSet().add(streamKey, value);
+    }
+
+    public void setRemove(String streamKey, String value) {
+        redisTemplate.opsForSet().remove(streamKey, value);
+    }
 }
