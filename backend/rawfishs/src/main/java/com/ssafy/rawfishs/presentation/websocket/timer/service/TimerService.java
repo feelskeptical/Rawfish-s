@@ -31,7 +31,7 @@ import static com.ssafy.rawfishs.presentation.websocket.constants.WebSocketConst
 @Slf4j
 @Service
 public class TimerService {
-    private static final String TIMER_TOPIC_PREFIX = "/topic/timer/";
+    private static final String TIMER_TOPIC_PREFIX = "/topic/meeting/";
     private static final long MAX_DURATION_SECONDS = 60L * 60L * 6L;
     private static final Duration TIMER_STATE_TTL = Duration.ofDays(1);
     private static final ZoneId KST_ZONE = ZoneId.of("Asia/Seoul");
