@@ -35,4 +35,5 @@ public final class WebSocketConstants {
     // 안건 이탈 redis key
     public static final String MEETING_CURRENT_AGENDA_KEY = "meeting:%d:current-agenda";
     public static final String MEETING_OFF_AGENDA_KEY = "meeting:%d:off-topic";
+    public static final String MEETING_TIMER_STATE_KEY = "meeting:%d:timer-state";
 }
