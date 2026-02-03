@@ -59,7 +59,6 @@ public class MeetingService {
     @Transactional
     public MeetingCreateDto.Response createMeeting(MeetingCreateDto.Request request, Long userId, String username) {
         String joinCode = generateUniqueJoinCode();
-        String roomName = request.title();
 
         Meeting meeting = Meeting.builder()
                 .title(request.title())
@@ -76,7 +75,7 @@ public class MeetingService {
                 .orElseThrow(() -> new BusinessException(ErrorType.USER_NOT_FOUND));
 
         saveHostParticipantCache(savedMeeting.getId(), hostUser, request.nickname());
-        String token = createToken(roomName, request.nickname());
+        String token = createToken(buildRoomName(savedMeeting.getId()), request.nickname());
 
         LocalTime meetingStartTime = toLocalTimeOrNull(savedMeeting.getCreatedAt());
         LocalTime serverNow = LocalTime.now();
@@ -127,7 +126,7 @@ public class MeetingService {
         }
         saveParticipantCacheForJoin(meetingId, joinUserId, request.nickname(), isGuest);
 
-        String token = createToken(meeting.getTitle(), request.nickname());
+        String token = createToken(buildRoomName(meetingId), request.nickname());
 
         LocalTime meetingStartTime = toLocalTimeOrNull(meeting.getCreatedAt());
         LocalTime serverNow = LocalTime.now();
@@ -158,6 +157,10 @@ public class MeetingService {
         token.setIdentity(participantName);
         token.addGrants(new RoomJoin(true), new RoomName(roomName));
         return token.toJwt();
+    }
+
+    private String buildRoomName(Long meetingId) {
+        return String.valueOf(meetingId);
     }
 
     private Meeting getActiveMeetingByJoinCode(String joinCode) {
