@@ -8,6 +8,7 @@ import com.ssafy.rawfishs.common.exception.BusinessException;
 import com.ssafy.rawfishs.common.response.error.ErrorType;
 import com.ssafy.rawfishs.domain.meeting.entity.Meeting;
 import com.ssafy.rawfishs.domain.meeting.repository.MeetingRepository;
+import com.ssafy.rawfishs.domain.meeting.repository.MeetingStateRepository;
 import com.ssafy.rawfishs.domain.meetingparticipant.entity.MeetingParticipant;
 import com.ssafy.rawfishs.domain.meetingparticipant.repository.MeetingParticipantRepository;
 import com.ssafy.rawfishs.domain.meetingparticipant.repository.MeetingParticipantStateRepository;
@@ -49,6 +50,7 @@ public class MeetingService {
     private final SecureRandom random = new SecureRandom();
     private final SttSubscriptionService sttSubscriptionService;
     private final OffAgendaSubscriptionService offAgendaSubscriptionService;
+    private final MeetingStateRepository meetingStateRepository;
 
     @Value("${livekit.api.key}")
     private String liveKitApiKey;
@@ -80,6 +82,8 @@ public class MeetingService {
 
         LocalTime meetingStartTime = toLocalTimeOrNull(savedMeeting.getCreatedAt());
         LocalTime serverNow = LocalTime.now();
+
+        meetingStateRepository.addMeeting(meeting.getId());
 
         sttSubscriptionService.subscribe(meeting.getId());
         offAgendaSubscriptionService.subscribe(meeting.getId());
