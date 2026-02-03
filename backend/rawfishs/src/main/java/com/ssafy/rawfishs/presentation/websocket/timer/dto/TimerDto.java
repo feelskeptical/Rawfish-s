@@ -21,6 +21,17 @@ public class TimerDto {
         }
     }
 
+    public record SyncPayload(
+            long durationSeconds,
+            String serverNow,
+            String serverStartAt,
+            boolean active
+    ) {
+        public static SyncPayload of(long durationSeconds, String serverNow, String serverStartAt, boolean active) {
+            return new SyncPayload(durationSeconds, serverNow, serverStartAt, active);
+        }
+    }
+
     public record State(
             LocalDateTime startedAt,
             LocalDateTime endsAt,

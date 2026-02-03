@@ -15,6 +15,9 @@ import org.springframework.stereotype.Service;
 
 import java.time.Duration;
 import java.time.LocalDateTime;
+import java.time.ZoneId;
+import java.time.ZonedDateTime;
+import java.time.format.DateTimeFormatter;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Executors;
@@ -31,6 +34,8 @@ public class TimerService {
     private static final String TIMER_TOPIC_PREFIX = "/topic/timer/";
     private static final long MAX_DURATION_SECONDS = 60L * 60L * 6L;
     private static final Duration TIMER_STATE_TTL = Duration.ofDays(1);
+    private static final ZoneId KST_ZONE = ZoneId.of("Asia/Seoul");
+    private static final DateTimeFormatter KST_FORMATTER = DateTimeFormatter.ISO_OFFSET_DATE_TIME;
 
     private final SimpMessageSendingOperations messageTemplate;
     private final MeetingParticipantStateRepository meetingParticipantStateRepository;
@@ -54,19 +59,24 @@ public class TimerService {
         validateMeetingHost(meetingId, userId);
         long durationSeconds = sanitizeDuration(request.durationSeconds());
 
-        LocalDateTime startedAt = LocalDateTime.now();
+        ZonedDateTime nowKst = ZonedDateTime.now(KST_ZONE);
+        String serverNow = nowKst.format(KST_FORMATTER);
+        String serverStartAt = serverNow;
+        LocalDateTime startedAt = nowKst.toLocalDateTime();
         LocalDateTime endsAt = startedAt.plusSeconds(durationSeconds);
 
         cancelTimer(meetingId);
 
-        TimerDto.Message startMessage = TimerDto.Message.of(startedAt, endsAt, durationSeconds);
-        MeetingDto.Response startResponse = MeetingDto.Response.of(MeetingEventType.TIMER_START, startMessage);
+        TimerDto.SyncPayload startPayload = TimerDto.SyncPayload.of(durationSeconds, serverNow, serverStartAt, true);
+        MeetingDto.Response startResponse = MeetingDto.Response.of(MeetingEventType.TIMER_START, startPayload);
         messageTemplate.convertAndSend(TIMER_TOPIC_PREFIX + meetingId, startResponse);
         saveTimerState(meetingId, TimerDto.State.of(startedAt, endsAt, durationSeconds, true));
 
         ScheduledFuture<?> future = scheduler.schedule(() -> {
-            TimerDto.Message endMessage = TimerDto.Message.of(startedAt, endsAt, durationSeconds);
-            MeetingDto.Response endResponse = MeetingDto.Response.of(MeetingEventType.TIMER_END, endMessage);
+            String endNow = ZonedDateTime.now(KST_ZONE).format(KST_FORMATTER);
+            String endStartAt = toKstIsoString(startedAt);
+            TimerDto.SyncPayload endPayload = TimerDto.SyncPayload.of(durationSeconds, endNow, endStartAt, false);
+            MeetingDto.Response endResponse = MeetingDto.Response.of(MeetingEventType.TIMER_END, endPayload);
             messageTemplate.convertAndSend(TIMER_TOPIC_PREFIX + meetingId, endResponse);
             activeTimerStates.remove(meetingId);
             saveTimerState(meetingId, TimerDto.State.of(startedAt, endsAt, durationSeconds, false));
@@ -85,8 +95,10 @@ public class TimerService {
         }
 
         cancelTimer(meetingId);
-        TimerDto.Message stopMessage = TimerDto.Message.of(state.startedAt(), state.endsAt(), state.durationSeconds());
-        MeetingDto.Response stopResponse = MeetingDto.Response.of(MeetingEventType.TIMER_STOP, stopMessage);
+        String stopNow = ZonedDateTime.now(KST_ZONE).format(KST_FORMATTER);
+        String stopStartAt = toKstIsoString(state.startedAt());
+        TimerDto.SyncPayload stopPayload = TimerDto.SyncPayload.of(state.durationSeconds(), stopNow, stopStartAt, false);
+        MeetingDto.Response stopResponse = MeetingDto.Response.of(MeetingEventType.TIMER_END, stopPayload);
         messageTemplate.convertAndSend(TIMER_TOPIC_PREFIX + meetingId, stopResponse);
         saveTimerState(meetingId, TimerDto.State.of(state.startedAt(), state.endsAt(), state.durationSeconds(), false));
         log.info("[info] timer stopped meetingId={}, durationSeconds={}", meetingId, state.durationSeconds());
@@ -97,7 +109,10 @@ public class TimerService {
         if (state == null) {
             return;
         }
-        MeetingDto.Response response = MeetingDto.Response.of(MeetingEventType.TIMER_SYNC, state);
+        String serverNow = ZonedDateTime.now(KST_ZONE).format(KST_FORMATTER);
+        String serverStartAt = toKstIsoString(state.startedAt());
+        TimerDto.SyncPayload payload = TimerDto.SyncPayload.of(state.durationSeconds(), serverNow, serverStartAt, state.active());
+        MeetingDto.Response response = MeetingDto.Response.of(MeetingEventType.TIMER_SYNC, payload);
         messageTemplate.convertAndSendToUser(username, "/queue" + MEETING_PRIVATE_CHANNEL, response);
     }
 
@@ -135,6 +150,10 @@ public class TimerService {
         if (!ParticipantType.HOST.name().equals(participantType)) {
             throw new WebSocketException(ErrorType.MEETING_HOST_REQUIRED);
         }
+    }
+
+    private String toKstIsoString(LocalDateTime dateTime) {
+        return dateTime.atZone(KST_ZONE).format(KST_FORMATTER);
     }
 
     private record TimerState(
