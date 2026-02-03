@@ -158,6 +158,28 @@ class AiTranscriptionClient {
   }
 
   /**
+   * PCM 바이너리 데이터 직접 전송 (s16le, 16kHz, mono)
+   * @param {ArrayBuffer} arrayBuffer - PCM 오디오 데이터
+   */
+  sendPcmData(arrayBuffer) {
+    if (!this.isConnected || !this.websocket) {
+      return;
+    }
+
+    if (this.websocket.readyState !== WebSocket.OPEN) {
+      return;
+    }
+
+    try {
+      // PCM 데이터는 바이너리로 직접 전송
+      this.websocket.send(arrayBuffer);
+    } catch (error) {
+      console.error('[AI STT] Send PCM error:', error);
+      this.onError?.(error);
+    }
+  }
+
+  /**
    * 연결 해제 및 정리
    */
   disconnect() {

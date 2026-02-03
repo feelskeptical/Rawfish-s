@@ -43,6 +43,10 @@ class AudioProcessor {
     this.dataArray = null;
     this.lastVoiceTime = 0;
     this.isSpeaking = false;
+
+    // WebM 헤더 전송 보장 (첫 N개 청크는 무조건 전송)
+    this.chunkCount = 0;
+    this.headerChunksToSend = 3; // 첫 3개 청크는 VAD 무시하고 전송
   }
 
   /**
@@ -140,23 +144,23 @@ class AudioProcessor {
       // 4. MediaRecorder 생성
       this.mediaRecorder = new MediaRecorder(this.stream, { mimeType });
 
-      // 5. 데이터 이벤트 핸들러 (VAD 적용)
+      // 5. 데이터 이벤트 핸들러 (VAD 비활성화 - 백엔드 VAD 사용)
+      // WebM은 연속 스트림이므로 모든 청크를 전송해야 함
       this.mediaRecorder.ondataavailable = async (event) => {
         if (event.data.size > 0 && this.isRunning) {
-          // VAD 체크: 음성이 감지될 때만 전송
-          const hasVoice = this.checkVAD();
+          this.chunkCount++;
 
-          if (hasVoice) {
-            try {
-              const arrayBuffer = await event.data.arrayBuffer();
-              console.log('[AudioProcessor] Sending audio chunk:', arrayBuffer.byteLength, 'bytes (voice detected)');
-              this.onAudioData(arrayBuffer);
-            } catch (error) {
-              console.error('[AudioProcessor] Data processing error:', error);
-              this.onError?.(error);
-            }
+          try {
+            const arrayBuffer = await event.data.arrayBuffer();
+            // VAD 상태 로그만 출력 (실제 필터링은 하지 않음)
+            const volume = this.getVolumeLevel();
+            const hasVoice = volume >= this.vadThreshold;
+            console.log(`[AudioProcessor] Sending chunk #${this.chunkCount}:`, arrayBuffer.byteLength, `bytes (vol: ${volume}, voice: ${hasVoice})`);
+            this.onAudioData(arrayBuffer);
+          } catch (error) {
+            console.error('[AudioProcessor] Data processing error:', error);
+            this.onError?.(error);
           }
-          // 음성 없으면 전송하지 않음 (네트워크 절약)
         }
       };
 
@@ -167,10 +171,11 @@ class AudioProcessor {
       };
 
       // 6. 녹음 시작 (timeslice ms 간격으로 ondataavailable 발생)
+      this.chunkCount = 0; // 청크 카운터 초기화
       this.mediaRecorder.start(this.timeslice);
       this.isRunning = true;
 
-      console.log('[AudioProcessor] Started with timeslice:', this.timeslice, 'ms');
+      console.log('[AudioProcessor] Started with timeslice:', this.timeslice, 'ms (first', this.headerChunksToSend, 'chunks will be sent regardless of VAD)');
 
     } catch (error) {
       console.error('[AudioProcessor] Start error:', error);
@@ -220,6 +225,7 @@ class AudioProcessor {
     // VAD 상태 초기화
     this.lastVoiceTime = 0;
     this.isSpeaking = false;
+    this.chunkCount = 0;
 
     console.log('[AudioProcessor] Stopped');
   }

@@ -3,14 +3,14 @@
  *
  * AI WebSocket 클라이언트와 오디오 프로세서의 생명주기를 관리합니다.
  * - Livekit 오디오 트랙과 동기화
- * - MediaRecorder로 WebM/Opus 오디오 전송 (250ms 간격)
+ * - 서버 설정에 따라 PCM 또는 WebM 모드 자동 선택
  * - 연결 상태 및 에러 관리
- * - AI 팀 가이드 스펙 준수
  */
 
 import { useState, useEffect, useRef, useCallback } from 'react';
 import AiTranscriptionClient from '../services/aiTranscriptionClient';
 import AudioProcessor from '../services/audioProcessor';
+import PcmAudioProcessor from '../services/pcmAudioProcessor';
 
 /**
  * @param {Object} config
@@ -73,8 +73,8 @@ export const useAiTranscription = ({
       hasAudioTrack: !!audioTrack
     });
 
-    // 오디오 프로세서 시작 함수 (연결 후 호출됨)
-    const startAudioProcessor = () => {
+    // 오디오 프로세서 시작 함수 (서버 config 수신 후 호출됨)
+    const startAudioProcessor = (usePcmMode = false) => {
       if (processorRef.current) {
         console.log('[useAiTranscription] AudioProcessor already running');
         return;
@@ -86,22 +86,40 @@ export const useAiTranscription = ({
         return;
       }
 
-      console.log('[useAiTranscription] Starting AudioProcessor after WebSocket connected');
+      if (usePcmMode) {
+        // PCM 모드 (FFmpeg 없이 직접 전송)
+        console.log('[useAiTranscription] Starting PcmAudioProcessor (PCM mode)');
 
-      processorRef.current = new AudioProcessor({
-        audioTrack: currentAudioTrack,
-        onAudioData: (arrayBuffer) => {
-          // WebSocket으로 오디오 데이터 전송
-          if (clientRef.current) {
-            clientRef.current.sendAudioData(arrayBuffer);
+        processorRef.current = new PcmAudioProcessor({
+          audioTrack: currentAudioTrack,
+          onAudioData: (arrayBuffer) => {
+            if (clientRef.current) {
+              clientRef.current.sendPcmData(arrayBuffer);
+            }
+          },
+          onError: (err) => {
+            console.error('[useAiTranscription] PcmAudioProcessor error:', err);
+            setError(err);
           }
-        },
-        onError: (err) => {
-          console.error('[useAiTranscription] AudioProcessor error:', err);
-          setError(err);
-        },
-        timeslice: 250 // 250ms 간격으로 전송
-      });
+        });
+      } else {
+        // WebM 모드 (기존 방식)
+        console.log('[useAiTranscription] Starting AudioProcessor (WebM mode)');
+
+        processorRef.current = new AudioProcessor({
+          audioTrack: currentAudioTrack,
+          onAudioData: (arrayBuffer) => {
+            if (clientRef.current) {
+              clientRef.current.sendAudioData(arrayBuffer);
+            }
+          },
+          onError: (err) => {
+            console.error('[useAiTranscription] AudioProcessor error:', err);
+            setError(err);
+          },
+          timeslice: 250
+        });
+      }
 
       processorRef.current.start();
     };
@@ -115,12 +133,10 @@ export const useAiTranscription = ({
         timeOffset,
         meetingStartTime,
         onConnected: () => {
-          console.log('[useAiTranscription] WebSocket connected');
+          console.log('[useAiTranscription] WebSocket connected, waiting for config...');
           setIsConnected(true);
           setError(null);
-
-          // ✅ WebSocket 연결 후 AudioProcessor 시작
-          startAudioProcessor();
+          // config 메시지를 받은 후에 AudioProcessor 시작
         },
         onDisconnected: () => {
           console.log('[useAiTranscription] WebSocket disconnected');
@@ -137,6 +153,14 @@ export const useAiTranscription = ({
           setError(err);
         },
         onMessage: (data) => {
+          // config 메시지 처리 (서버가 연결 직후 전송)
+          if (data.type === 'config') {
+            const usePcmMode = data.useAudioWorklet === true;
+            console.log('[useAiTranscription] Received config:', { usePcmMode });
+            startAudioProcessor(usePcmMode);
+            return;
+          }
+
           // STT 결과 로깅 (lines 배열에 텍스트가 있음)
           if (data.lines && data.lines.length > 0) {
             console.log('[useAiTranscription] STT Result:', data.lines);
