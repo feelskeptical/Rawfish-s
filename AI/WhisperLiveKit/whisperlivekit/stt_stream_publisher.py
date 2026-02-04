@@ -261,17 +261,15 @@ class STTStreamPublisher:
 
         # ✅ chunk마다 XADD (여러 엔트리로 쌓임)
         for chunk in chunks:
+            # relativeTime: start_cs(centiseconds)를 초 단위로 변환
+            relative_time_sec = start_cs // 100
+
             await self.redis.xadd(
                 self.final_stream_key,
                 {
-                    "event": "final",
-                    "meeting_id": self.meeting_id,
                     "userId": str(speaker),
-                    "start_cs": str(start_cs),
-                    "end_cs": str(end_cs),
-                    "stt": chunk,   # ✅ 1~2문장 단위
-                    "status": status,
-                    "ts": str(int(now)),
+                    "stt": chunk,
+                    "relativeTime": str(relative_time_sec),
                 },
                 maxlen=self.maxlen,
             )
