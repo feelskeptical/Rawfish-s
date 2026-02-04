@@ -38,12 +38,12 @@ const AgendaItem = ({ agenda, index, onChange, onRemove, canRemove, isLast }) =>
         안건 {index + 1}
       </Typography>
 
-      {/* 안건 제목 입력 */}
+      {/* 안건 내용 입력 */}
       <TextField
         fullWidth
         required
         size="small"
-        placeholder="안건 제목을 입력하세요"
+        placeholder="안건 내용을 입력하세요"
         value={agenda.title}
         onChange={(e) => onChange(index, 'title', e.target.value)}
         sx={{
