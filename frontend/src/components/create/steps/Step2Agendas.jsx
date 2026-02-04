@@ -7,24 +7,10 @@ import AgendaTemplateModal from '../AgendaTemplateModal';
 
 const Step2Agendas = ({ agendas, onAddAgenda, onUpdateAgenda, onDeleteAgenda, onSetAgendas, errors }) => {
   const theme = useTheme();
-  const [expandedIndex, setExpandedIndex] = useState(0);
   const [templateModalOpen, setTemplateModalOpen] = useState(false);
 
-  const handleAddAgenda = () => {
-    onAddAgenda();
-    // 새로 추가된 안건 (마지막 인덱스)를 펼침
-    setExpandedIndex(agendas.length);
-  };
-
-  const handleToggle = (index) => {
-    setExpandedIndex(expandedIndex === index ? -1 : index);
-  };
-
   const handleSelectTemplate = (templateAgendas) => {
-    // 안건 상태를 한 번에 교체
     onSetAgendas(templateAgendas);
-    // 첫 번째 안건 펼침
-    setExpandedIndex(0);
   };
 
   return (
@@ -54,7 +40,14 @@ const Step2Agendas = ({ agendas, onAddAgenda, onUpdateAgenda, onDeleteAgenda, on
       </Box>
 
       {agendas.length > 0 && (
-        <Box sx={{ display: 'flex', flexDirection: 'column' }}>
+        <Box 
+          sx={{ 
+            borderRadius: 2,
+            border: `1px solid ${theme.palette.border.primary}`,
+            bgcolor: theme.palette.background.paper,
+            overflow: 'hidden',
+          }}
+        >
           {agendas.map((agenda, index) => (
             <AgendaItem
               key={agenda.id}
@@ -63,8 +56,7 @@ const Step2Agendas = ({ agendas, onAddAgenda, onUpdateAgenda, onDeleteAgenda, on
               onChange={onUpdateAgenda}
               onRemove={onDeleteAgenda}
               canRemove={true}
-              isExpanded={expandedIndex === index}
-              onToggle={() => handleToggle(index)}
+              isLast={index === agendas.length - 1}
             />
           ))}
         </Box>
@@ -73,7 +65,7 @@ const Step2Agendas = ({ agendas, onAddAgenda, onUpdateAgenda, onDeleteAgenda, on
       <Button
         variant="outlined"
         startIcon={<Plus size={20} />}
-        onClick={handleAddAgenda}
+        onClick={onAddAgenda}
         sx={{
           py: 1.5,
           borderColor: theme.palette.border.primary,
