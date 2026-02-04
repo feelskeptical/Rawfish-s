@@ -11,7 +11,8 @@ const FloatingTimer = ({
   onExpand, // 자동 펼침을 위해 필요
   visible,
   isMinimized, // 현재 최소화 상태인지 확인
-  canClose = true
+  canClose = true,
+  autoExpandOnEnd = true
 }) => {
   const theme = useTheme();
   const [status, setStatus] = useState('normal'); // 'normal' | 'warning' | 'ended'
@@ -20,7 +21,7 @@ const FloatingTimer = ({
     if (seconds === 0 && totalSeconds > 0) {
       setStatus('ended');
       // 시간이 종료되면 자동으로 펼침
-      if (isMinimized && onExpand) {
+      if (autoExpandOnEnd && isMinimized && onExpand) {
         onExpand();
       }
     } else if (seconds > 0 && seconds <= 60) {

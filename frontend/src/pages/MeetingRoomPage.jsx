@@ -505,7 +505,7 @@ const MeetingRoomPage = () => {
       setIsTimerMinimized(false);
     } else if (eventType === MEETING_EVENT.TIMER_SYNC) {
       timerCloseRequestedRef.current = false;
-      if (durationSeconds > 0) {
+      if (durationSeconds > 0 && timer?.active && timer?.remainingSeconds > 0) {
         setIsTimerVisible(true);
       }
     } else if (eventType === MEETING_EVENT.TIMER_END) {
@@ -513,7 +513,19 @@ const MeetingRoomPage = () => {
       setIsTimerVisible(false);
       timerCloseRequestedRef.current = false;
     }
-  }, [timer?.eventId, timer?.eventType, timer?.durationSeconds, isHostUser]);
+  }, [
+    timer?.eventId,
+    timer?.eventType,
+    timer?.durationSeconds,
+    timer?.active,
+    timer?.remainingSeconds,
+  ]);
+
+  useEffect(() => {
+    if (timer?.remainingSeconds === 0 && !timer?.active) {
+      setIsTimerVisible(false);
+    }
+  }, [timer?.remainingSeconds, timer?.active]);
 
   /**
    */
@@ -1198,6 +1210,7 @@ const MeetingRoomPage = () => {
         onMinimize={() => setIsTimerMinimized(true)}
         onClose={handleTimerReset}
         canClose={isHostUser}
+        autoExpandOnEnd={isHostUser}
       />
 
       <DeviceSettingsDialog
