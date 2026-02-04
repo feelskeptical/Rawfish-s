@@ -21,6 +21,7 @@ RUN apt-get update && \
         git \
         build-essential \
         python3-dev \
+        libsndfile1 \
         ca-certificates && \
     rm -rf /var/lib/apt/lists/*
 
@@ -34,11 +35,10 @@ RUN pip3 install --upgrade pip setuptools wheel && \
         --index-url https://download.pytorch.org/whl/cu124 \
         torch torchaudio \
     || \
-    (echo "Initial install failed — retrying..." && \
+    (echo "Retrying PyTorch install..." && \
         pip3 --disable-pip-version-check install --timeout=300 --retries=3 \
             --index-url https://download.pytorch.org/whl/cu124 \
             torch torchvision torchaudio)
-
 
 # 추가 라이브러리 설치 (시간이 오래 걸리므로 캐싱 활용을 위해 코드 복사 전에 수행)
 RUN pip3 install redis
@@ -75,4 +75,4 @@ EXPOSE 8000
 # [핵심 3] ENTRYPOINT 제거 및 기본 CMD 설정
 # 이제 docker-compose의 'command'가 이 설정을 덮어쓸 수 있습니다.
 # 아무 옵션 없이 실행될 때를 대비한 기본값입니다.
-CMD ["python", "-m", "whisperlivekit.basic_server", "--model", "medium"]
+CMD ["python", "-m", "whisperlivekit.basic_server", "--model", "large-v3-turbo", "--language", "ko", "--min-chunk-size", "2.0", "--audio-min-len", "0.5", "--frame-threshold", "150", "--beams", "3", "--host", "0.0.0.0", "--port", "8000"]

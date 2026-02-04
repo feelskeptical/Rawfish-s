@@ -149,6 +149,15 @@ class AlignAtt:
             self.state.align_source[layer_rank] = heads
             self.state.num_align_heads += 1
 
+        # 억제하고 싶은 한국어 단어 리스트
+        hallucination_words = ["한글", "자막", "제공", "시청", "감사", "MBC", "KBS", "SBS"] 
+        hallucination_tokens = []
+
+        for word in hallucination_words:
+            # 단어 앞에 공백이 붙는 경우와 붙지 않는 경우 모두 포함하여 토큰화
+            hallucination_tokens.extend(self.tokenizer.encode(word))
+            hallucination_tokens.extend(self.tokenizer.encode(" " + word))
+
         # Build suppress tokens function
         suppress_tokens = [
             self.tokenizer.transcribe,
@@ -157,9 +166,11 @@ class AlignAtt:
             self.tokenizer.sot_prev,
             self.tokenizer.sot_lm,
             self.tokenizer.no_timestamps,
-        ] + list(self.tokenizer.all_language_tokens)
+        ] + list(self.tokenizer.all_language_tokens) + hallucination_tokens
+
         if self.tokenizer.no_speech is not None:
             suppress_tokens.append(self.tokenizer.no_speech)
+
         suppress_tokens = tuple(sorted(set(suppress_tokens)))
         logger.debug(f"Suppress tokens: {suppress_tokens}")
         sup_tokens = SuppressTokens(suppress_tokens)

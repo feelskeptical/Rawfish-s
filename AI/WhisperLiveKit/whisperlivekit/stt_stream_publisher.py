@@ -3,7 +3,10 @@
 import json
 import time
 import re
+import logging
 from typing import Dict, Tuple
+
+logger = logging.getLogger(__name__)
 
 
 def to_cs(t: float) -> int:
@@ -118,7 +121,11 @@ class STTStreamPublisher:
 
         # ---- 1) 기존 로직: stream/latest에 insert/update 기록 (partial 포함) ----
         for seg in response.lines:
-            speaker = self.speaker_id
+            seg_speaker = getattr(seg, "speaker", None)
+            if seg_speaker is None or seg_speaker == -1:
+                speaker = self.speaker_id
+            else:
+                speaker = seg_speaker
             start_cs = to_cs(getattr(seg, "start", 0.0))
             end_cs = to_cs(getattr(seg, "end", 0.0))
             text = (getattr(seg, "text", "") or "").strip()
@@ -127,6 +134,16 @@ class STTStreamPublisher:
             #     continue
             if not text:
                 continue
+
+            # Redis 저장과 무관하게 STT 결과를 즉시 로그로 출력
+            logger.info(
+                "STT segment | speaker=%s start_cs=%s end_cs=%s status=%s text=%s",
+                speaker,
+                start_cs,
+                end_cs,
+                status,
+                text,
+            )
 
             key = (speaker, start_cs)
             prev = self._last.get(key)

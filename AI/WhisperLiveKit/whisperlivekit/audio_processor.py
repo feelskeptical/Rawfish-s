@@ -633,7 +633,9 @@ class AudioProcessor:
         aligned_chunk_size = (chunk_size // self.bytes_per_sample) * self.bytes_per_sample
         if aligned_chunk_size == 0:
             return
+        logger.info("PCM buffer=%d aligned=%d", len(self.pcm_buffer), aligned_chunk_size)
         pcm_array = self.convert_pcm_to_float(self.pcm_buffer[:aligned_chunk_size])
+        logger.info("PCM max_abs=%.4f", float(np.max(np.abs(pcm_array))) if len(pcm_array) else -1.0)
         self.pcm_buffer = self.pcm_buffer[aligned_chunk_size:]
         num_samples = len(pcm_array)
         chunk_sample_start = self.total_pcm_samples
