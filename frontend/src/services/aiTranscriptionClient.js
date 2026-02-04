@@ -158,7 +158,8 @@ class AiTranscriptionClient {
   }
 
   /**
-   * PCM 바이너리 데이터 직접 전송 (s16le, 16kHz, mono)
+   * PCM 데이터 전송 (s16le, 16kHz, mono)
+   * relativeTime 포함하여 JSON으로 전송
    * @param {ArrayBuffer} arrayBuffer - PCM 오디오 데이터
    */
   sendPcmData(arrayBuffer) {
@@ -171,8 +172,27 @@ class AiTranscriptionClient {
     }
 
     try {
-      // PCM 데이터는 바이너리로 직접 전송
-      this.websocket.send(arrayBuffer);
+      // relativeTime 계산 (회의 시작 후 경과 초)
+      let relativeTime = 0;
+      if (this.meetingStartTime) {
+        const clientNow = Date.now();
+        const serverNow = clientNow + this.timeOffset;
+        relativeTime = Math.floor((serverNow - this.meetingStartTime) / 1000);
+      }
+
+      // PCM 데이터를 base64로 인코딩
+      const uint8Array = new Uint8Array(arrayBuffer);
+      const binaryString = uint8Array.reduce((acc, byte) => acc + String.fromCharCode(byte), '');
+      const base64Audio = btoa(binaryString);
+
+      // JSON으로 전송 (isPcm 플래그로 PCM 모드 표시)
+      const payload = {
+        relativeTime,
+        audio: base64Audio,
+        isPcm: true
+      };
+
+      this.websocket.send(JSON.stringify(payload));
     } catch (error) {
       console.error('[AI STT] Send PCM error:', error);
       this.onError?.(error);
