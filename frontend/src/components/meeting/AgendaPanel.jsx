@@ -446,7 +446,7 @@ const AgendaPanel = ({
                 <SortableAgendaItem
                   key={agenda.id}
                   id={agenda.id}
-                  canDrag={canManage}
+                  canDrag={false}
                 >
                   <Box
                     sx={{
@@ -566,7 +566,7 @@ const AgendaPanel = ({
           <TextField
             autoFocus
             fullWidth
-            label="안건 제목"
+            label="안건 내용"
             value={editTitle}
             onChange={(e) => setEditTitle(e.target.value)}
             onKeyDown={(e) => {
@@ -576,16 +576,7 @@ const AgendaPanel = ({
             }}
             sx={{ mt: 1 }}
           />
-          <TextField
-            fullWidth
-            label="예상 소요 시간 (분)"
-            value={editMinutes}
-            onChange={(e) =>
-              setEditMinutes(e.target.value.replace(/[^0-9]/g, ""))
-            }
-            inputProps={{ inputMode: "numeric", pattern: "[0-9]*" }}
-            sx={{ mt: 2 }}
-          />
+
         </DialogContent>
         <DialogActions sx={{ px: 3, pb: 2 }}>
           <Button onClick={handleEditCancel} color="inherit">
@@ -620,7 +611,7 @@ const AgendaPanel = ({
           <TextField
             autoFocus
             fullWidth
-            label="안건 제목"
+            label="안건 내용"
             value={newTitle}
             onChange={(e) => setNewTitle(e.target.value)}
             onKeyDown={(e) => {
@@ -630,16 +621,7 @@ const AgendaPanel = ({
             }}
             sx={{ mt: 1 }}
           />
-          <TextField
-            fullWidth
-            label="예상 소요 시간 (분)"
-            value={newMinutes}
-            onChange={(e) =>
-              setNewMinutes(e.target.value.replace(/[^0-9]/g, ""))
-            }
-            inputProps={{ inputMode: "numeric", pattern: "[0-9]*" }}
-            sx={{ mt: 2 }}
-          />
+
         </DialogContent>
         <DialogActions sx={{ px: 3, pb: 2 }}>
           <Button onClick={handleAddCancel} color="inherit">
