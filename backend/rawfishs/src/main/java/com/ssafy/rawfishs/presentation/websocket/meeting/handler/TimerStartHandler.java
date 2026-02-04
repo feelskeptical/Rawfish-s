@@ -2,9 +2,7 @@ package com.ssafy.rawfishs.presentation.websocket.meeting.handler;
 
 import com.ssafy.rawfishs.presentation.websocket.meeting.dto.MeetingDto;
 import com.ssafy.rawfishs.presentation.websocket.meeting.dto.MeetingEventType;
-import com.ssafy.rawfishs.presentation.websocket.timer.dto.TimerDto;
 import com.ssafy.rawfishs.presentation.websocket.timer.service.TimerService;
-import com.ssafy.rawfishs.presentation.websocket.util.JsonConverter;
 import com.ssafy.rawfishs.presentation.websocket.util.SecurityUtil;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
@@ -17,7 +15,6 @@ import static com.ssafy.rawfishs.presentation.websocket.meeting.dto.MeetingEvent
 @Component
 public class TimerStartHandler implements MeetingEventHandler {
     private final TimerService timerService;
-    private final JsonConverter jsonConverter;
 
     @Override
     public MeetingEventType getEventType() {
@@ -26,7 +23,6 @@ public class TimerStartHandler implements MeetingEventHandler {
 
     @Override
     public void handle(MeetingDto.Request request, Long meetingId, Principal principal) {
-        TimerDto.StartRequest payload = jsonConverter.convert(request.payload(), TimerDto.StartRequest.class);
-        timerService.startTimer(meetingId, payload, SecurityUtil.extractUserId(principal));
+        timerService.startTimer(request, meetingId, SecurityUtil.extractUserId(principal));
     }
 }

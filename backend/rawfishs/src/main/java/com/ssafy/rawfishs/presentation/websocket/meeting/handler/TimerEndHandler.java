@@ -23,6 +23,6 @@ public class TimerEndHandler implements MeetingEventHandler {
 
     @Override
     public void handle(MeetingDto.Request request, Long meetingId, Principal principal) {
-        timerService.stopTimer(meetingId, SecurityUtil.extractUserId(principal));
+        timerService.stopTimer(request, meetingId, SecurityUtil.extractUserId(principal));
     }
 }
