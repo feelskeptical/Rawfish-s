@@ -2,7 +2,7 @@
 // useMeetingSocket.js
 import { useCallback, useEffect, useRef, useState } from "react";
 import { MeetingWsClient } from "../services/meetingWsClient";
-import MeetingWsService from "../services/meetingWsService";
+import MeetingWsService, { MEETING_EVENT } from "../services/meetingWsService";
 import { authService } from "../services/authService";
 import { getAccessToken, isTokenExpired } from "../utils/authUtils";
 
@@ -52,6 +52,41 @@ const appendSttItem = (prev, incoming) => {
   return [...prev, item];
 };
 
+const parseTimerTime = (value) => {
+  if (!value) return null;
+  if (typeof value === "number") return value;
+  const parsed = Date.parse(value);
+  return Number.isNaN(parsed) ? null : parsed;
+};
+
+const normalizeNumber = (value, fallback = 0) => {
+  const num = Number(value);
+  if (Number.isFinite(num)) return num;
+  return fallback;
+};
+
+const getRemainingSeconds = ({
+  durationSeconds,
+  serverStartAtMs,
+  serverNowMs,
+}) => {
+  if (!durationSeconds || !serverStartAtMs || !serverNowMs) return 0;
+  const durationMs = durationSeconds * 1000;
+  const elapsedMs = Math.max(0, serverNowMs - serverStartAtMs);
+  const remainingMs = durationMs - elapsedMs;
+  return Math.max(0, Math.ceil(remainingMs / 1000));
+};
+
+const EMPTY_TIMER_STATE = {
+  eventType: null,
+  eventId: 0,
+  active: false,
+  durationSeconds: 0,
+  remainingSeconds: 0,
+  serverNow: null,
+  serverStartAt: null,
+};
+
 export const useMeetingSocket = ({
   wsBaseUrl,
   meetingId,
@@ -64,6 +99,7 @@ export const useMeetingSocket = ({
   const [queueUsers, setQueueUsers] = useState([]);
   const [agendas, setAgendas] = useState([]);
   const [sttItems, setSttItems] = useState([]);
+  const [timerState, setTimerState] = useState(EMPTY_TIMER_STATE);
   const [authToken, setAuthToken] = useState(null);
   const [authReady, setAuthReady] = useState(false);
 
@@ -73,6 +109,61 @@ export const useMeetingSocket = ({
   const refreshInFlightRef = useRef(null);
   const sttSyncRequestedRef = useRef(false);
   const lastMeetingIdRef = useRef(meetingId);
+  const timerOffsetRef = useRef(0);
+  const timerEventIdRef = useRef(0);
+
+  const applyTimerEvent = useCallback((timerMessage) => {
+    const eventType = timerMessage?.eventType ?? null;
+    const payload = timerMessage?.payload ?? null;
+    const rawDuration = normalizeNumber(payload?.durationSeconds, 0);
+    const durationSeconds = Math.max(0, rawDuration);
+    const serverNowMs = parseTimerTime(payload?.serverNow);
+    const serverStartAtMs = parseTimerTime(payload?.serverStartAt);
+
+    setTimerState((prev) => {
+      const nextServerNowMs = serverNowMs ?? prev.serverNow;
+      const nextServerStartAtMs =
+        serverStartAtMs ??
+        prev.serverStartAt ??
+        (eventType === MEETING_EVENT.TIMER_START
+          ? nextServerNowMs ?? Date.now() + timerOffsetRef.current
+          : null);
+      const payloadActive = payload?.active;
+      const active =
+        typeof payloadActive === "boolean"
+          ? payloadActive
+          : eventType === MEETING_EVENT.TIMER_END
+            ? false
+            : eventType === MEETING_EVENT.TIMER_START
+              ? true
+              : prev.active;
+
+      if (nextServerNowMs !== null) {
+        timerOffsetRef.current = nextServerNowMs - Date.now();
+      }
+
+      const effectiveServerNowMs =
+        nextServerNowMs ?? Date.now() + timerOffsetRef.current;
+      const remainingSeconds = active
+        ? getRemainingSeconds({
+            durationSeconds: durationSeconds || prev.durationSeconds,
+            serverStartAtMs: nextServerStartAtMs,
+            serverNowMs: effectiveServerNowMs,
+          })
+        : 0;
+
+      timerEventIdRef.current += 1;
+      return {
+        eventType,
+        eventId: timerEventIdRef.current,
+        active,
+        durationSeconds: durationSeconds || prev.durationSeconds,
+        remainingSeconds,
+        serverNow: nextServerNowMs,
+        serverStartAt: nextServerStartAtMs,
+      };
+    });
+  }, []);
 
   const handleAuthError = useCallback(
     async (authError) => {
@@ -111,6 +202,9 @@ export const useMeetingSocket = ({
     if (!enabled) {
       setAuthReady(false);
       setAuthToken(null);
+      timerEventIdRef.current = 0;
+      timerOffsetRef.current = 0;
+      setTimerState(EMPTY_TIMER_STATE);
       return;
     }
 
@@ -211,16 +305,20 @@ export const useMeetingSocket = ({
       onAgendas: setAgendas,
       onSttLive: (item) => setSttItems((prev) => appendSttItem(prev, item)),
       onSttSync: (items) => setSttItems((prev) => mergeSttItems(prev, items)),
+      onTimer: applyTimerEvent,
       onErrorMessage: (err) => setError(err),
       onMeetingEnd,
     });
-  }, [meetingId, onMeetingEnd]);
+  }, [meetingId, onMeetingEnd, applyTimerEvent]);
 
   useEffect(() => {
     if (lastMeetingIdRef.current === meetingId) return;
     lastMeetingIdRef.current = meetingId;
     sttSyncRequestedRef.current = false;
     setSttItems([]);
+    timerEventIdRef.current = 0;
+    timerOffsetRef.current = 0;
+    setTimerState(EMPTY_TIMER_STATE);
   }, [meetingId]);
 
   useEffect(() => {
@@ -258,6 +356,28 @@ export const useMeetingSocket = ({
       void client.disconnect();
     };
   }, [enabled, meetingId, authReady]);
+
+  useEffect(() => {
+    if (!timerState.active || !timerState.durationSeconds) return;
+    if (!timerState.serverStartAt) return;
+
+    const tick = () => {
+      const serverNowMs = Date.now() + timerOffsetRef.current;
+      const remainingSeconds = getRemainingSeconds({
+        durationSeconds: timerState.durationSeconds,
+        serverStartAtMs: timerState.serverStartAt,
+        serverNowMs,
+      });
+      setTimerState((prev) => {
+        if (prev.remainingSeconds === remainingSeconds) return prev;
+        return { ...prev, remainingSeconds };
+      });
+    };
+
+    tick();
+    const intervalId = setInterval(tick, 1000);
+    return () => clearInterval(intervalId);
+  }, [timerState.active, timerState.durationSeconds, timerState.serverStartAt]);
 
   const enqueue = useCallback(() => {
     if (!enabled) return;
@@ -310,6 +430,24 @@ export const useMeetingSocket = ({
     return serviceRef.current?.sttSync?.();
   }, [enabled]);
 
+  const timerStart = useCallback(
+    (durationSeconds) => {
+      if (!enabled) return false;
+      return serviceRef.current?.timerStart?.(durationSeconds);
+    },
+    [enabled],
+  );
+
+  const timerSync = useCallback(() => {
+    if (!enabled) return false;
+    return serviceRef.current?.timerSync?.();
+  }, [enabled]);
+
+  const timerEnd = useCallback(() => {
+    if (!enabled) return false;
+    return serviceRef.current?.timerEnd?.();
+  }, [enabled]);
+
   const endMeeting = useCallback(() => {
     if (!enabled) return;
     return serviceRef.current?.endMeeting?.();
@@ -320,6 +458,7 @@ export const useMeetingSocket = ({
   const effectiveQueueUsers = enabled ? queueUsers : [];
   const effectiveAgendas = enabled ? agendas : [];
   const effectiveSttItems = enabled ? sttItems : [];
+  const effectiveTimerState = enabled ? timerState : EMPTY_TIMER_STATE;
 
   return {
     isConnected: effectiveConnected,
@@ -327,6 +466,7 @@ export const useMeetingSocket = ({
     queueUsers: effectiveQueueUsers,
     agendas: effectiveAgendas,
     sttItems: effectiveSttItems,
+    timer: effectiveTimerState,
     enqueue,
     getQueue,
     dequeue,
@@ -337,6 +477,9 @@ export const useMeetingSocket = ({
     agendaCheck,
     agendaReorder,
     sttSync,
+    timerStart,
+    timerSync,
+    timerEnd,
     endMeeting,
   };
 };
