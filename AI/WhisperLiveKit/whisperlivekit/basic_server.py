@@ -34,6 +34,9 @@ class MappingPublisher(STTStreamPublisher):
 
     async def publish(self, response):
         if hasattr(response, "lines") and response.lines:
+            # base_relative_time을 더해서 실제 회의 경과 시간으로 변환
+            base_time = self.room_ref.base_relative_time or 0.0
+
             for seg in response.lines:
                 text = getattr(seg, "text", None)
                 if not text:
@@ -41,8 +44,14 @@ class MappingPublisher(STTStreamPublisher):
 
                 start = getattr(seg, "start", 0.0)
                 end = getattr(seg, "end", 0.0)
+
+                # 화자 감지 (내부 시간 기준)
                 user_id = self.room_ref.get_speaker_at(start, end, pad_sec=0.15, fallback_sec=0.4)
                 seg.speaker = str(user_id) if user_id is not None else "unknown"
+
+                # relativeTime 적용 (회의 시작 기준 시간으로 변환)
+                seg.start = start + base_time
+                seg.end = end + base_time
 
         await super().publish(response)
 
@@ -64,6 +73,9 @@ class MeetingRoom:
 
         self.speaker_history = collections.deque(maxlen=2000)
         self.current_stream_time = 0.0
+
+        # 프론트엔드에서 받은 relativeTime (회의 시작 기준 초)
+        self.base_relative_time = None  # 첫 청크 수신 시 설정됨
 
         self.is_active = True
         self.mixer_task = None
@@ -328,6 +340,12 @@ async def websocket_endpoint(websocket: WebSocket):
                     js = json.loads(msg["text"])
                     if "audio" in js:
                         data = base64.b64decode(js["audio"])
+                        # relativeTime 추출 (회의 시작 후 경과 초)
+                        relative_time = js.get("relativeTime", 0)
+                        # 첫 청크의 relativeTime을 base로 설정
+                        if room.base_relative_time is None:
+                            room.base_relative_time = float(relative_time)
+                            logger.info("Base relativeTime set to %.2f for meeting %s", room.base_relative_time, meeting_id)
                 except Exception:
                     pass
 
