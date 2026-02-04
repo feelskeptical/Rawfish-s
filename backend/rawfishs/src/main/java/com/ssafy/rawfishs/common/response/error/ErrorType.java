@@ -43,7 +43,7 @@ public enum ErrorType implements BaseErrorType {
     MEETING_ACCESS_DENIED(UNAUTHORIZED, "MEETING_PARTICIPANT_001", "해당 회의 접근 권한이 없습니다."),
     MEETING_HOST_REQUIRED(FORBIDDEN, "MEETING_PARTICIPANT_002", "회의 호스트 권한이 필요합니다."),
     // AI
-    AI_RESPONSE_EMPTY(HttpStatus.BAD_GATEWAY, "AI_001", "AI ?쒕쾭?? ?묐떟 蹂몃Ц?? 鍮꾩뼱 ?덈떎."),
+    AI_RESPONSE_EMPTY(HttpStatus.BAD_GATEWAY, "AI_001", "AI 서버 응답이 비어있습니다."),
 
 
     // S3
