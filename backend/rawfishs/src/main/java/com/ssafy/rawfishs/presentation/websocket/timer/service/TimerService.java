@@ -59,9 +59,10 @@ public class TimerService {
         this.jsonConverter = jsonConverter;
     }
 
-    public void startTimer(Long meetingId, TimerDto.StartRequest request, Long userId) {
+    public void startTimer(MeetingDto.Request request, Long meetingId, Long userId) {
         validateMeetingHost(meetingId, userId);
-        long durationSeconds = sanitizeDuration(request.durationSeconds());
+        TimerDto.StartRequest payload = jsonConverter.convert(request.payload(), TimerDto.StartRequest.class);
+        long durationSeconds = sanitizeDuration(payload.durationSeconds());
 
         ZonedDateTime nowKst = ZonedDateTime.now(KST_ZONE);
         String serverNow = nowKst.format(KST_FORMATTER);
@@ -72,7 +73,7 @@ public class TimerService {
         cancelTimer(meetingId);
 
         TimerDto.SyncPayload startPayload = TimerDto.SyncPayload.of(durationSeconds, serverNow, serverStartAt, true);
-        MeetingDto.Response startResponse = MeetingDto.Response.of(MeetingEventType.TIMER_START, startPayload);
+        MeetingDto.Response startResponse = MeetingDto.Response.of(request.eventType(), startPayload);
         pubSubService.publish(MEETING_PUBLIC_CHANNEL + meetingId, jsonConverter.serialize(startResponse));
         saveTimerState(meetingId, TimerDto.State.of(startedAt, endsAt, durationSeconds, true));
 
@@ -91,7 +92,7 @@ public class TimerService {
         log.info("[info] timer started meetingId={}, durationSeconds={}", meetingId, durationSeconds);
     }
 
-    public void stopTimer(Long meetingId, Long userId) {
+    public void stopTimer(MeetingDto.Request request, Long meetingId, Long userId) {
         validateMeetingHost(meetingId, userId);
         TimerState state = activeTimerStates.remove(meetingId);
         if (state == null) {
@@ -102,13 +103,13 @@ public class TimerService {
         String stopNow = ZonedDateTime.now(KST_ZONE).format(KST_FORMATTER);
         String stopStartAt = toKstIsoString(state.startedAt());
         TimerDto.SyncPayload stopPayload = TimerDto.SyncPayload.of(state.durationSeconds(), stopNow, stopStartAt, false);
-        MeetingDto.Response stopResponse = MeetingDto.Response.of(MeetingEventType.TIMER_END, stopPayload);
+        MeetingDto.Response stopResponse = MeetingDto.Response.of(request.eventType(), stopPayload);
         pubSubService.publish(MEETING_PUBLIC_CHANNEL + meetingId, jsonConverter.serialize(stopResponse));
         saveTimerState(meetingId, TimerDto.State.of(state.startedAt(), state.endsAt(), state.durationSeconds(), false));
         log.info("[info] timer stopped meetingId={}, durationSeconds={}", meetingId, state.durationSeconds());
     }
 
-    public void syncTimer(Long meetingId, String username) {
+    public void syncTimer(MeetingDto.Request request, Long meetingId, String username) {
         TimerDto.State state = getTimerState(meetingId);
         if (state == null) {
             return;
@@ -116,7 +117,7 @@ public class TimerService {
         String serverNow = ZonedDateTime.now(KST_ZONE).format(KST_FORMATTER);
         String serverStartAt = toKstIsoString(state.startedAt());
         TimerDto.SyncPayload payload = TimerDto.SyncPayload.of(state.durationSeconds(), serverNow, serverStartAt, state.active());
-        MeetingDto.Response response = MeetingDto.Response.of(MeetingEventType.TIMER_SYNC, payload);
+        MeetingDto.Response response = MeetingDto.Response.of(request.eventType(), payload);
         messageTemplate.convertAndSendToUser(username, "/queue" + MEETING_PRIVATE_CHANNEL, response);
     }
 
