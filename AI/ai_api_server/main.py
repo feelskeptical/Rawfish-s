@@ -3,9 +3,9 @@ import os
 from contextlib import asynccontextmanager
 from typing import Optional
 
+from dotenv import load_dotenv
 from fastapi import FastAPI
 from redis.asyncio import Redis
-from dotenv import load_dotenv
 
 from drift_check_worker import DriftCheckWorker
 from rollup_5m_bucket_worker2 import Rollup5mBucketWorker
@@ -29,7 +29,7 @@ async def lifespan(app: FastAPI):
     # Redis 연결
     redis_host = os.getenv("REDIS_HOST", "localhost")
     redis_port = int(os.getenv("REDIS_PORT", 6379))
-    meeting_id = os.getenv("MEETING_ID", "999_test")
+    meeting_id = "999_test"
     
     redis_client = Redis(host=redis_host, port=redis_port, decode_responses=True)
     # 외부 Redis 연결
