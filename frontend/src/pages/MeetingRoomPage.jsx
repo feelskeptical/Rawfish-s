@@ -29,6 +29,7 @@ import { useMeetingSocket } from "../hooks/useMeetingSocket";
 import { useAiTranscription } from "../hooks/useAiTranscription";
 import { useAuth } from "../hooks/useAuth";
 import livekitService from "../services/livekitService";
+import { MEETING_EVENT } from "../services/meetingWsService";
 import { getAccessToken } from "../utils/authUtils";
 
 const wsBaseUrl = import.meta.env.VITE_WS_BASE_URL;
@@ -219,10 +220,10 @@ const MeetingRoomPage = () => {
 
   const [timerSeconds, setTimerSeconds] = useState(0);
   const [initialTimerSeconds, setInitialTimerSeconds] = useState(0);
-  const [isTimerRunning, setIsTimerRunning] = useState(false);
   const [isTimerDialogOpen, setIsTimerDialogOpen] = useState(false);
   const [isTimerVisible, setIsTimerVisible] = useState(false);
   const [isTimerMinimized, setIsTimerMinimized] = useState(false);
+  const timerCloseRequestedRef = useRef(false);
 
   // Meeting time sync (meetingStartTime from server)
   const meetingStartRef = useRef(null);
@@ -422,6 +423,10 @@ const MeetingRoomPage = () => {
     agendaRemove,
     agendaCheck,
     agendaReorder,
+    timer,
+    timerStart,
+    timerSync,
+    timerEnd,
     endMeeting,
   } = useMeetingSocket({
     wsBaseUrl,
@@ -436,7 +441,8 @@ const MeetingRoomPage = () => {
     if (!isMeetingWsConnected) return;
     getQueue?.();
     agendaSync?.();
-  }, [isMeetingWsConnected, getQueue, agendaSync]);
+    timerSync?.();
+  }, [isMeetingWsConnected, getQueue, agendaSync, timerSync]);
 
   // ✅ AI 전사 연결 상태 로깅 (에러 발생 시에만)
   useEffect(() => {
@@ -466,6 +472,9 @@ const MeetingRoomPage = () => {
     if (!meetingWsError) return;
     const message =
       meetingWsError?.message || "미팅 WebSocket 오류가 발생했습니다.";
+    if (message.includes("타이머가 존재하지 않습니다")) {
+      return;
+    }
     showToast(`Meeting WS Error: ${message}`, "warning");
   }, [meetingWsError, showToast]);
 
@@ -474,6 +483,37 @@ const MeetingRoomPage = () => {
     const message = aiError?.message || "AI 전사 연결 오류가 발생했습니다.";
     showToast(`AI 전사 오류: ${message}`, "warning");
   }, [aiError, showToast]);
+
+  useEffect(() => {
+    if (typeof timer?.remainingSeconds === "number") {
+      setTimerSeconds(timer.remainingSeconds);
+    }
+    if (typeof timer?.durationSeconds === "number") {
+      setInitialTimerSeconds(timer.durationSeconds);
+    }
+  }, [timer?.remainingSeconds, timer?.durationSeconds]);
+
+  useEffect(() => {
+    const eventId = timer?.eventId;
+    const eventType = timer?.eventType;
+    const durationSeconds = timer?.durationSeconds || 0;
+    if (!eventId) return;
+
+    if (eventType === MEETING_EVENT.TIMER_START) {
+      timerCloseRequestedRef.current = false;
+      setIsTimerVisible(true);
+      setIsTimerMinimized(false);
+    } else if (eventType === MEETING_EVENT.TIMER_SYNC) {
+      timerCloseRequestedRef.current = false;
+      if (durationSeconds > 0) {
+        setIsTimerVisible(true);
+      }
+    } else if (eventType === MEETING_EVENT.TIMER_END) {
+      setTimerSeconds(0);
+      setIsTimerVisible(false);
+      timerCloseRequestedRef.current = false;
+    }
+  }, [timer?.eventId, timer?.eventType, timer?.durationSeconds, isHostUser]);
 
   /**
    */
@@ -508,18 +548,6 @@ const MeetingRoomPage = () => {
     }
     await handleLeave();
   }, [isHostUser, handleEndMeeting, handleLeave]);
-
-  useEffect(() => {
-    let interval = null;
-    if (isTimerRunning && timerSeconds > 0) {
-      interval = setInterval(() => {
-        setTimerSeconds((prev) => prev - 1);
-      }, 1000);
-    } else if (timerSeconds === 0 && isTimerRunning) {
-      setIsTimerRunning(false);
-    }
-    return () => clearInterval(interval);
-  }, [isTimerRunning, timerSeconds]);
 
   // Calculate time offset and meeting start time on mount (runs once)
   useEffect(() => {
@@ -605,14 +633,30 @@ const MeetingRoomPage = () => {
     return () => clearInterval(intervalId);
   }, [sessionState.isConnected, timeOffset]);
 
-  const handleTimerStart = useCallback((seconds) => {
-    setTimerSeconds(seconds);
-    setInitialTimerSeconds(seconds);
-    setIsTimerRunning(true);
-    setIsTimerVisible(true);
-    setIsTimerMinimized(false); // start expanded
-    setIsTimerDialogOpen(false);
-  }, []);
+  /**
+   */
+  const guardMeetingWs = useCallback(() => {
+    if (!isMeetingWsConnected) {
+      console.warn("[MeetingRoomPage] Meeting WS not connected yet");
+      return false;
+    }
+    return true;
+  }, [isMeetingWsConnected]);
+
+  const handleTimerStart = useCallback(
+    (seconds) => {
+      if (!isHostUser) return;
+      if (!guardMeetingWs()) return;
+
+      const ok = timerStart?.(seconds);
+      if (ok === false) {
+        showToast("타이머 시작 신호 전송에 실패했습니다.", "warning");
+        return;
+      }
+      setIsTimerDialogOpen(false);
+    },
+    [isHostUser, guardMeetingWs, timerStart, showToast],
+  );
 
   const handleTimerOpen = useCallback(() => {
     if (!isHostUser) return;
@@ -729,10 +773,20 @@ const MeetingRoomPage = () => {
   }, [deviceSettingsOpen, getDevices]);
 
   const handleTimerReset = useCallback(() => {
-    setIsTimerRunning(false);
-    setTimerSeconds(0);
-    setIsTimerVisible(false);
-  }, []);
+    if (isHostUser) {
+      if (!guardMeetingWs()) return;
+      timerCloseRequestedRef.current = true;
+      const ok = timerEnd?.();
+      if (ok === false) {
+        showToast("타이머 종료 신호 전송에 실패했습니다.", "warning");
+      }
+      setIsTimerVisible(false);
+      setTimerSeconds(0);
+    } else {
+      timerCloseRequestedRef.current = true;
+      setIsTimerVisible(false);
+    }
+  }, [isHostUser, guardMeetingWs, timerEnd, showToast]);
 
   const formatTime = useCallback((totalSeconds) => {
     const minutes = Math.floor(totalSeconds / 60);
@@ -804,16 +858,6 @@ const MeetingRoomPage = () => {
       isChecked: a.isChecked,
     }));
   }, [agendas]);
-
-  /**
-   */
-  const guardMeetingWs = useCallback(() => {
-    if (!isMeetingWsConnected) {
-      console.warn("[MeetingRoomPage] Meeting WS not connected yet");
-      return false;
-    }
-    return true;
-  }, [isMeetingWsConnected]);
 
   const handleAgendaAdd = useCallback(
     (agendaInput) => {
@@ -1153,6 +1197,7 @@ const MeetingRoomPage = () => {
         onExpand={() => setIsTimerMinimized(false)}
         onMinimize={() => setIsTimerMinimized(true)}
         onClose={handleTimerReset}
+        canClose={isHostUser}
       />
 
       <DeviceSettingsDialog
