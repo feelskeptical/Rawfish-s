@@ -511,6 +511,8 @@ class AudioProcessor:
                     remaining_time_diarization=state.remaining_time_diarization if self.args.diarization else 0
                 )
 
+                logger.info("results_formatter lines=%d status=%s", len(response.lines), response.status)
+
                 if response != self.last_response_content:
                     # [수정] 생성자에 publisher 주입
                     if self.stream_publisher:
