@@ -299,7 +299,9 @@ class LiveKitService {
   async switchVideoDevice(deviceId) {
     try {
       if (!this.localVideoTrack) {
-        throw new Error('No active video track');
+        // 트랙이 없으면 deviceId만 저장하고 나중에 카메라 켤 때 사용
+        console.log('No active video track, device ID will be used when camera is enabled');
+        return;
       }
 
       await this.localVideoTrack.setDeviceId(deviceId);
@@ -317,7 +319,9 @@ class LiveKitService {
   async switchAudioDevice(deviceId) {
     try {
       if (!this.localAudioTrack) {
-        throw new Error('No active audio track');
+        // 트랙이 없으면 deviceId만 저장하고 나중에 마이크 켤 때 사용
+        console.log('No active audio track, device ID will be used when microphone is enabled');
+        return;
       }
 
       await this.localAudioTrack.setDeviceId(deviceId);

@@ -60,12 +60,16 @@ apiClient.interceptors.response.use(
           isRefreshing = false;
           clearTokens();
 
-          // 회의 관련 API는 fallback 처리되므로 리다이렉트하지 않음
-          const isMeetingRequest =
-            originalRequest.url?.includes("/meetings/") ||
+          // 회의 생성(POST /meetings)만 로그인으로 리다이렉트
+          // 나머지 meetings API는 회의 중 토큰 만료 시 튕기지 않도록 예외 처리
+          const isMeetingCreateRequest =
+            originalRequest.method?.toLowerCase() === "post" &&
+            originalRequest.url?.match(/^\/meetings\/?$/);
+
+          const isMeetingRelatedRequest =
             originalRequest.url?.includes("/meetings");
 
-          if (isMeetingRequest) {
+          if (isMeetingRelatedRequest && !isMeetingCreateRequest) {
             return Promise.reject(refreshError);
           }
 
