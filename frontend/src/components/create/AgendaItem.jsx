@@ -102,23 +102,6 @@ const AgendaItem = ({ agenda, index, onChange, onRemove, canRemove, isExpanded, 
               value={agenda.title}
               onChange={(e) => onChange(index, 'title', e.target.value)}
               onClick={(e) => e.stopPropagation()}
-              sx={{ mb: 2 }}
-            />
-
-            <TextField
-              fullWidth
-              label="예상 소요 시간"
-              placeholder="예: 30분, 1시간 (선택사항)"
-              value={agenda.estimatedTime}
-              onChange={(e) =>
-                onChange(
-                  index,
-                  'estimatedTime',
-                  e.target.value.replace(/[^0-9]/g, "")
-                )
-              }
-              inputProps={{ inputMode: "numeric", pattern: "[0-9]*" }}
-              onClick={(e) => e.stopPropagation()}
             />
           </Box>
         </Collapse>
