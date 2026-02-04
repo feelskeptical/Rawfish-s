@@ -261,8 +261,10 @@ class STTStreamPublisher:
 
         # ✅ chunk마다 XADD (여러 엔트리로 쌓임)
         for chunk in chunks:
-            # relativeTime: start_cs(centiseconds)를 초 단위로 변환
-            relative_time_sec = start_cs // 100
+            # relativeTime: end_cs(centiseconds)를 초 단위로 변환
+            # end_cs 사용 이유: start_cs는 세그먼트 시작점으로 고정되지만,
+            # end_cs는 각 발화의 실제 종료 시점을 나타냄
+            relative_time_sec = end_cs // 100
 
             await self.redis.xadd(
                 self.final_stream_key,
