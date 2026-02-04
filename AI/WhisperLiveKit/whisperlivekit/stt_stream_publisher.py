@@ -4,7 +4,9 @@ import json
 import time
 import re
 from typing import Dict, Tuple
+import logging
 
+logger = logging.getLogger(__name__)
 
 def to_cs(t: float) -> int:
     return int(round(float(t) * 100))
@@ -38,8 +40,10 @@ class STTStreamPublisher:
         # (speaker, start_cs) -> incomplete tail buffer (문장 끝 안 난 잔여) final 쪼개기 용
         self._tail_buf: Dict[Tuple[int, int], str] = {}
 
-        self.finalize_after_sec = finalize_after_sec
+        # 이미 Redis에 저장한 chunk 추적 (중복 방지)
+        self._emitted_chunks: set = set()
 
+        self.finalize_after_sec = finalize_after_sec
 
         # 추가: final 전용 키
         self.final_stream_key = f"meeting:{meeting_id}:stt:stream"
@@ -118,7 +122,11 @@ class STTStreamPublisher:
 
         # ---- 1) 기존 로직: stream/latest에 insert/update 기록 (partial 포함) ----
         for seg in response.lines:
-            speaker = self.speaker_id
+            seg_speaker = getattr(seg, "speaker", None)
+            if seg_speaker is None or seg_speaker == -1:
+                speaker = self.speaker_id
+            else:
+                speaker = seg_speaker
             start_cs = to_cs(getattr(seg, "start", 0.0))
             end_cs = to_cs(getattr(seg, "end", 0.0))
             text = (getattr(seg, "text", "") or "").strip()
@@ -127,7 +135,17 @@ class STTStreamPublisher:
             #     continue
             if not text:
                 continue
-
+            
+            # Redis 저장과 무관하게 STT 결과를 즉시 로그로 출력
+            logger.info(
+                "STT segment | speaker=%s start_cs=%s end_cs=%s status=%s text=%s",
+                speaker,
+                start_cs,
+                end_cs,
+                status,
+                text,
+            )
+            
             key = (speaker, start_cs)
             prev = self._last.get(key)
 
@@ -219,12 +237,6 @@ class STTStreamPublisher:
             # prefix가 아니면(중간 수정/리셋 등) 안전하게 전체를 새 엔트리로 남김
             delta = text.strip()
 
-        # (2) "증분(delta)"만 추출
-        if prev_text and text.startswith(prev_text):
-            delta = text[len(prev_text):].strip()
-        else:
-            delta = text.strip()
-
         if not delta:
             self._finalized[key] = (end_cs, text)
             return
@@ -245,15 +257,32 @@ class STTStreamPublisher:
 
         # ✅ chunk마다 XADD (여러 엔트리로 쌓임)
         for chunk in chunks:
+            # 중복 체크: 이미 저장한 chunk인지 확인
+            chunk_key = (str(speaker), chunk)
+            if chunk_key in self._emitted_chunks:
+                logger.debug("Skipping duplicate chunk: speaker=%s, chunk=%s...", speaker, chunk[:30])
+                continue
+
+            # 중복 아니면 저장하고 추적에 추가
+            self._emitted_chunks.add(chunk_key)
+
+            # relativeTime: end_cs(centiseconds)를 초 단위로 변환
+            # end_cs 사용 이유: start_cs는 세그먼트 시작점으로 고정되지만,
+            # end_cs는 각 발화의 실제 종료 시점을 나타냄
+            relative_time_sec = end_cs // 100
+
             await self.redis.xadd(
                 self.final_stream_key,
                 {
+                    # 백엔드에서 사용하는 필드
+                    "userId": str(speaker),
+                    "stt": chunk,
+                    "relativeTime": str(relative_time_sec),
+                    # 디버깅/체크용 필드
                     "event": "final",
                     "meeting_id": self.meeting_id,
-                    "userId": str(speaker),
                     "start_cs": str(start_cs),
                     "end_cs": str(end_cs),
-                    "stt": chunk,   # ✅ 1~2문장 단위
                     "status": status,
                     "ts": str(int(now)),
                 },

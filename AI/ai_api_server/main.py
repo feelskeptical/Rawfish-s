@@ -1,7 +1,7 @@
 import asyncio
 import os
+import time
 from contextlib import asynccontextmanager
-from typing import Optional
 
 from dotenv import load_dotenv
 from fastapi import FastAPI
@@ -11,30 +11,136 @@ from drift_check_worker import DriftCheckWorker
 from rollup_5m_bucket_worker2 import Rollup5mBucketWorker
 
 load_dotenv()
-redis_client = None
 
-# 백그라운드 태스크 저장용
-background_tasks = []
+# -----------------------------
+# Redis keys / conventions
+# -----------------------------
+# 백엔드가 관리하는 "현재 활성 meeting_id" 목록 (SET 권장)
+ACTIVE_KEY = "meeting:active"
+
+# STT stream key convention (너희가 말한 형태)
+STT_STREAM_KEY = lambda mid: f"meeting:{mid}:stt:stream"
+ROLLUP_STREAM_KEY = lambda mid: f"meeting:{mid}:mem:rollup_5m"
+
+
+class MeetingWorkerManager:
+    """
+    역할:
+    - Redis의 ACTIVE_KEY(meeting:active)를 주기적으로 확인한다.
+    - active에 새 meeting_id가 들어오면:
+        * 그 meeting_id 전용 Rollup / Drift 워커를 각각 1개씩 시작한다.
+    - active에서 meeting_id가 빠지면:
+        * 해당 meeting_id 전용 워커 태스크를 cancel해서 내린다.
+
+    주의:
+    - FastAPI 서버 프로세스 자체를 껐다 켜지 않는다.
+      (프로세스는 계속 떠 있고, meeting별 워커만 증감)
+    """
+
+    def __init__(self, redis: Redis):
+        self.redis = redis
+
+        # meeting_id -> {"rollup": Task, "drift": Task}
+        self.tasks: dict[str, dict[str, asyncio.Task]] = {}
+
+        # run() 루프 종료 플래그
+        self._stop = asyncio.Event()
+
+    async def run(self):
+        """매니저 메인 루프: active meeting을 감시하며 워커를 올리고/내린다."""
+        while not self._stop.is_set():
+            active_meetings = await self.redis.smembers(ACTIVE_KEY)
+
+            # 1) 새로 생긴 meeting -> 워커 시작
+            for meeting_id in active_meetings:
+                if meeting_id not in self.tasks:
+                    self.tasks[meeting_id] = {}
+                    await self._start_workers(meeting_id)
+
+            # 2) 사라진 meeting -> 워커 종료
+            for meeting_id in list(self.tasks.keys()):
+                if meeting_id not in active_meetings:
+                    await self._stop_workers(meeting_id)
+                    self.tasks.pop(meeting_id, None)
+
+            # polling 주기
+            await asyncio.sleep(1)
+
+    async def stop(self):
+        """FastAPI 종료 시 호출: 매니저 루프 정지 + 모든 meeting 워커 정리."""
+        self._stop.set()
+
+        # 남아있는 모든 meeting 워커를 종료
+        for meeting_id in list(self.tasks.keys()):
+            await self._stop_workers(meeting_id)
+            self.tasks.pop(meeting_id, None)
+
+    async def _start_workers(self, meeting_id: str):
+        """meeting_id 전용 워커 2개(rollup/drift) 생성 및 실행."""
+        print(f"✅ [manager] start workers for meeting_id={meeting_id}")
+
+        # # (선택) meeting 시작 시점 기록
+        # await self.redis.hset(
+        #     f"meeting:{meeting_id}:ai:meta",
+        #     mapping={"started_ts": str(int(time.time()))},
+        # )
+
+        # 1) Rollup 5분 워커
+        rollup_worker = Rollup5mBucketWorker(
+            redis=self.redis,
+            meeting_id=meeting_id,
+            tick_every_sec=5,
+            # bucket_sec=300,  # 운영값
+            bucket_sec=300,
+            finalize_delay_sec=5,
+        )
+        rollup_task = asyncio.create_task(rollup_worker.run_forever())
+        self.tasks[meeting_id]["rollup"] = rollup_task
+
+        # 2) Drift Check 워커
+        sensitivity = os.getenv("DRIFT_SENSITIVITY", "medium")
+        drift_worker = DriftCheckWorker(
+            redis=self.redis,
+            meeting_id=meeting_id,
+            every_sec=60,
+            sensitivity=sensitivity,
+            warmup_sec=300,
+        )
+        drift_task = asyncio.create_task(drift_worker.run_forever())
+        self.tasks[meeting_id]["drift"] = drift_task
+
+    async def _stop_workers(self, meeting_id: str):
+        """meeting_id 전용 워커 태스크 cancel + 종료 대기."""
+        print(f"🛑 [manager] stop workers for meeting_id={meeting_id}")
+        task_map = self.tasks.get(meeting_id, {})
+
+        # cancel 요청
+        for t in task_map.values():
+            t.cancel()
+
+        # cancel된 태스크가 실제로 끝날 때까지 기다림
+        await asyncio.gather(*task_map.values(), return_exceptions=True)
+
+
+redis_client: Redis | None = None
+manager_task: asyncio.Task | None = None
+manager: MeetingWorkerManager | None = None
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    global redis_client
-    """
-    FastAPI 서버 시작/종료 시 실행되는 lifespan 이벤트 핸들러
-    """
-    # 서버 시작 시
-    print("🚀 Starting FastAPI server with background workers...")
-    
+    """FastAPI 서버 시작/종료 시 실행되는 lifespan 이벤트 핸들러"""
+    global redis_client, manager_task, manager
+
+    print("🚀 Starting FastAPI server with meeting worker manager...")
+
     # Redis 연결
-    redis_host = os.getenv("REDIS_HOST", "localhost")
-    redis_port = int(os.getenv("REDIS_PORT", 6379))
-    meeting_id = "999_test"
-    
-    redis_client = Redis(host=redis_host, port=redis_port, decode_responses=True)
-    # 외부 Redis 연결
-    # redis_client= Redis.from_url(os.environ["REDIS_URL"], decode_responses=True)
-    
+    # redis_host = os.getenv("REDIS_HOST", "localhost")
+    # redis_port = int(os.getenv("REDIS_PORT", 6379))
+
+    # redis_client = Redis(host=redis_host, port=redis_port, decode_responses=True)
+    # 외부 Redis 연결을 쓰면 아래로 교체
+    redis_client = Redis.from_url(os.environ["REDIS_URL"], decode_responses=True)
 
     try:
         pong = await redis_client.ping()
@@ -42,46 +148,26 @@ async def lifespan(app: FastAPI):
     except Exception as e:
         print("[REDIS CHECK] 연결 실패:", e)
 
+    # meeting worker manager 시작
+    manager = MeetingWorkerManager(redis_client)
+    manager_task = asyncio.create_task(manager.run())
 
-    # Rollup 5분 워커 시작
-    rollup_worker = Rollup5mBucketWorker(
-        redis=redis_client,
-        meeting_id=meeting_id,
-        tick_every_sec=5,
-        # bucket_sec=300,
-        bucket_sec=35,
-        finalize_delay_sec=5,
-    )
-    rollup_task = asyncio.create_task(rollup_worker.run_forever())
-    background_tasks.append(rollup_task)
-    print("✅ Rollup 5m worker started")
-    
-    # Drift Check 워커 시작
-    sensitivity = os.getenv("DRIFT_SENSITIVITY", "medium")
-    drift_worker = DriftCheckWorker(
-        redis=redis_client,
-        meeting_id=meeting_id,
-        every_sec=60,
-        sensitivity=sensitivity,
-        warmup_sec=300,
-    )
-    drift_task = asyncio.create_task(drift_worker.run_forever())
-    background_tasks.append(drift_task)
-    print("✅ Drift check worker started")
-    
-    yield
-    
-    # 서버 종료 시
-    print("🛑 Shutting down background workers...")
-    for task in background_tasks:
-        task.cancel()
-        try:
-            await task
-        except asyncio.CancelledError:
-            pass
-    
-    await redis_client.close()
-    print("✅ All workers stopped")
+    try:
+        yield
+    finally:
+        print("🛑 Shutting down meeting worker manager...")
+
+        if manager is not None:
+            await manager.stop()
+
+        if manager_task is not None:
+            manager_task.cancel()
+            await asyncio.gather(manager_task, return_exceptions=True)
+
+        if redis_client is not None:
+            await redis_client.aclose()
+
+        print("✅ Server shutdown complete")
 
 
 app = FastAPI(lifespan=lifespan)
@@ -90,41 +176,47 @@ app = FastAPI(lifespan=lifespan)
 @app.get("/")
 def root():
     return {
-        "message": "AI API Server with Background Workers",
+        "message": "AI API Server with per-meeting background workers",
+        "active_key": ACTIVE_KEY,
         "workers": ["rollup_5m_bucket_worker", "drift_check_worker"],
-        "status": "running"
+        "status": "running",
     }
 
 
-@app.get("/hello")
-def hello(name: str = "world"):
-    return {"hello": name}
-
-
 @app.get("/health")
-def health_check():
+async def health_check():
     """헬스 체크 엔드포인트"""
+    active = await redis_client.smembers(ACTIVE_KEY) if redis_client else []
+    running_meetings = list(manager.tasks.keys()) if manager else []
+
     return {
         "status": "healthy",
-        "workers_active": len(background_tasks),
+        "active_meeting_count": len(active),
+        "worker_meeting_count": len(running_meetings),
+        "active_meetings": list(active)[:10],
+        "worker_meetings": running_meetings[:10],
     }
 
 
 @app.get("/workers/status")
 async def workers_status():
-    """워커 상태 확인 엔드포인트"""
-    tasks_status = []
-    for i, task in enumerate(background_tasks):
-        worker_name = "rollup_5m_worker" if i == 0 else "drift_check_worker"
-        tasks_status.append({
-            "worker": worker_name,
-            "running": not task.done(),
-            "cancelled": task.cancelled(),
-        })
-    
+    """워커 상태 확인 엔드포인트 (meeting별)"""
+    if manager is None:
+        return {"workers": [], "total_meetings": 0}
+
+    out = []
+    for meeting_id, tmap in manager.tasks.items():
+        out.append(
+            {
+                "meeting_id": meeting_id,
+                "rollup_running": ("rollup" in tmap) and (not tmap["rollup"].done()),
+                "drift_running": ("drift" in tmap) and (not tmap["drift"].done()),
+            }
+        )
+
     return {
-        "workers": tasks_status,
-        "total_workers": len(background_tasks),
+        "workers": out,
+        "total_meetings": len(manager.tasks),
     }
 
 
@@ -135,16 +227,20 @@ async def redis_check():
     return {
         "ping": pong,
         "key_count": len(keys),
-        "sample_keys": keys[:5],
+        "sample_keys": keys[:10],
     }
 
 
 @app.get("/debug/redis")
-async def debug_redis():
-    # meeting_id = os.getenv("MEETING_ID", "999_test")
-    meeting_id ="999_test"
-    stt_key = f"meeting:{meeting_id}:stt:stream"
-    rollup_key = f"meeting:{meeting_id}:mem:rollup_5m"
+async def debug_redis(meeting_id: str):
+    """
+    meeting_id를 쿼리로 받아서 해당 meeting의 STT/rollup 상태를 확인.
+
+    호출 예:
+    - /debug/redis?meeting_id=999_test
+    """
+    stt_key = STT_STREAM_KEY(meeting_id)
+    rollup_key = ROLLUP_STREAM_KEY(meeting_id)
 
     items = await redis_client.xrevrange(stt_key, max="+", min="-", count=1)
     if items:
@@ -157,10 +253,10 @@ async def debug_redis():
 
     return {
         "ping": await redis_client.ping(),
+        "meeting_id": meeting_id,
         "stt_stream_len": await redis_client.xlen(stt_key),
         "rollup_stream_len": await redis_client.xlen(rollup_key),
         "latest_audio_sec": latest_audio_sec,
         "stt_key": stt_key,
         "rollup_key": rollup_key,
     }
-
