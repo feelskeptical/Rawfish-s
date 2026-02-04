@@ -40,8 +40,10 @@ class STTStreamPublisher:
         # (speaker, start_cs) -> incomplete tail buffer (문장 끝 안 난 잔여) final 쪼개기 용
         self._tail_buf: Dict[Tuple[int, int], str] = {}
 
-        self.finalize_after_sec = finalize_after_sec
+        # 이미 Redis에 저장한 chunk 추적 (중복 방지)
+        self._emitted_chunks: set = set()
 
+        self.finalize_after_sec = finalize_after_sec
 
         # 추가: final 전용 키
         self.final_stream_key = f"meeting:{meeting_id}:stt:stream"
@@ -235,12 +237,6 @@ class STTStreamPublisher:
             # prefix가 아니면(중간 수정/리셋 등) 안전하게 전체를 새 엔트리로 남김
             delta = text.strip()
 
-        # (2) "증분(delta)"만 추출
-        if prev_text and text.startswith(prev_text):
-            delta = text[len(prev_text):].strip()
-        else:
-            delta = text.strip()
-
         if not delta:
             self._finalized[key] = (end_cs, text)
             return
@@ -261,6 +257,15 @@ class STTStreamPublisher:
 
         # ✅ chunk마다 XADD (여러 엔트리로 쌓임)
         for chunk in chunks:
+            # 중복 체크: 이미 저장한 chunk인지 확인
+            chunk_key = (str(speaker), chunk)
+            if chunk_key in self._emitted_chunks:
+                logger.debug("Skipping duplicate chunk: speaker=%s, chunk=%s...", speaker, chunk[:30])
+                continue
+
+            # 중복 아니면 저장하고 추적에 추가
+            self._emitted_chunks.add(chunk_key)
+
             # relativeTime: end_cs(centiseconds)를 초 단위로 변환
             # end_cs 사용 이유: start_cs는 세그먼트 시작점으로 고정되지만,
             # end_cs는 각 발화의 실제 종료 시점을 나타냄

@@ -46,7 +46,8 @@ class MappingPublisher(STTStreamPublisher):
                 end = getattr(seg, "end", 0.0)
 
                 # 화자 감지 (내부 시간 기준)
-                user_id = self.room_ref.get_speaker_at(start, end, pad_sec=0.15, fallback_sec=0.4)
+                # pad_sec: 시간 범위 확장, fallback_sec: 가장 가까운 speaker 찾기 범위
+                user_id = self.room_ref.get_speaker_at(start, end, pad_sec=0.5, fallback_sec=2.0)
                 seg.speaker = str(user_id) if user_id is not None else "unknown"
 
                 # relativeTime 적용 (회의 시작 기준 시간으로 변환)
