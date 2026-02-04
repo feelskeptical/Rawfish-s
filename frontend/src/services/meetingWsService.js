@@ -28,6 +28,9 @@ export const MEETING_EVENT = {
   TIMER_START: "TIMER_START",
   TIMER_SYNC: "TIMER_SYNC",
   TIMER_END: "TIMER_END",
+
+  // moderation
+  OFF_AGENDA: "OFF_AGENDA",
 };
 
 class MeetingWsService {
@@ -41,6 +44,7 @@ class MeetingWsService {
     onSttLive,
     onSttSync,
     onTimer,
+    onOffAgenda,
   }) {
     if (!client) {
       throw new Error("MeetingWsService requires a client instance");
@@ -54,6 +58,7 @@ class MeetingWsService {
     this.onSttLive = onSttLive;
     this.onSttSync = onSttSync;
     this.onTimer = onTimer;
+    this.onOffAgenda = onOffAgenda;
 
     this._publicTopic = meetingId ? `/topic/meetings/${meetingId}` : null;
     this._privateTopic = "/user/queue/meeting";
@@ -293,6 +298,14 @@ class MeetingWsService {
           (payload && typeof payload === "object" ? payload : null) ||
           null;
         this.onTimer?.({ eventType, payload: timerPayload });
+        break;
+      }
+      case MEETING_EVENT.OFF_AGENDA: {
+        const offAgendaPayload =
+          payloadObject ||
+          (payload && typeof payload === "object" ? payload : null) ||
+          null;
+        this.onOffAgenda?.(offAgendaPayload || payload || message);
         break;
       }
       default:

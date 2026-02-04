@@ -214,6 +214,10 @@ const MeetingRoomPage = () => {
   const lastToastMessageRef = useRef({ message: "", at: 0 });
   const TOAST_DURATION_MS = 7000;
   const TOAST_MAX_VISIBLE = 4;
+  const OFF_AGENDA_GLOW_MS = 6000;
+
+  const [offAgendaActive, setOffAgendaActive] = useState(false);
+  const offAgendaTimerRef = useRef(null);
 
   const [isAgendaOpen, setIsAgendaOpen] = useState(true);
   const [isSidePanelOpen, setIsSidePanelOpen] = useState(true);
@@ -424,6 +428,7 @@ const MeetingRoomPage = () => {
     agendaCheck,
     agendaReorder,
     timer,
+    offAgenda,
     timerStart,
     timerSync,
     timerEnd,
@@ -483,6 +488,26 @@ const MeetingRoomPage = () => {
     const message = aiError?.message || "AI 전사 연결 오류가 발생했습니다.";
     showToast(`AI 전사 오류: ${message}`, "warning");
   }, [aiError, showToast]);
+
+  useEffect(() => {
+    if (!offAgenda?.eventId) return;
+    setOffAgendaActive(true);
+    if (offAgendaTimerRef.current) {
+      clearTimeout(offAgendaTimerRef.current);
+    }
+    offAgendaTimerRef.current = setTimeout(() => {
+      setOffAgendaActive(false);
+      offAgendaTimerRef.current = null;
+    }, OFF_AGENDA_GLOW_MS);
+  }, [offAgenda?.eventId, OFF_AGENDA_GLOW_MS]);
+
+  useEffect(() => {
+    return () => {
+      if (offAgendaTimerRef.current) {
+        clearTimeout(offAgendaTimerRef.current);
+      }
+    };
+  }, []);
 
   useEffect(() => {
     if (typeof timer?.remainingSeconds === "number") {
@@ -1084,10 +1109,26 @@ const MeetingRoomPage = () => {
     );
   }
 
+  const focusStatus = offAgendaActive ? "off-track" : "focus";
+  const offAgendaGlowShadow = `inset 0 0 0 2px ${alpha(
+    theme.palette.error.main,
+    0.45,
+  )}, inset 0 0 55px ${alpha(
+    theme.palette.error.main,
+    0.35,
+  )}, 0 0 24px ${alpha(theme.palette.error.main, 0.25)}`;
+  const offAgendaGlowShadowStrong = `inset 0 0 0 2px ${alpha(
+    theme.palette.error.main,
+    0.6,
+  )}, inset 0 0 70px ${alpha(
+    theme.palette.error.main,
+    0.5,
+  )}, 0 0 32px ${alpha(theme.palette.error.main, 0.35)}`;
+
   const meetingDataForDialog = {
     title: `Meeting (${meetingCode})`,
     currentAgenda: currentAgendaTitle,
-    focusStatus: "focus",
+    focusStatus,
     timer: formatTime(timerSeconds),
     totalTime: formatTime(meetingElapsedSeconds),
     participantCount: participants.length,
@@ -1113,11 +1154,31 @@ const MeetingRoomPage = () => {
         bottom: 0,
       }}
     >
+      <Box
+        aria-hidden="true"
+        sx={{
+          position: "fixed",
+          inset: 0,
+          pointerEvents: "none",
+          zIndex: 1200,
+          opacity: offAgendaActive ? 1 : 0,
+          transition: "opacity 220ms ease",
+          boxShadow: offAgendaGlowShadow,
+          animation: offAgendaActive
+            ? "offAgendaPulse 2.6s ease-in-out infinite"
+            : "none",
+          "@keyframes offAgendaPulse": {
+            "0%": { boxShadow: offAgendaGlowShadow },
+            "50%": { boxShadow: offAgendaGlowShadowStrong },
+            "100%": { boxShadow: offAgendaGlowShadow },
+          },
+        }}
+      />
       {/* Viewing Area - 상단 정보 영역 */}
       <Box sx={{ height: "80px", flexShrink: 0 }}>
         <ViewingArea
           currentAgenda={currentAgendaTitle}
-          focusStatus={"focus"}
+          focusStatus={focusStatus}
           timer={formatTime(timerSeconds)}
           totalTime={formatTime(meetingElapsedSeconds)}
           participantCount={participants.length}
