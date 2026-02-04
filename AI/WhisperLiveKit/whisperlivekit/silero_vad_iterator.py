@@ -194,8 +194,8 @@ class VADIterator:
     
     def __init__(self,
                  model,
-                 ### 말인지 소음인지 구분하는 기준 0.5에서 0.3으로 바꿔줌
-                 threshold: float = 0.3,
+                 ### 말인지 소음인지 구분하는 기준 0.5
+                 threshold: float = 0.5,
                  sampling_rate: int = 16000,
                  ### 말이 끝났다고 구분하는 기준 100에서 300으로 바꿔줌
                  min_silence_duration_ms: int = 300,
