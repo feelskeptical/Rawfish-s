@@ -40,4 +40,8 @@ public class Agenda extends BaseTimeEntity {
         this.actionItem = actionItem;
         this.meeting = meeting;
     }
+
+    public void updateActionItem(String actionItem) {
+        this.actionItem = actionItem;
+    }
 }

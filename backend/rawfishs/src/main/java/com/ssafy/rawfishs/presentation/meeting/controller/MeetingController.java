@@ -2,6 +2,7 @@ package com.ssafy.rawfishs.presentation.meeting.controller;
 
 import com.ssafy.rawfishs.application.meeting.dto.MeetingCreateDto;
 import com.ssafy.rawfishs.application.meeting.dto.MeetingJoinDto;
+import com.ssafy.rawfishs.application.meeting.dto.MeetingReportDto;
 import com.ssafy.rawfishs.application.meeting.service.MeetingService;
 import com.ssafy.rawfishs.common.auth.jwt.JwtHelper;
 import com.ssafy.rawfishs.common.auth.security.userdetails.CustomUserDetails;
@@ -19,6 +20,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 
 
 @RestController
@@ -79,5 +81,14 @@ public class MeetingController implements MeetingApi {
     ) {
         Long userId = userDetails.getUserId();
         return ResponseEntity.ok(SuccessResponse.from(meetingService.getMeetingHistory(userId)));
+    }
+
+    @Override
+    @GetMapping("/reports/{meetingId}")
+    public ResponseEntity<?> getMeetingReport(
+            @PathVariable("meetingId") Long meetingId
+    ) {
+        MeetingReportDto.Response response = meetingService.getMeetingReport(meetingId);
+        return ResponseEntity.ok(response);
     }
 }

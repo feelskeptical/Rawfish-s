@@ -4,8 +4,11 @@ import com.ssafy.rawfishs.application.meeting.dto.MeetingCreateDto;
 import com.ssafy.rawfishs.application.meeting.dto.MeetingHistoryDto;
 import com.ssafy.rawfishs.application.meeting.dto.MeetingInfoDto;
 import com.ssafy.rawfishs.application.meeting.dto.MeetingJoinDto;
+import com.ssafy.rawfishs.application.meeting.dto.MeetingReportDto;
 import com.ssafy.rawfishs.common.exception.BusinessException;
 import com.ssafy.rawfishs.common.response.error.ErrorType;
+import com.ssafy.rawfishs.domain.agenda.entity.Agenda;
+import com.ssafy.rawfishs.domain.agenda.repository.AgendaRepository;
 import com.ssafy.rawfishs.domain.meeting.entity.Meeting;
 import com.ssafy.rawfishs.domain.meeting.repository.MeetingRepository;
 import com.ssafy.rawfishs.domain.meeting.repository.MeetingStateRepository;
@@ -26,12 +29,15 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.reactive.function.client.WebClient;
 
 import java.security.SecureRandom;
 import java.time.Duration;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 import static com.ssafy.rawfishs.presentation.websocket.constants.WebSocketConstants.*;
 
@@ -47,10 +53,12 @@ public class MeetingService {
     private final RedisOperator redisOperator;
     private final MeetingParticipantStateRepository meetingParticipantStateRepository;
     private final MeetingParticipantRepository meetingParticipantRepository;
+    private final AgendaRepository agendaRepository;
     private final SecureRandom random = new SecureRandom();
     private final SttSubscriptionService sttSubscriptionService;
     private final OffAgendaSubscriptionService offAgendaSubscriptionService;
     private final MeetingStateRepository meetingStateRepository;
+    private final WebClient aiWebClient;
 
     @Value("${livekit.api.key}")
     private String liveKitApiKey;
@@ -153,6 +161,41 @@ public class MeetingService {
         return participants.stream()
                 .map(MeetingHistoryDto.Item::from)
                 .toList();
+    }
+
+    @Transactional
+    public MeetingReportDto.Response getMeetingReport(Long meetingId) {
+        Meeting meeting = meetingRepository.findById(meetingId)
+                .orElseThrow(() -> new BusinessException(ErrorType.MEETING_NOT_FOUND));
+
+        MeetingReportDto.Response response = aiWebClient.post()
+                .uri("/meetings/{meetingId}/minutes", meetingId)
+                .retrieve()
+                .bodyToMono(MeetingReportDto.Response.class)
+                .block();
+
+        if (response == null) {
+            throw new BusinessException(ErrorType.AI_RESPONSE_EMPTY);
+        }
+
+        meeting.updateReport(response.summary(), response.keyDecisions());
+
+        Map<Long, Agenda> agendaMap = new HashMap<>();
+        List<Agenda> agendas = agendaRepository.findAllByMeeting_IdOrderBySortOrderAsc(meetingId);
+        for (Agenda agenda : agendas) {
+            agendaMap.put(agenda.getId(), agenda);
+        }
+
+        if (response.actionItems() != null) {
+            for (MeetingReportDto.ActionItem item : response.actionItems()) {
+                Agenda agenda = agendaMap.get(item.agendaId());
+                if (agenda != null) {
+                    agenda.updateActionItem(item.actionItem());
+                }
+            }
+        }
+
+        return response;
     }
 
     private String createToken(String roomName, String participantName) {

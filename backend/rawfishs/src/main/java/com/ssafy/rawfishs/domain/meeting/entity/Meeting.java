@@ -57,4 +57,9 @@ public class Meeting extends BaseTimeEntity {
         this.endedAt = endedAt;
         this.participantCount = participantCount;
     }
+
+    public void updateReport(String summary, String keyDecisions) {
+        this.summary = summary;
+        this.keyDecisions = keyDecisions;
+    }
 }
