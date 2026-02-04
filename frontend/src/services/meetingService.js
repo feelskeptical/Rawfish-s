@@ -311,7 +311,19 @@ export const meetingService = {
   getMeetingHistory: async () => {
     try {
       const response = await apiClient.get('/meetings/historys');
-      return response.data?.data || [];
+      const data = response.data?.data || [];
+      
+      // API 응답 필드를 컴포넌트가 기대하는 형식으로 변환
+      return data.map(meeting => ({
+        id: meeting.meetingId,
+        title: meeting.title,
+        date: meeting.date,
+        duration: meeting.durationMinutes 
+          ? `${Math.floor(meeting.durationMinutes / 60)}시간 ${meeting.durationMinutes % 60}분`.replace('0시간 ', '').replace(' 0분', '')
+          : '0분',
+        participants: meeting.participantCount || 0,
+        participantType: meeting.participantType,
+      }));
     } catch (error) {
       console.warn('회의 히스토리 API 실패, 목업 데이터 사용:', error.message);
       // Fallback to mock data
