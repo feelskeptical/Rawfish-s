@@ -267,9 +267,17 @@ class STTStreamPublisher:
             await self.redis.xadd(
                 self.final_stream_key,
                 {
+                    # 백엔드에서 사용하는 필드
                     "userId": str(speaker),
                     "stt": chunk,
                     "relativeTime": str(relative_time_sec),
+                    # 디버깅/체크용 필드
+                    "event": "final",
+                    "meeting_id": self.meeting_id,
+                    "start_cs": str(start_cs),
+                    "end_cs": str(end_cs),
+                    "status": status,
+                    "ts": str(int(now)),
                 },
                 maxlen=self.maxlen,
             )
