@@ -22,6 +22,6 @@ public class TimerSyncHandler implements MeetingEventHandler {
 
     @Override
     public void handle(MeetingDto.Request request, Long meetingId, Principal principal) {
-        timerService.syncTimer(meetingId, principal.getName());
+        timerService.syncTimer(request, meetingId, principal.getName());
     }
 }
