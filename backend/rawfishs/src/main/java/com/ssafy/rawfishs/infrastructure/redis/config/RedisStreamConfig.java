@@ -19,7 +19,7 @@ public class RedisStreamConfig {
     public StreamMessageListenerContainer<String, MapRecord<String, String, String>> sttStreamContainer() {
         StreamMessageListenerContainer.StreamMessageListenerContainerOptions<String, MapRecord<String, String, String>> options =
                 StreamMessageListenerContainer.StreamMessageListenerContainerOptions.builder()
-                        .pollTimeout(Duration.ofMillis(10000)) // redis에 새 메시지가 없을 때 최대 100ms까지 block하고 기다림
+                        .pollTimeout(Duration.ofMillis(300000)) // redis에 새 메시지가 없을 때 최대 5분까지 block하고 기다림
                         .build();
 
         return StreamMessageListenerContainer.create(redisConnectionFactory, options);
