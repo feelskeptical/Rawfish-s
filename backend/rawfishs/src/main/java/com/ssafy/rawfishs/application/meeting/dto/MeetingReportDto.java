@@ -1,23 +1,37 @@
 package com.ssafy.rawfishs.application.meeting.dto;
 
-import com.fasterxml.jackson.annotation.JsonProperty;
 import java.util.List;
 
 public class MeetingReportDto {
     public record Response(
-            @JsonProperty("summary")
+            String meetingTitle,
+            String meetingDescription,
             String summary,
-            @JsonProperty("key_decisions")
             String keyDecisions,
-            @JsonProperty("action_items")
-            List<ActionItem> actionItems
+            String endedAt,
+            int participantCount,
+            List<ActionItemDetail> actionItems
     ) {
     }
 
-    public record ActionItem(
-            @JsonProperty("agenda_id")
+    public record ActionItemDetail(
             Long agendaId,
-            @JsonProperty("action_item")
+            String title,
+            Integer sortOrder,
+            int estimatedMinutes,
+            String actionItem
+    ) {
+    }
+
+    public record AiResponse(
+            String summary,
+            String keyDecisions,
+            List<AiActionItem> actionItems
+    ) {
+    }
+
+    public record AiActionItem(
+            Long agendaId,
             String actionItem
     ) {
     }

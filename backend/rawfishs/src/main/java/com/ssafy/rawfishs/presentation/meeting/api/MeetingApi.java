@@ -83,4 +83,16 @@ public interface MeetingApi {
     ResponseEntity<?> getMeetingReport(
             @PathVariable("meetingId") Long meetingId
     );
+
+    @Operation(summary = "회의 리포트 조회(저장본)", description = "DB에 저장된 회의 리포트를 반환")
+    @ApiResponse(responseCode = "200", description = "회의 리포트 조회 성공",
+            content = @Content(
+                    mediaType = MediaType.APPLICATION_JSON_VALUE,
+                    schema = @Schema(implementation = MeetingReportDto.Response.class)
+            )
+    )
+    @GetMapping("/historys/{meetingId}/report")
+    ResponseEntity<?> getMeetingReportFromHistory(
+            @PathVariable("meetingId") Long meetingId
+    );
 }

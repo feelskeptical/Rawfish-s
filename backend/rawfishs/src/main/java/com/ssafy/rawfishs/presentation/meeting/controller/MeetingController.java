@@ -91,4 +91,13 @@ public class MeetingController implements MeetingApi {
         MeetingReportDto.Response response = meetingService.getMeetingReport(meetingId);
         return ResponseEntity.ok(response);
     }
+
+    @Override
+    @GetMapping("/historys/{meetingId}/report")
+    public ResponseEntity<?> getMeetingReportFromHistory(
+            @PathVariable("meetingId") Long meetingId
+    ) {
+        MeetingReportDto.Response response = meetingService.getMeetingReportFromDb(meetingId);
+        return ResponseEntity.ok(response);
+    }
 }

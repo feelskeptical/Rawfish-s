@@ -168,10 +168,10 @@ public class MeetingService {
         Meeting meeting = meetingRepository.findById(meetingId)
                 .orElseThrow(() -> new BusinessException(ErrorType.MEETING_NOT_FOUND));
 
-        MeetingReportDto.Response response = aiWebClient.post()
+        MeetingReportDto.AiResponse response = aiWebClient.post()
                 .uri("/meetings/{meetingId}/minutes", meetingId)
                 .retrieve()
-                .bodyToMono(MeetingReportDto.Response.class)
+                .bodyToMono(MeetingReportDto.AiResponse.class)
                 .block();
 
         if (response == null) {
@@ -187,7 +187,7 @@ public class MeetingService {
         }
 
         if (response.actionItems() != null) {
-            for (MeetingReportDto.ActionItem item : response.actionItems()) {
+            for (MeetingReportDto.AiActionItem item : response.actionItems()) {
                 Agenda agenda = agendaMap.get(item.agendaId());
                 if (agenda != null) {
                     agenda.updateActionItem(item.actionItem());
@@ -195,7 +195,39 @@ public class MeetingService {
             }
         }
 
-        return response;
+        return buildReportResponse(meeting, agendas);
+    }
+
+    @Transactional(readOnly = true)
+    public MeetingReportDto.Response getMeetingReportFromDb(Long meetingId) {
+        Meeting meeting = meetingRepository.findById(meetingId)
+                .orElseThrow(() -> new BusinessException(ErrorType.MEETING_NOT_FOUND));
+
+        List<Agenda> agendas = agendaRepository.findAllByMeeting_IdOrderBySortOrderAsc(meetingId);
+        return buildReportResponse(meeting, agendas);
+    }
+
+    private MeetingReportDto.Response buildReportResponse(Meeting meeting, List<Agenda> agendas) {
+        String endedAt = meeting.getEndedAt() == null ? null : meeting.getEndedAt().toString();
+        List<MeetingReportDto.ActionItemDetail> items = agendas.stream()
+                .map(agenda -> new MeetingReportDto.ActionItemDetail(
+                        agenda.getId(),
+                        agenda.getTitle(),
+                        agenda.getSortOrder(),
+                        agenda.getEstimatedMinutes(),
+                        agenda.getActionItem()
+                ))
+                .toList();
+
+        return new MeetingReportDto.Response(
+                meeting.getTitle(),
+                meeting.getDescription(),
+                meeting.getSummary(),
+                meeting.getKeyDecisions(),
+                endedAt,
+                meeting.getParticipantCount(),
+                items
+        );
     }
 
     private String createToken(String roomName, String participantName) {
