@@ -10,7 +10,8 @@ const FloatingTimer = ({
   onClose,
   onExpand, // 자동 펼침을 위해 필요
   visible,
-  isMinimized // 현재 최소화 상태인지 확인
+  isMinimized, // 현재 최소화 상태인지 확인
+  canClose = true
 }) => {
   const theme = useTheme();
   const [status, setStatus] = useState('normal'); // 'normal' | 'warning' | 'ended'
@@ -144,20 +145,22 @@ const FloatingTimer = ({
               </IconButton>
             </Tooltip>
 
-            <Tooltip title={status === 'ended' ? "타이머 종료" : "타이머 취소"}>
-              <IconButton
-                size="small"
-                onClick={onClose}
-                sx={{
-                  color: theme.palette.text.disabled,
-                  '&:hover': { color: theme.palette.error.main, bgcolor: alpha(theme.palette.error.main, 0.15) },
-                  width: 32,
-                  height: 32,
-                }}
-              >
-                <X size={18} />
-              </IconButton>
-            </Tooltip>
+            {canClose && (
+              <Tooltip title={status === 'ended' ? "타이머 종료" : "타이머 취소"}>
+                <IconButton
+                  size="small"
+                  onClick={onClose}
+                  sx={{
+                    color: theme.palette.text.disabled,
+                    '&:hover': { color: theme.palette.error.main, bgcolor: alpha(theme.palette.error.main, 0.15) },
+                    width: 32,
+                    height: 32,
+                  }}
+                >
+                  <X size={18} />
+                </IconButton>
+              </Tooltip>
+            )}
           </Box>
         </Box>
       </Box>
