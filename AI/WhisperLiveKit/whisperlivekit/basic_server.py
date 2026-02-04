@@ -333,7 +333,11 @@ async def websocket_endpoint(websocket: WebSocket):
             msg = await websocket.receive()
             data = None
 
+            is_pcm_mode = bool(args.pcm_input)
+            relative_time = None
+
             if "bytes" in msg:
+                # 바이너리 직접 전송 (PCM 모드에서만 사용)
                 data = msg["bytes"]
             elif "text" in msg:
                 try:
@@ -342,29 +346,42 @@ async def websocket_endpoint(websocket: WebSocket):
                         data = base64.b64decode(js["audio"])
                         # relativeTime 추출 (회의 시작 후 경과 초)
                         relative_time = js.get("relativeTime", 0)
-                        # 첫 청크의 relativeTime을 base로 설정
-                        if room.base_relative_time is None:
-                            room.base_relative_time = float(relative_time)
-                            logger.info("Base relativeTime set to %.2f for meeting %s", room.base_relative_time, meeting_id)
+                    # PCM 모드에서도 JSON으로 받을 수 있음 (isPcm 필드로 구분)
+                    if js.get("isPcm"):
+                        is_pcm_mode = True
                 except Exception:
                     pass
+
+            # relativeTime 설정 (첫 청크 기준)
+            if relative_time is not None and room.base_relative_time is None:
+                room.base_relative_time = float(relative_time)
+                logger.info("Base relativeTime set to %.2f for meeting %s", room.base_relative_time, meeting_id)
 
             if data:
                 chunk_count += 1
                 if not first_chunk_logged:
                     prefix = data[:16].hex()
-                    logger.info("first chunk bytes=%d prefix(hex)=%s speaker=%s", len(data), prefix, speaker_id)
+                    logger.info("first chunk bytes=%d prefix(hex)=%s speaker=%s mode=%s",
+                               len(data), prefix, speaker_id, "PCM" if is_pcm_mode else "WebM")
                     first_chunk_logged = True
-                if not header_seen and data.startswith(b"\x1a\x45\xdf\xa3"):
-                    header_seen = True
-                    logger.info("EBML header detected in chunk #%d speaker=%s", chunk_count, speaker_id)
-                elif not header_seen and not header_warned and chunk_count >= 10:
-                    logger.warning("EBML header not seen in first %d chunks (speaker=%s)", chunk_count, speaker_id)
-                    header_warned = True
-                logger.info("RX encoded bytes=%d speaker=%s", len(data), speaker_id)
-                decoder = await room.ensure_decoder(speaker_id)
-                if decoder:
-                    await decoder.write_data(data)
+
+                if is_pcm_mode:
+                    # PCM 모드: FFmpeg 없이 직접 audio_buffers에 추가
+                    logger.debug("PCM direct input bytes=%d speaker=%s", len(data), speaker_id)
+                    async with room.lock:
+                        room.audio_buffers[speaker_id].extend(data)
+                else:
+                    # WebM 모드: FFmpeg로 디코딩
+                    if not header_seen and data.startswith(b"\x1a\x45\xdf\xa3"):
+                        header_seen = True
+                        logger.info("EBML header detected in chunk #%d speaker=%s", chunk_count, speaker_id)
+                    elif not header_seen and not header_warned and chunk_count >= 10:
+                        logger.warning("EBML header not seen in first %d chunks (speaker=%s)", chunk_count, speaker_id)
+                        header_warned = True
+                    logger.debug("RX encoded bytes=%d speaker=%s", len(data), speaker_id)
+                    decoder = await room.ensure_decoder(speaker_id)
+                    if decoder:
+                        await decoder.write_data(data)
 
     except WebSocketDisconnect:
         pass
