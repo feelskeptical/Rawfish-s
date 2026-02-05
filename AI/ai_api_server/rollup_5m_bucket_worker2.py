@@ -165,7 +165,7 @@ class Rollup5mBucketWorker:
         self.max_chars = max_chars
 
         self.final_stream_key = f"meeting:{meeting_id}:final:stream"
-        self.rollup_5m_key = f"meeting:{meeting_id}:mem:rollup:5m"
+        self.rollup_5m_key = f"meeting:{meeting_id}:mem:rollup_5m"
         self.offtopic_stream_key = f"meeting:{meeting_id}:drift:offtopic:stream"
 
         # 마지막으로 확정된 버킷 시작 시각(회의 시간, 초)
