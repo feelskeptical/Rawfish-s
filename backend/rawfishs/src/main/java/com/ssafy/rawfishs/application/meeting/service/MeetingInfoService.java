@@ -132,7 +132,7 @@ public class MeetingInfoService {
 
     // TODO: 비동기로 처리 수정
     @Transactional
-    public void endMeeting(Long meetingId, MeetingDto.Request request, Long userId) {
+    public void endMeeting(Long meetingId, MeetingDto.Request request) {
         /*
         저장
         - 안건, 참석자, stt 저장
