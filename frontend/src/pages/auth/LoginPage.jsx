@@ -1,7 +1,7 @@
-import { useState } from "react";
-import { useNavigate, Link as RouterLink } from "react-router-dom";
+import { useState, useEffect } from "react";
+import { useNavigate, Link as RouterLink, useSearchParams } from "react-router-dom";
 import { useSetRecoilState } from "recoil";
-import { Stack, Link, Box } from "@mui/material";
+import { Stack, Link, Box, Alert } from "@mui/material";
 import { useTheme } from "@mui/material/styles";
 import AuthLayout from "../../components/auth/AuthLayout";
 import FormField from "../../components/auth/FormField";
@@ -15,6 +15,7 @@ import { setTokens } from "../../utils/authUtils";
 const LoginPage = () => {
   const theme = useTheme();
   const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
   const setAuth = useSetRecoilState(authState);
 
   const [formData, setFormData] = useState({
@@ -24,6 +25,16 @@ const LoginPage = () => {
   const [errors, setErrors] = useState({});
   const [loading, setLoading] = useState(false);
   const [serverError, setServerError] = useState("");
+  const [sessionExpiredMsg, setSessionExpiredMsg] = useState("");
+
+  // 세션 만료로 리다이렉트된 경우 메시지 표시
+  useEffect(() => {
+    if (searchParams.get("expired") === "true") {
+      setSessionExpiredMsg("세션이 만료되었습니다. 다시 로그인해주세요.");
+      // URL에서 쿼리 파라미터 제거 (새로고침 시 메시지 안 뜨게)
+      setSearchParams({}, { replace: true });
+    }
+  }, [searchParams, setSearchParams]);
 
   const validateForm = () => {
     const newErrors = {};
@@ -94,6 +105,11 @@ const LoginPage = () => {
     >
       <Box component="form" onSubmit={handleSubmit}>
         <Stack spacing={2.5}>
+          {sessionExpiredMsg && (
+            <Alert severity="warning" onClose={() => setSessionExpiredMsg("")}>
+              {sessionExpiredMsg}
+            </Alert>
+          )}
           <FormError message={serverError} />
 
           <FormField

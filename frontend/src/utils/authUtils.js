@@ -16,7 +16,16 @@ export const getAccessToken = () => {
 };
 
 export const clearTokens = () => {
+  // localStorage 정리
   localStorage.removeItem(TOKEN_KEY);
+  localStorage.removeItem('user');
+
+  // sessionStorage 정리 (게스트 토큰 등)
+  try {
+    sessionStorage.removeItem(TOKEN_KEY);
+  } catch {
+    // sessionStorage 접근 실패 무시
+  }
 };
 
 export const isTokenExpired = (token) => {
