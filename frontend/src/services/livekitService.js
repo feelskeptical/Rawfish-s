@@ -182,9 +182,17 @@ class LiveKitService {
         }
       }
 
+      // 실제 사용된 장치 ID 가져오기
+      const actualVideoDeviceId = this.localVideoTrack?.mediaStreamTrack?.getSettings?.()?.deviceId || null;
+      const actualAudioDeviceId = this.localAudioTrack?.mediaStreamTrack?.getSettings?.()?.deviceId || null;
+
+      console.log('📹 Actual devices used:', { actualVideoDeviceId, actualAudioDeviceId });
+
       return {
         audioTrack: this.localAudioTrack,
         videoTrack: this.localVideoTrack,
+        actualVideoDeviceId,
+        actualAudioDeviceId,
       };
     } catch (error) {
       console.error('❌ Error creating local tracks:', error);

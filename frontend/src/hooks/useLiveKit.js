@@ -459,8 +459,8 @@ export const useLiveKit = () => {
           ...prev,
           audioEnabled,
           videoEnabled,
-          selectedVideoDevice: videoDeviceId || prev.selectedVideoDevice,
-          selectedAudioDevice: audioDeviceId || prev.selectedAudioDevice,
+          videoDeviceId: videoDeviceId || prev.videoDeviceId,
+          audioDeviceId: audioDeviceId || prev.audioDeviceId,
         }));
         console.log('🔌 [useLiveKit] mediaDevice state updated:', { audioEnabled, videoEnabled, videoDeviceId, audioDeviceId });
 
@@ -481,12 +481,21 @@ export const useLiveKit = () => {
         });
 
         // Create and publish local tracks - use passed deviceId directly (not from state)
-        await livekitService.createAndPublishLocalTracks(
+        const { actualVideoDeviceId, actualAudioDeviceId } = await livekitService.createAndPublishLocalTracks(
           audioEnabled,
           videoEnabled,
-          audioDeviceId || mediaDevice.selectedAudioDevice,
-          videoDeviceId || mediaDevice.selectedVideoDevice
+          audioDeviceId || mediaDevice.audioDeviceId,
+          videoDeviceId || mediaDevice.videoDeviceId
         );
+
+        // 실제 사용된 장치 ID로 state 업데이트
+        if (actualVideoDeviceId || actualAudioDeviceId) {
+          setMediaDevice((prev) => ({
+            ...prev,
+            videoDeviceId: actualVideoDeviceId || prev.videoDeviceId,
+            audioDeviceId: actualAudioDeviceId || prev.audioDeviceId,
+          }));
+        }
 
         // Add local participant with correct initial state
         const localParticipant = parseParticipant(room.localParticipant, true);
@@ -556,8 +565,8 @@ export const useLiveKit = () => {
       handleDisconnected,
       parseParticipant,
       setParticipants,
-      mediaDevice.selectedAudioDevice,
-      mediaDevice.selectedVideoDevice,
+      mediaDevice.audioDeviceId,
+      mediaDevice.videoDeviceId,
       setMediaDevice,
       startAudioMonitoring,
     ]
@@ -634,8 +643,8 @@ export const useLiveKit = () => {
         if (videoDeviceId || audioDeviceId) {
           setMediaDevice((prev) => ({
             ...prev,
-            selectedVideoDevice: videoDeviceId || prev.selectedVideoDevice,
-            selectedAudioDevice: audioDeviceId || prev.selectedAudioDevice,
+            videoDeviceId: videoDeviceId || prev.videoDeviceId,
+            audioDeviceId: audioDeviceId || prev.audioDeviceId,
           }));
         }
 
@@ -726,7 +735,7 @@ export const useLiveKit = () => {
           return;
         }
 
-        await livekitService.toggleMicrophone(enabled, mediaDevice.selectedAudioDevice);
+        await livekitService.toggleMicrophone(enabled, mediaDevice.audioDeviceId);
 
         setParticipants((prev) =>
           prev.map((p) => (p.isLocal ? { ...p, isMicOn: enabled } : p))
@@ -738,7 +747,7 @@ export const useLiveKit = () => {
         throw error;
       }
     },
-    [mediaDevice.selectedAudioDevice, setMediaDevice, setParticipants]
+    [mediaDevice.audioDeviceId, setMediaDevice, setParticipants]
   );
 
   /**
@@ -755,7 +764,7 @@ export const useLiveKit = () => {
           return;
         }
 
-        await livekitService.toggleCamera(enabled, mediaDevice.selectedVideoDevice);
+        await livekitService.toggleCamera(enabled, mediaDevice.videoDeviceId);
 
         setParticipants((prev) =>
           prev.map((p) => (p.isLocal ? { ...p, isCameraOn: enabled } : p))
@@ -767,7 +776,7 @@ export const useLiveKit = () => {
         throw error;
       }
     },
-    [mediaDevice.selectedVideoDevice, setMediaDevice, setParticipants]
+    [mediaDevice.videoDeviceId, setMediaDevice, setParticipants]
   );
 
   /**
@@ -790,12 +799,12 @@ export const useLiveKit = () => {
     async (deviceId) => {
       try {
         if (MOCK_MODE) {
-          setMediaDevice((prev) => ({ ...prev, selectedVideoDevice: deviceId }));
+          setMediaDevice((prev) => ({ ...prev, videoDeviceId: deviceId }));
           return;
         }
 
         await livekitService.switchVideoDevice(deviceId);
-        setMediaDevice((prev) => ({ ...prev, selectedVideoDevice: deviceId }));
+        setMediaDevice((prev) => ({ ...prev, videoDeviceId: deviceId }));
       } catch (error) {
         console.error('Error switching video device:', error);
         throw error;
@@ -811,12 +820,12 @@ export const useLiveKit = () => {
     async (deviceId) => {
       try {
         if (MOCK_MODE) {
-          setMediaDevice((prev) => ({ ...prev, selectedAudioDevice: deviceId }));
+          setMediaDevice((prev) => ({ ...prev, audioDeviceId: deviceId }));
           return;
         }
 
         await livekitService.switchAudioDevice(deviceId);
-        setMediaDevice((prev) => ({ ...prev, selectedAudioDevice: deviceId }));
+        setMediaDevice((prev) => ({ ...prev, audioDeviceId: deviceId }));
       } catch (error) {
         console.error('Error switching audio device:', error);
         throw error;
