@@ -216,7 +216,7 @@ const MeetingSummaryPage = () => {
                     />
                     <Chip
                       icon={<Users size={14} />}
-                      label={`참가자 ${summary?.agendas?.length || 0}명`}
+                      label={`참가자 ${summary?.participants || 0}명`}
                       size="small"
                       sx={{
                         bgcolor: alpha(theme.palette.text.secondary, 0.1),
