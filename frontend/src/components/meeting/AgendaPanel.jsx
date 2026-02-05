@@ -249,8 +249,9 @@ const AgendaPanel = ({
     }
     if (status === "completed") {
       return {
-        bgcolor: alpha(theme.palette.primary.main, 0.05),
-        border: `1px solid ${alpha(theme.palette.primary.main, 0.3)}`,
+        bgcolor: alpha(theme.palette.text.disabled, 0.12),
+        border: `1px solid ${alpha(theme.palette.text.disabled, 0.28)}`,
+        boxShadow: `0 0 0 1px ${alpha(theme.palette.text.disabled, 0.08)}`,
       };
     }
     return {
@@ -459,6 +460,8 @@ const AgendaPanel = ({
                         bgcolor:
                           agenda.status === "current"
                             ? alpha(theme.palette.primary.main, 0.15)
+                            : agenda.status === "completed"
+                              ? alpha(theme.palette.text.disabled, 0.16)
                             : "rgba(30, 41, 59, 0.5)",
                         "& .edit-button": {
                           opacity: 1,
