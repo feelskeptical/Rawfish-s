@@ -29,7 +29,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.web.reactive.function.client.WebClient;
+import org.springframework.web.client.RestClient;
 
 import java.security.SecureRandom;
 import java.time.Duration;
@@ -58,7 +58,7 @@ public class MeetingService {
     private final SttSubscriptionService sttSubscriptionService;
     private final OffAgendaSubscriptionService offAgendaSubscriptionService;
     private final MeetingStateRepository meetingStateRepository;
-    private final WebClient aiWebClient;
+    private final RestClient aiRestClient;
 
     @Value("${livekit.api.key}")
     private String liveKitApiKey;
@@ -168,11 +168,10 @@ public class MeetingService {
         Meeting meeting = meetingRepository.findById(meetingId)
                 .orElseThrow(() -> new BusinessException(ErrorType.MEETING_NOT_FOUND));
 
-        MeetingReportDto.AiResponse response = aiWebClient.post()
+        MeetingReportDto.AiResponse response = aiRestClient.post()
                 .uri("/meetings/{meetingId}/minutes", meetingId)
                 .retrieve()
-                .bodyToMono(MeetingReportDto.AiResponse.class)
-                .block();
+                .body(MeetingReportDto.AiResponse.class);
 
         if (response == null) {
             throw new BusinessException(ErrorType.AI_RESPONSE_EMPTY);
