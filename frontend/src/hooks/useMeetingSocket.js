@@ -190,26 +190,52 @@ export const useMeetingSocket = ({
       setAuthReady(false);
 
       if (authError?.code === "AUTH_005") {
-        if (!refreshInFlightRef.current) {
-          refreshInFlightRef.current = authService
-            .reissue()
-            .then(({ accessToken }) => {
-              setAuthToken(accessToken);
-              setAuthReady(true);
-              clientRef.current?.setAuthToken?.(accessToken);
-            })
-            .catch((e) => {
-              setAuthToken(null);
-              setAuthReady(false);
-              setError(e);
-            })
-            .finally(() => {
-              refreshInFlightRef.current = null;
-            });
+        // 이미 갱신 중이면 그 Promise를 기다림
+        if (refreshInFlightRef.current) {
+          console.log('[Auth] Token refresh already in progress, waiting...');
+          try {
+            await refreshInFlightRef.current;
+            // 갱신 완료 후 authReady 변경으로 useEffect가 재연결 트리거
+            console.log('[Auth] Token refreshed, reconnection will be triggered');
+            return;
+          } catch {
+            // 갱신 실패 - 에러는 이미 처리됨
+            return;
+          }
+        }
+
+        // 새로운 갱신 시작
+        console.log('[Auth] Starting token refresh...');
+        refreshInFlightRef.current = (async () => {
+          try {
+            const { accessToken } = await authService.reissue();
+
+            setAuthToken(accessToken);
+            clientRef.current?.setAuthToken?.(accessToken);
+            setAuthReady(true);
+
+            console.log('[Auth] Token refresh successful');
+            return accessToken;
+          } catch (e) {
+            console.error('[Auth] Token refresh failed:', e);
+            setAuthToken(null);
+            setAuthReady(false);
+            setError(e);
+            throw e;
+          } finally {
+            refreshInFlightRef.current = null;
+          }
+        })();
+
+        try {
+          await refreshInFlightRef.current;
+        } catch {
+          // 에러는 위에서 이미 처리됨
         }
         return;
       }
 
+      // 다른 인증 에러는 즉시 실패
       setAuthToken(null);
       setAuthReady(false);
       setError(new Error(authError?.message || "Authentication failed"));
@@ -360,34 +386,51 @@ export const useMeetingSocket = ({
     const service = serviceRef.current;
     if (!client || !service) return;
 
-    if (!enabled || !authReady) {
-      setIsConnected(false);
-      void client.disconnect();
-      return;
-    }
+    let isCancelled = false;
 
-    client.connect({
-      onConnected: () => {
-        setIsConnected(true);
-        try {
-          service.subscribe();
-          if (!sttSyncRequestedRef.current) {
-            const sent = service.sttSync?.();
-            if (sent !== false) {
-              sttSyncRequestedRef.current = true;
+    const initConnection = async () => {
+      if (!enabled || !authReady) {
+        setIsConnected(false);
+        await client.disconnect();
+        return;
+      }
+
+      // 이전 연결 정리 후 새 연결
+      await client.disconnect();
+
+      if (isCancelled) return;
+
+      client.connect({
+        onConnected: () => {
+          if (isCancelled) return;
+          setIsConnected(true);
+          try {
+            service.subscribe();
+            if (!sttSyncRequestedRef.current) {
+              const sent = service.sttSync?.();
+              if (sent !== false) {
+                sttSyncRequestedRef.current = true;
+              }
             }
+          } catch (e) {
+            setError(e);
           }
-        } catch (e) {
-          setError(e);
-        }
-      },
-      onDisconnected: () => setIsConnected(false),
-    });
+        },
+        onDisconnected: () => {
+          if (isCancelled) return;
+          setIsConnected(false);
+        },
+      });
+    };
+
+    initConnection();
 
     return () => {
+      isCancelled = true;
       setIsConnected(false);
       service?.unsubscribe?.();
-      void client.disconnect();
+      // cleanup에서는 fire-and-forget (컴포넌트 unmount 지연 방지)
+      client.disconnect();
     };
   }, [enabled, meetingId, authReady]);
 
