@@ -237,6 +237,42 @@ class AudioProcessor {
   getIsRunning() {
     return this.isRunning;
   }
+
+  /**
+   * VAD 임계값 동적 변경 (개발/테스트용)
+   * @param {number} threshold - 새 임계값 (0-100)
+   */
+  setVadThreshold(threshold) {
+    const newThreshold = Math.max(0, Math.min(100, threshold));
+    console.log('[AudioProcessor] VAD threshold changed:', this.vadThreshold, '->', newThreshold);
+    this.vadThreshold = newThreshold;
+  }
+
+  /**
+   * 현재 VAD 임계값 반환
+   * @returns {number}
+   */
+  getVadThreshold() {
+    return this.vadThreshold;
+  }
+
+  /**
+   * VAD holdTime 동적 변경 (개발/테스트용)
+   * @param {number} holdTime - 새 holdTime (ms)
+   */
+  setVadHoldTime(holdTime) {
+    const newHoldTime = Math.max(0, holdTime);
+    console.log('[AudioProcessor] VAD holdTime changed:', this.vadHoldTime, '->', newHoldTime);
+    this.vadHoldTime = newHoldTime;
+  }
+
+  /**
+   * 현재 VAD holdTime 반환
+   * @returns {number}
+   */
+  getVadHoldTime() {
+    return this.vadHoldTime;
+  }
 }
 
 export default AudioProcessor;
