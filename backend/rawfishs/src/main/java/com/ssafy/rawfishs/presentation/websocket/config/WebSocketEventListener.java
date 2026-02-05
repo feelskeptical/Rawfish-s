@@ -25,9 +25,21 @@ import static com.ssafy.rawfishs.presentation.websocket.meeting.dto.MeetingEvent
 public class WebSocketEventListener {
     private final MeetingParticipantStateRepository meetingParticipantStateRepository;
     private final MeetingInfoService meetingInfoService;
+    private final DisconnectionGracePeriodManager gracePeriodManager;
 
     @EventListener
     public void connectHandle(SessionConnectEvent event) {
+        Authentication authentication = (Authentication) event.getUser();
+        Long userId = null;
+
+        if (authentication != null && authentication.getPrincipal() instanceof CustomUserDetails customUserDetails) {
+            userId = customUserDetails.getUserId();
+
+            if (gracePeriodManager.cancelScheduledDisconnection(userId)) { // 재연결 시 예약된 연결 종료 작업 취소
+                log.info("[WebSocket] 사용자 {} 재연결 성공. 연결 종료 처리 취소됨", userId);
+            }
+        }
+
         logEvent(event.getMessage(), "연결");
     }
 
@@ -41,10 +53,12 @@ public class WebSocketEventListener {
         }
 
         if (meetingParticipantStateRepository.existsUserCurrentMeetingKey(userId)) { // 미팅이 존재하는데 disconnect될 경우
-            handleDisconnect(userId);
+            // 즉시 처리하지 않고 30초 유예 기간 후 처리
+            Long finalUserId = userId;
+            gracePeriodManager.scheduleDisconnection(userId, () -> handleDisconnect(finalUserId));
         }
 
-        logEvent(event.getMessage(), "연결 해제");
+        logEvent(event.getMessage(), "연결 해제 (30초 유예)");
     }
 
     private void handleDisconnect(Long userId) {
