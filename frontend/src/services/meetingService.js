@@ -236,8 +236,8 @@ export const meetingService = {
     };
 
     try {
-      // 실제 API 호출 (명세: GET /api/v1/meetings/reports/{meetingId})
-      const response = await apiClient.get(`/meetings/reports/${roomId}`);
+      // 실제 API 호출 (명세: GET /api/v1/meetings/historys/{meetingId}/report)
+      const response = await apiClient.get(`/meetings/historys/${roomId}/report`);
       const data = response.data?.data || response.data;
       
       // API 응답 필드를 컴포넌트가 기대하는 형식으로 변환
