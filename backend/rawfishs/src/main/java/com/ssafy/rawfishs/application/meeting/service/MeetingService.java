@@ -5,6 +5,7 @@ import com.ssafy.rawfishs.application.meeting.dto.MeetingHistoryDto;
 import com.ssafy.rawfishs.application.meeting.dto.MeetingInfoDto;
 import com.ssafy.rawfishs.application.meeting.dto.MeetingJoinDto;
 import com.ssafy.rawfishs.application.meeting.dto.MeetingReportDto;
+import com.ssafy.rawfishs.application.meeting.dto.SttMessagesDto;
 import com.ssafy.rawfishs.common.exception.BusinessException;
 import com.ssafy.rawfishs.common.response.error.ErrorType;
 import com.ssafy.rawfishs.domain.agenda.entity.Agenda;
@@ -21,6 +22,7 @@ import com.ssafy.rawfishs.domain.user.entity.User;
 import com.ssafy.rawfishs.domain.user.repository.UserRepository;
 import com.ssafy.rawfishs.infrastructure.redis.stream.service.OffAgendaSubscriptionService;
 import com.ssafy.rawfishs.infrastructure.redis.stream.service.SttSubscriptionService;
+import com.ssafy.rawfishs.infrastructure.storage.FileStorageClient;
 import com.ssafy.rawfishs.presentation.websocket.util.RedisOperator;
 import io.livekit.server.AccessToken;
 import io.livekit.server.RoomJoin;
@@ -30,11 +32,14 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.client.RestClient;
+import tools.jackson.databind.json.JsonMapper;
 
+import java.io.IOException;
 import java.security.SecureRandom;
 import java.time.Duration;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -59,6 +64,8 @@ public class MeetingService {
     private final OffAgendaSubscriptionService offAgendaSubscriptionService;
     private final MeetingStateRepository meetingStateRepository;
     private final RestClient aiRestClient;
+    private final FileStorageClient fileStorageClient;
+    private final JsonMapper jsonMapper;
 
     @Value("${livekit.api.key}")
     private String liveKitApiKey;
@@ -217,6 +224,7 @@ public class MeetingService {
                         agenda.getActionItem()
                 ))
                 .toList();
+        List<SttMessagesDto.SttMessageDto> scripts = loadScripts(meeting.getScriptUrl());
 
         return new MeetingReportDto.Response(
                 meeting.getTitle(),
@@ -225,8 +233,26 @@ public class MeetingService {
                 meeting.getKeyDecisions(),
                 meetingDurationMinutes,
                 meeting.getParticipantCount(),
-                items
+                items,
+                scripts
         );
+    }
+
+    private List<SttMessagesDto.SttMessageDto> loadScripts(String scriptUrl) {
+        if (scriptUrl == null || scriptUrl.isBlank()) {
+            return List.of();
+        }
+
+        byte[] bytes = fileStorageClient.download(scriptUrl);
+        if (bytes == null || bytes.length == 0) {
+            return List.of();
+        }
+
+        SttMessagesDto.SttMessageDto[] scripts = jsonMapper.readValue(bytes, SttMessagesDto.SttMessageDto[].class);
+        if (scripts == null || scripts.length == 0) {
+            return List.of();
+        }
+        return Arrays.asList(scripts);
     }
 
     private String createToken(String roomName, String participantName) {

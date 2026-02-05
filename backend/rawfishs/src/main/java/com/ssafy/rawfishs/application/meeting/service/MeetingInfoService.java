@@ -187,7 +187,7 @@ public class MeetingInfoService {
         // stt 저장 및 삭제
         List<SttMessagesDto.SttMessageDto> meetingSttHistory = meetingSttRepository.getMeetingSttHistory(meetingId);
         byte[] file = jsonMapper.writeValueAsBytes(meetingSttHistory);
-        String scriptUrl = fileStorageClient.upload("/scripts", file, "meeting" + meetingId);
+        String scriptUrl = fileStorageClient.upload("scripts", file, "meeting" + meetingId);
         meetingSttRepository.deleteMeetingSttHistory(meetingId);
 
         // redis stream 구독 해제

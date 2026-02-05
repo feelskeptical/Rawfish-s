@@ -10,7 +10,8 @@ public class MeetingReportDto {
             String keyDecisions,
             Long meetingDurationMinutes,
             int participantCount,
-            List<ActionItemDetail> actionItems
+            List<ActionItemDetail> actionItems,
+            List<SttMessagesDto.SttMessageDto> scripts
     ) {
     }
 
