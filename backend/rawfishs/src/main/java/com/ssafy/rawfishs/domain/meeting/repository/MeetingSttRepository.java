@@ -32,13 +32,19 @@ public class MeetingSttRepository {
                 .map((entry)->{
                     Map<Object, Object> value = entry.getValue();
 
-                    Long userId = Long.parseLong((String) value.get("userId"));
+                    String userId = (String) value.get("userId");
                     String stt = value.get("stt").toString();
                     long relativeTime = Long.parseLong((String) value.get("relativeTime"));
                     String spokenAt = getSpokenAt(relativeTime);
 
                     // 위 데이터로부터 필요한 추가 데이터
-                    String nickname = meetingParticipantStateRepository.getMeetingParticipantInfo(meetingId, userId, "nickname");
+                    Long parsedUserId = null;
+                    if (userId != null && userId.matches("\\d+")) {
+                        parsedUserId = Long.parseLong(userId);
+                    }
+
+                    String nickname = parsedUserId != null? meetingParticipantStateRepository.getMeetingParticipantInfo(meetingId, parsedUserId, "nickname") : userId;
+
                     return SttMessagesDto.SttMessageDto.of(nickname, stt, spokenAt);
                 })
                 .toList();

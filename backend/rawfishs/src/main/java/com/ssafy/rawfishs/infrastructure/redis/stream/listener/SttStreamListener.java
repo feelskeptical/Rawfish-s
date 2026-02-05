@@ -35,7 +35,13 @@ public class SttStreamListener implements StreamListener<String, MapRecord<Strin
 
         MeetingSttDto meetingSttDto = objectMapper.convertValue(message.getValue(), MeetingSttDto.class);
         String spokenAt = getSpokenAt(Long.parseLong(meetingSttDto.relativeTime()));
-        String name = meetingParticipantStateRepository.getMeetingParticipantInfo(meetingId, meetingSttDto.userId(), "nickname");
+
+        Long parsedUserId = null;
+        if (meetingSttDto.userId() != null && meetingSttDto.userId().matches("\\d+")) {
+            parsedUserId = Long.parseLong(meetingSttDto.userId());
+        }
+
+        String name = parsedUserId != null? meetingParticipantStateRepository.getMeetingParticipantInfo(meetingId, parsedUserId, "nickname") : meetingSttDto.userId();
 
         log.info("[STT] meetingId={}, entryId={}, nickname={}, stt={}", meetingId, message.getId(), name, meetingSttDto.stt());
 
