@@ -389,10 +389,11 @@ export const useMeetingSocket = ({
     let isCancelled = false;
     let retryCount = 0;
     let retryTimeoutId = null;
-    let wasConnectedOnce = false; // 연결 성공 여부 추적
+    let connectedAt = 0; // 연결 성공 시각
 
     const MAX_RETRIES = 3;
     const RETRY_DELAY_MS = 1000; // 1초
+    const MIN_STABLE_CONNECTION_MS = 3000; // 3초 이상 유지되어야 안정적 연결로 간주
 
     const attemptConnect = () => {
       if (isCancelled) return;
@@ -400,8 +401,7 @@ export const useMeetingSocket = ({
       client.connect({
         onConnected: () => {
           if (isCancelled) return;
-          wasConnectedOnce = true;
-          retryCount = 0; // 성공하면 재시도 카운터 리셋
+          connectedAt = Date.now();
           setIsConnected(true);
           try {
             service.subscribe();
@@ -419,18 +419,20 @@ export const useMeetingSocket = ({
           if (isCancelled) return;
           setIsConnected(false);
 
-          // ✅ 연결 성공 전에 끊긴 경우 = 연결 실패 (1002 에러 등)
+          // ✅ 연결이 3초 이내에 끊긴 경우 = 연결 실패 (1002 에러 등)
           // 백엔드 세션 정리 대기 후 재시도
-          if (!wasConnectedOnce && retryCount < MAX_RETRIES && enabled && authReady) {
-            retryCount++;
-            console.log(`[useMeetingSocket] Connection failed, retrying... (${retryCount}/${MAX_RETRIES})`);
-            retryTimeoutId = setTimeout(attemptConnect, RETRY_DELAY_MS);
-          }
+          const connectionDuration = connectedAt ? Date.now() - connectedAt : 0;
+          const wasUnstableConnection = connectedAt === 0 || connectionDuration < MIN_STABLE_CONNECTION_MS;
 
-          // 재시도 후에도 실패하면 wasConnectedOnce 리셋 (다음 시도를 위해)
-          if (retryCount >= MAX_RETRIES) {
-            wasConnectedOnce = false;
+          if (wasUnstableConnection && retryCount < MAX_RETRIES && enabled && authReady) {
+            retryCount++;
+            console.log(`[useMeetingSocket] Connection unstable (${connectionDuration}ms), retrying... (${retryCount}/${MAX_RETRIES})`);
+            retryTimeoutId = setTimeout(attemptConnect, RETRY_DELAY_MS);
+          } else if (retryCount >= MAX_RETRIES) {
+            // 재시도 후에도 실패하면 리셋 (다음 시도를 위해)
+            connectedAt = 0;
             retryCount = 0;
+            console.log(`[useMeetingSocket] Max retries reached, giving up`);
           }
         },
       });
@@ -450,7 +452,7 @@ export const useMeetingSocket = ({
 
       // 재시도 상태 리셋
       retryCount = 0;
-      wasConnectedOnce = false;
+      connectedAt = 0;
 
       attemptConnect();
     };
