@@ -11,6 +11,7 @@ import com.ssafy.rawfishs.presentation.websocket.meeting.dto.MeetingDto;
 import com.ssafy.rawfishs.presentation.websocket.util.JsonConverter;
 import com.ssafy.rawfishs.presentation.websocket.util.RedisOperator;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.messaging.simp.SimpMessageSendingOperations;
 import org.springframework.stereotype.Service;
 
@@ -22,6 +23,7 @@ import java.util.Map;
 import static com.ssafy.rawfishs.presentation.websocket.constants.WebSocketConstants.MEETING_PRIVATE_CHANNEL;
 import static com.ssafy.rawfishs.presentation.websocket.constants.WebSocketConstants.MEETING_PUBLIC_CHANNEL;
 
+@Slf4j
 @RequiredArgsConstructor
 @Service
 public class AgendaService {
@@ -46,7 +48,7 @@ public class AgendaService {
         // agenda 목록에 먼저 저장해서 key 값을 얻는다.
         Long agendaId = agendaStateRepository.saveAgendas(meetingId, requestPayload.sortOrder());
         // 해당 agenda에 대한 정보 저장
-        agendaStateRepository.saveAgenda(meetingId, agendaId, requestPayload.toMap());
+        agendaStateRepository.saveAgenda(meetingId, agendaId, requestPayload.toMap(agendaId.toString()));
 
         List<AgendasDto.AgendaDto> agendasDto = agendaStateRepository.getAgendas(meetingId);
         AgendasDto.Response payload = AgendasDto.Response.of(agendasDto);
