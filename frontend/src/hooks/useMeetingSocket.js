@@ -387,22 +387,21 @@ export const useMeetingSocket = ({
     if (!client || !service) return;
 
     let isCancelled = false;
+    let retryCount = 0;
+    let retryTimeoutId = null;
+    let wasConnectedOnce = false; // 연결 성공 여부 추적
 
-    const initConnection = async () => {
-      if (!enabled || !authReady) {
-        setIsConnected(false);
-        await client.disconnect();
-        return;
-      }
+    const MAX_RETRIES = 3;
+    const RETRY_DELAY_MS = 1000; // 1초
 
-      // 이전 연결 정리 후 새 연결
-      await client.disconnect();
-
+    const attemptConnect = () => {
       if (isCancelled) return;
 
       client.connect({
         onConnected: () => {
           if (isCancelled) return;
+          wasConnectedOnce = true;
+          retryCount = 0; // 성공하면 재시도 카운터 리셋
           setIsConnected(true);
           try {
             service.subscribe();
@@ -419,15 +418,68 @@ export const useMeetingSocket = ({
         onDisconnected: () => {
           if (isCancelled) return;
           setIsConnected(false);
+
+          // ✅ 연결 성공 전에 끊긴 경우 = 연결 실패 (1002 에러 등)
+          // 백엔드 세션 정리 대기 후 재시도
+          if (!wasConnectedOnce && retryCount < MAX_RETRIES && enabled && authReady) {
+            retryCount++;
+            console.log(`[useMeetingSocket] Connection failed, retrying... (${retryCount}/${MAX_RETRIES})`);
+            retryTimeoutId = setTimeout(attemptConnect, RETRY_DELAY_MS);
+          }
+
+          // 재시도 후에도 실패하면 wasConnectedOnce 리셋 (다음 시도를 위해)
+          if (retryCount >= MAX_RETRIES) {
+            wasConnectedOnce = false;
+            retryCount = 0;
+          }
         },
       });
     };
+
+    const initConnection = async () => {
+      if (!enabled || !authReady) {
+        setIsConnected(false);
+        await client.disconnect();
+        return;
+      }
+
+      // 이전 연결 정리 후 새 연결
+      await client.disconnect();
+
+      if (isCancelled) return;
+
+      // 재시도 상태 리셋
+      retryCount = 0;
+      wasConnectedOnce = false;
+
+      attemptConnect();
+    };
+
+    // ✅ 페이지 새로고침/종료 시 명시적으로 연결 해제
+    // 백엔드에서 이전 세션 정리 전에 새 연결이 들어오는 것을 방지
+    const handleBeforeUnload = () => {
+      service?.unsubscribe?.();
+      // sync disconnect (deactivate는 내부적으로 sync 처리됨)
+      if (client?.client?.connected) {
+        try {
+          client.client.deactivate();
+        } catch {
+          // ignore
+        }
+      }
+    };
+
+    window.addEventListener("beforeunload", handleBeforeUnload);
 
     initConnection();
 
     return () => {
       isCancelled = true;
+      if (retryTimeoutId) {
+        clearTimeout(retryTimeoutId);
+      }
       setIsConnected(false);
+      window.removeEventListener("beforeunload", handleBeforeUnload);
       service?.unsubscribe?.();
       // cleanup에서는 fire-and-forget (컴포넌트 unmount 지연 방지)
       client.disconnect();
