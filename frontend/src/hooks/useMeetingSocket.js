@@ -105,6 +105,7 @@ export const useMeetingSocket = ({
   const [queueUsers, setQueueUsers] = useState([]);
   const [agendas, setAgendas] = useState([]);
   const [sttItems, setSttItems] = useState([]);
+  const [meetingInfo, setMeetingInfo] = useState(null);
   const [timerState, setTimerState] = useState(EMPTY_TIMER_STATE);
   const [offAgenda, setOffAgenda] = useState(EMPTY_OFF_AGENDA_STATE);
   const [authToken, setAuthToken] = useState(null);
@@ -220,6 +221,7 @@ export const useMeetingSocket = ({
     if (!enabled) {
       setAuthReady(false);
       setAuthToken(null);
+      setMeetingInfo(null);
       timerEventIdRef.current = 0;
       timerOffsetRef.current = 0;
       setTimerState(EMPTY_TIMER_STATE);
@@ -326,6 +328,7 @@ export const useMeetingSocket = ({
       onSttLive: (item) => setSttItems((prev) => appendSttItem(prev, item)),
       onSttSync: (items) => setSttItems((prev) => mergeSttItems(prev, items)),
       onTimer: applyTimerEvent,
+      onMeetingInfo: (info) => setMeetingInfo(info),
       onOffAgenda: (payload) => {
         offAgendaEventIdRef.current += 1;
         setOffAgenda({
@@ -344,6 +347,7 @@ export const useMeetingSocket = ({
     lastMeetingIdRef.current = meetingId;
     sttSyncRequestedRef.current = false;
     setSttItems([]);
+    setMeetingInfo(null);
     timerEventIdRef.current = 0;
     timerOffsetRef.current = 0;
     setTimerState(EMPTY_TIMER_STATE);
@@ -460,6 +464,11 @@ export const useMeetingSocket = ({
     return serviceRef.current?.sttSync?.();
   }, [enabled]);
 
+  const meetingInfoSync = useCallback(() => {
+    if (!enabled) return false;
+    return serviceRef.current?.meetingInfoSync?.();
+  }, [enabled]);
+
   const timerStart = useCallback(
     (durationSeconds) => {
       if (!enabled) return false;
@@ -488,6 +497,7 @@ export const useMeetingSocket = ({
   const effectiveQueueUsers = enabled ? queueUsers : [];
   const effectiveAgendas = enabled ? agendas : [];
   const effectiveSttItems = enabled ? sttItems : [];
+  const effectiveMeetingInfo = enabled ? meetingInfo : null;
   const effectiveTimerState = enabled ? timerState : EMPTY_TIMER_STATE;
   const effectiveOffAgenda = enabled ? offAgenda : EMPTY_OFF_AGENDA_STATE;
 
@@ -497,6 +507,7 @@ export const useMeetingSocket = ({
     queueUsers: effectiveQueueUsers,
     agendas: effectiveAgendas,
     sttItems: effectiveSttItems,
+    meetingInfo: effectiveMeetingInfo,
     timer: effectiveTimerState,
     offAgenda: effectiveOffAgenda,
     enqueue,
@@ -509,6 +520,7 @@ export const useMeetingSocket = ({
     agendaCheck,
     agendaReorder,
     sttSync,
+    meetingInfoSync,
     timerStart,
     timerSync,
     timerEnd,
