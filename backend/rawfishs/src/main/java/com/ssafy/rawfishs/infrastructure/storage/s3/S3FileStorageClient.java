@@ -39,7 +39,7 @@ public class S3FileStorageClient implements FileStorageClient {
 
             return filePath;
         } catch (Exception e) {
-            log.error("Failed to upload file to S3.", e);
+            log.error("파일을 S3에 업로드 할 수 없습니다.", e);
             throw new BusinessException(ErrorType.FILE_UPLOAD_FAILED);
         }
     }
@@ -63,11 +63,11 @@ public class S3FileStorageClient implements FileStorageClient {
                 return s3Client.getObjectAsBytes(request -> request.bucket(bucketName).key(keyWithLeadingSlash))
                         .asByteArray();
             } catch (Exception ex) {
-                log.error("Failed to download file from S3.", ex);
+                log.error("파일을 S3에서 다운로드 할 수 없습니다.", ex);
                 throw new BusinessException(ErrorType.FILE_DOWNLOAD_FAILED);
             }
         } catch (Exception e) {
-            log.error("Failed to download file from S3.", e);
+            log.error("파일을 S3에서 다운로드 할 수 없습니다.", e);
             throw new BusinessException(ErrorType.FILE_DOWNLOAD_FAILED);
         }
     }

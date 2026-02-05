@@ -95,7 +95,7 @@ public class MeetingInfoService {
     public void leaveMeeting(Long meetingId, MeetingDto.Request request, Long userId) {
         String userType = meetingParticipantStateRepository.getMeetingParticipantInfo(meetingId, userId, "userType");
 
-        //if(?��?) db ?�??
+        //if(유저) db 저장
         if (USER.name().equals(userType)) {
             MeetingInfoDto.ParticipantInfo meetingParticipantInfo = meetingParticipantStateRepository.getMeetingParticipant(meetingId, userId);
 
@@ -114,18 +114,18 @@ public class MeetingInfoService {
             meetingParticipantRepository.save(meetingParticipant);
         }
 
-        //?�디????��
-        // 1. 발언 ?�기열 ??��
+        //레디스 삭제
+        // 1. 발언 대기열 삭제
         if (meetingQueueRepository.existsByMeetingIdAndUserId(meetingId, userId)) {
             meetingQueueRepository.deleteMeetingQueue(meetingId, userId);
         }
 
-        // 2. ?�의 참�???관????��
+        // 2. 회의 참가자 관련 삭제
         meetingParticipantStateRepository.deleteUserCurrentMeeting(userId);
         meetingParticipantStateRepository.deleteMeetingUser(meetingId, userId);
         meetingParticipantStateRepository.deleteMeetingParticipants(meetingId, userId);
 
-        // ?�답 구성
+        // 응답 구성
         List<MeetingInfoDto.ParticipantInfo> meetingParticipants = meetingParticipantStateRepository.getMeetingParticipants(meetingId);
         List<MeetingQueueDto.QueueUserDto> meetingQueueUsers = meetingQueueRepository.getMeetingQueueUsers(meetingId);
 
