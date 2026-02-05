@@ -129,6 +129,7 @@ export const useMeetingSocket = ({
     const serverStartAtMs = parseTimerTime(payload?.serverStartAt);
 
     setTimerState((prev) => {
+      const effectiveDurationSeconds = durationSeconds || prev.durationSeconds;
       const nextServerNowMs = serverNowMs ?? prev.serverNow;
       const nextServerStartAtMs =
         serverStartAtMs ??
@@ -154,19 +155,28 @@ export const useMeetingSocket = ({
         nextServerNowMs ?? Date.now() + timerOffsetRef.current;
       const remainingSeconds = active
         ? getRemainingSeconds({
-            durationSeconds: durationSeconds || prev.durationSeconds,
+            durationSeconds: effectiveDurationSeconds,
             serverStartAtMs: nextServerStartAtMs,
             serverNowMs: effectiveServerNowMs,
           })
         : 0;
 
       timerEventIdRef.current += 1;
+      const shouldAutoEnd =
+        active &&
+        effectiveDurationSeconds > 0 &&
+        nextServerStartAtMs != null &&
+        remainingSeconds === 0;
+      const nextActive = shouldAutoEnd ? false : active;
+      const nextEventType = shouldAutoEnd
+        ? MEETING_EVENT.TIMER_END
+        : eventType;
       return {
-        eventType,
+        eventType: nextEventType,
         eventId: timerEventIdRef.current,
-        active,
-        durationSeconds: durationSeconds || prev.durationSeconds,
-        remainingSeconds,
+        active: nextActive,
+        durationSeconds: effectiveDurationSeconds,
+        remainingSeconds: shouldAutoEnd ? 0 : remainingSeconds,
         serverNow: nextServerNowMs,
         serverStartAt: nextServerStartAtMs,
       };
