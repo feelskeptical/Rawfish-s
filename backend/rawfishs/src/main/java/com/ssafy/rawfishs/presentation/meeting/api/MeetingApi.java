@@ -72,18 +72,6 @@ public interface MeetingApi {
             @AuthenticationPrincipal CustomUserDetails userDetails
     );
 
-    @Operation(summary = "회의 직후 리포트 조회", description = "AI 서버의 회의 요약/결정사항/액션아이템 결과를 반환")
-    @ApiResponse(responseCode = "200", description = "회의 리포트 조회 성공",
-            content = @Content(
-                    mediaType = MediaType.APPLICATION_JSON_VALUE,
-                    schema = @Schema(implementation = MeetingReportDto.Response.class)
-            )
-    )
-    @GetMapping("/reports/{meetingId}")
-    ResponseEntity<?> getMeetingReport(
-            @PathVariable("meetingId") Long meetingId
-    );
-
     @Operation(summary = "회의 리포트 조회(저장본)", description = "DB에 저장된 회의 리포트를 반환")
     @ApiResponse(responseCode = "200", description = "회의 리포트 조회 성공",
             content = @Content(
