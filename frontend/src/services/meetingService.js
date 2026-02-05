@@ -249,6 +249,7 @@ export const meetingService = {
           ? `${Math.floor(data.meetingDurationMinutes / 60)}시간 ${data.meetingDurationMinutes % 60}분`.replace('0시간 ', '').replace(' 0분', '')
           : '0분',
         participants: data.participantCount || 0,
+        agendas: data.actionItems || [],
       };
     } catch (error) {
       console.warn('회의 리포트 API 실패, 목업 데이터 사용:', error.message);
