@@ -245,9 +245,8 @@ export const meetingService = {
         ...data,
         roomId: roomId,
         title: data.meetingTitle || '알 수 없는 회의',
-        // TODO: durationMinutes는 현재 API 명세에 없음 - 백엔드에 추가 요청 필요
-        duration: data.durationMinutes 
-          ? `${Math.floor(data.durationMinutes / 60)}시간 ${data.durationMinutes % 60}분`.replace('0시간 ', '').replace(' 0분', '')
+        duration: data.meetingDurationMinutes 
+          ? `${Math.floor(data.meetingDurationMinutes / 60)}시간 ${data.meetingDurationMinutes % 60}분`.replace('0시간 ', '').replace(' 0분', '')
           : '0분',
         participants: data.participantCount || 0,
       };
