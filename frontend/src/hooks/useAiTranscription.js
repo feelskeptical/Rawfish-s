@@ -196,10 +196,15 @@ export const useAiTranscription = ({
     };
   }, [enabled, aiServerUrl, speakerId, meetingId, audioTrack]);
 
+  // 개발용: AudioProcessor 접근 (VAD 설정 변경 등)
+  const getProcessor = useCallback(() => processorRef.current, []);
+
   return {
     isConnected,
     error,
-    clearError
+    clearError,
+    // 개발/테스트용 - 나중에 제거 가능
+    getProcessor,
   };
 };
 
