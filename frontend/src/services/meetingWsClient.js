@@ -47,6 +47,11 @@ export class MeetingWsClient {
     this._lastErrorAt = 0;
     this._lastErrorKey = "";
     this._ERROR_THROTTLE_MS = 1500;
+
+    // Race condition 방지용
+    this._disconnecting = false;
+    this._disconnectPromise = null;
+    this._connectAborted = false;
   }
 
   _emitError(err, meta) {
@@ -90,7 +95,22 @@ export class MeetingWsClient {
     }
   }
 
-  connect({ onConnected, onDisconnected }) {
+  async connect({ onConnected, onDisconnected }) {
+    // ✅ 이전 disconnect가 진행 중이면 완료될 때까지 대기
+    if (this._disconnecting && this._disconnectPromise) {
+      try {
+        await this._disconnectPromise;
+      } catch {
+        // ignore
+      }
+    }
+
+    // ✅ 연결이 중단되었으면 종료
+    if (this._connectAborted) {
+      this._connectAborted = false;
+      return;
+    }
+
     // ✅ wsBaseUrl 자체가 없으면 연결 시도 금지
     if (!this.wsBaseUrl) {
       this._emitError(new Error("wsBaseUrl is empty"), {
@@ -123,7 +143,7 @@ export class MeetingWsClient {
     try {
       if (this.client) {
         // deactivate는 비동기지만, 여기선 "남아있는 reconnect 루프를 끊는다"가 목적
-        this.client.deactivate();
+        await this.client.deactivate();
       }
     } catch (e) {
       this._emitError(e, { step: "connect:cleanupPrevious", sockjsUrl });
@@ -272,33 +292,48 @@ export class MeetingWsClient {
   }
 
   async disconnect() {
+    // ✅ 이미 disconnect 중이면 기존 Promise 반환
+    if (this._disconnecting) {
+      return this._disconnectPromise;
+    }
+
     const client = this.client;
-    if (!client) return;
+    if (!client) return Promise.resolve();
 
-    // ✅ 먼저 상태를 내려두고
-    this.client = null;
-    this.isConnected = false;
-    this.isActivating = false;
+    this._disconnecting = true;
+    this._connectAborted = true;
 
-    // ✅ 구독 정리 (unsubscribe 실패해도 계속 진행)
-    try {
-      for (const [, sub] of this.subscriptions.entries()) {
-        try {
-          sub?.unsubscribe?.();
-        } catch (e) {
-          this._emitError(e, { step: "disconnect:unsubscribe" });
+    this._disconnectPromise = (async () => {
+      // ✅ 먼저 상태를 내려두고
+      this.client = null;
+      this.isConnected = false;
+      this.isActivating = false;
+
+      // ✅ 구독 정리 (unsubscribe 실패해도 계속 진행)
+      try {
+        for (const [, sub] of this.subscriptions.entries()) {
+          try {
+            sub?.unsubscribe?.();
+          } catch (e) {
+            this._emitError(e, { step: "disconnect:unsubscribe" });
+          }
         }
+      } finally {
+        this.subscriptions.clear();
       }
-    } finally {
-      this.subscriptions.clear();
-    }
 
-    // ✅ deactivate는 반드시 await (재연결 루프 확실히 끊기)
-    try {
-      await client.deactivate();
-    } catch (e) {
-      this._emitError(e, { step: "disconnect:deactivate" });
-    }
+      // ✅ deactivate는 반드시 await (재연결 루프 확실히 끊기)
+      try {
+        await client.deactivate();
+      } catch (e) {
+        this._emitError(e, { step: "disconnect:deactivate" });
+      }
+
+      this._disconnecting = false;
+      this._disconnectPromise = null;
+    })();
+
+    return this._disconnectPromise;
   }
 
   subscribe(topic, callback) {
