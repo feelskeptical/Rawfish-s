@@ -118,6 +118,14 @@ class LiveKitService {
 
       const tracks = [];
 
+      // 이전에 저장된 효과 상태 저장 (재연결 시 복원용)
+      const wasBlurEnabled = this.isBlurEnabled;
+      const currentVirtualBg = this.currentVirtualBg;
+
+      // 프로세서 인스턴스 초기화 (새 트랙에서 새로 생성해야 함)
+      this.blurProcessor = null;
+      this.virtualBgProcessor = null;
+
       // Always create video track (mute if disabled) for faster participant detection
       try {
         const videoTrack = await createLocalVideoTrack({
@@ -161,6 +169,17 @@ class LiveKitService {
       // Publish tracks
       for (const track of tracks) {
         await this.room.localParticipant.publishTrack(track);
+      }
+
+      // 이전에 적용되어 있던 효과 다시 적용 (재연결 시)
+      if (this.localVideoTrack && videoEnabled) {
+        if (currentVirtualBg) {
+          console.log('🔄 Re-applying virtual background after track creation');
+          await this.setVirtualBackground(currentVirtualBg);
+        } else if (wasBlurEnabled) {
+          console.log('🔄 Re-applying blur after track creation');
+          await this.toggleBackgroundBlur(true);
+        }
       }
 
       return {
@@ -227,6 +246,14 @@ class LiveKitService {
 
       if (enabled) {
         if (!this.localVideoTrack) {
+          // 이전에 적용되어 있던 효과 저장
+          const wasBlurEnabled = this.isBlurEnabled;
+          const currentVirtualBg = this.currentVirtualBg;
+
+          // 프로세서 인스턴스 초기화 (새 트랙에서 새로 생성해야 함)
+          this.blurProcessor = null;
+          this.virtualBgProcessor = null;
+
           // Create new video track
           const videoTrack = await createLocalVideoTrack({
             deviceId: deviceId,
@@ -234,17 +261,39 @@ class LiveKitService {
           });
           this.localVideoTrack = videoTrack;
           await this.room.localParticipant.publishTrack(videoTrack);
+
+          // 이전에 적용되어 있던 효과 다시 적용
+          if (currentVirtualBg) {
+            console.log('🔄 Re-applying virtual background after camera enable');
+            await this.setVirtualBackground(currentVirtualBg);
+          } else if (wasBlurEnabled) {
+            console.log('🔄 Re-applying blur after camera enable');
+            await this.toggleBackgroundBlur(true);
+          }
         } else {
           // Unmute existing track
           await this.localVideoTrack.unmute();
         }
       } else {
         if (this.localVideoTrack) {
+          // 프로세서 정리 (트랙 종료 전에 정리해야 함)
+          if (this.localVideoTrack.getProcessor()) {
+            try {
+              await this.localVideoTrack.stopProcessor();
+            } catch (e) {
+              console.log('Processor cleanup warning:', e.message);
+            }
+          }
+
           // Mute and stop the track to turn off hardware light
           await this.localVideoTrack.mute();
           this.localVideoTrack.stop();
           await this.room.localParticipant.unpublishTrack(this.localVideoTrack);
           this.localVideoTrack = null;
+
+          // 프로세서 인스턴스 초기화 (isBlurEnabled, currentVirtualBg는 유지)
+          this.blurProcessor = null;
+          this.virtualBgProcessor = null;
         }
       }
     } catch (error) {
@@ -459,6 +508,23 @@ class LiveKitService {
         return;
       }
 
+      // 현재 적용된 효과 저장
+      const wasBlurEnabled = this.isBlurEnabled;
+      const currentVirtualBg = this.currentVirtualBg;
+
+      // 기존 프로세서 정리 (트랙 전환 전에 정리해야 함)
+      if (this.localVideoTrack.getProcessor()) {
+        try {
+          await this.localVideoTrack.stopProcessor();
+        } catch (e) {
+          console.log('Processor cleanup warning:', e.message);
+        }
+      }
+
+      // 프로세서 인스턴스 초기화 (새 트랙에서 새로 생성해야 함)
+      this.blurProcessor = null;
+      this.virtualBgProcessor = null;
+
       // 새 트랙 생성
       const newVideoTrack = await createLocalVideoTrack({
         deviceId: deviceId,
@@ -474,6 +540,15 @@ class LiveKitService {
       await this.room.localParticipant.publishTrack(newVideoTrack);
 
       console.log('✅ Switched to video device:', deviceId);
+
+      // 이전에 적용되어 있던 효과 다시 적용
+      if (currentVirtualBg) {
+        console.log('🔄 Re-applying virtual background after device switch');
+        await this.setVirtualBackground(currentVirtualBg);
+      } else if (wasBlurEnabled) {
+        console.log('🔄 Re-applying blur after device switch');
+        await this.toggleBackgroundBlur(true);
+      }
     } catch (error) {
       console.error('❌ Error switching video device:', error);
       throw error;
@@ -611,6 +686,10 @@ class LiveKitService {
       if (needCameraRestore) {
         console.log('🔄 Camera track needs restore (state:', videoTrackState, ')');
 
+        // 이전에 적용되어 있던 효과 저장
+        const wasBlurEnabled = this.isBlurEnabled;
+        const currentVirtualBg = this.currentVirtualBg;
+
         // 기존 트랙이 ended 상태면 먼저 정리
         if (videoTrackState === 'ended') {
           console.log('  - Cleaning up ended camera track');
@@ -623,6 +702,10 @@ class LiveKitService {
           this.localVideoTrack = null;
         }
 
+        // 프로세서 인스턴스 초기화
+        this.blurProcessor = null;
+        this.virtualBgProcessor = null;
+
         // 새 카메라 트랙 생성 및 publish
         console.log('  - Creating new camera track');
         const videoTrack = await createLocalVideoTrack({
@@ -631,6 +714,15 @@ class LiveKitService {
         this.localVideoTrack = videoTrack;
         await localParticipant.publishTrack(videoTrack);
         console.log('✅ Camera restored with new track');
+
+        // 이전에 적용되어 있던 효과 다시 적용
+        if (currentVirtualBg) {
+          console.log('🔄 Re-applying virtual background after camera restore');
+          await this.setVirtualBackground(currentVirtualBg);
+        } else if (wasBlurEnabled) {
+          console.log('🔄 Re-applying blur after camera restore');
+          await this.toggleBackgroundBlur(true);
+        }
       }
 
       // 마이크 트랙이 ended 상태이거나 없으면 다시 생성
