@@ -11,7 +11,7 @@ const DEBUG_MODE = import.meta.env.MODE === 'development' && true; // Set to tru
  *
  * Supports both legacy OpenVidu (streamManager) and new LiveKit (SID-based lookup)
  */
-const ParticipantVideoCard = ({ participant, compact = false }) => {
+const ParticipantVideoCard = ({ participant, compact = false, mirrorEnabled = true }) => {
   const theme = useTheme();
   const videoRef = useRef(null);
   const audioRef = useRef(null);
@@ -210,6 +210,7 @@ const ParticipantVideoCard = ({ participant, compact = false }) => {
           height: '100%',
           objectFit: 'cover',
           display: participant.isCameraOn ? 'block' : 'none',
+          transform: participant.isLocal && mirrorEnabled ? 'scaleX(-1)' : 'none',
         }}
       />
 

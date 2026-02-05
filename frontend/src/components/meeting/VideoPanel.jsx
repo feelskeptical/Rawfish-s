@@ -14,6 +14,7 @@ const VideoPanel = ({
   participants,
   isScreenSharing = false,
   screenSharerId = null,
+  mirrorEnabled = true,
 }) => {
   const theme = useTheme();
   const screenVideoRef = useRef(null);
@@ -146,6 +147,7 @@ const VideoPanel = ({
               key={participant.id}
               participant={participant}
               compact
+              mirrorEnabled={mirrorEnabled}
             />
           ))}
         </Box>
@@ -200,6 +202,7 @@ const VideoPanel = ({
             <ParticipantVideoCard
               key={participant.id}
               participant={participant}
+              mirrorEnabled={mirrorEnabled}
             />
           ))}
         </Box>

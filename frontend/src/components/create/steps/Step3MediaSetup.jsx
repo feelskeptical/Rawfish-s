@@ -51,9 +51,9 @@ const Step3MediaSetup = ({
 
   React.useEffect(() => {
     if (onMediaChange) {
-      onMediaChange(videoEnabled, audioEnabled);
+      onMediaChange(videoEnabled, audioEnabled, selectedDevices);
     }
-  }, [videoEnabled, audioEnabled, onMediaChange]);
+  }, [videoEnabled, audioEnabled, selectedDevices, onMediaChange]);
 
   React.useEffect(() => {
     if (onLoadingChange) {

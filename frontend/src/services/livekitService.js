@@ -7,6 +7,7 @@ import {
   createLocalVideoTrack,
   createLocalAudioTrack,
 } from 'livekit-client';
+import { BackgroundBlur, VirtualBackground } from '@livekit/track-processors';
 import { getTurnCredentials } from './turnService';
 
 const DEBUG_MODE = import.meta.env.MODE === 'development' && false; // Set to true to enable debug logs
@@ -18,6 +19,10 @@ class LiveKitService {
     this.localAudioTrack = null;
     this.localScreenTrack = null; // 화면 공유 트랙
     this.participants = new Map(); // Store raw participant instances here
+    this.blurProcessor = null; // Background blur processor
+    this.isBlurEnabled = false;
+    this.virtualBgProcessor = null; // Virtual background processor
+    this.currentVirtualBg = null; // Current virtual background image URL
   }
 
   /**
@@ -249,6 +254,156 @@ class LiveKitService {
   }
 
   /**
+   * Toggle background blur on/off
+   * @param {boolean} enabled - Enable/disable background blur
+   * @returns {Promise<boolean>} - Returns true if successful
+   */
+  async toggleBackgroundBlur(enabled) {
+    try {
+      if (!this.localVideoTrack) {
+        console.log('No video track available for blur');
+        this.isBlurEnabled = enabled; // Store for later when track is created
+        return false;
+      }
+
+      if (enabled) {
+        // Create blur processor if not exists
+        if (!this.blurProcessor) {
+          this.blurProcessor = BackgroundBlur(25); // Blur radius 25 (higher = more blur)
+        }
+
+        // Apply processor to video track
+        await this.localVideoTrack.setProcessor(this.blurProcessor);
+        this.isBlurEnabled = true;
+        console.log('✅ Background blur enabled');
+      } else {
+        // Remove processor from video track
+        if (this.localVideoTrack.getProcessor()) {
+          await this.localVideoTrack.stopProcessor();
+        }
+        this.isBlurEnabled = false;
+        console.log('✅ Background blur disabled');
+      }
+
+      return true;
+    } catch (error) {
+      console.error('❌ Error toggling background blur:', error);
+      // If WebGL is not supported or other error, disable blur
+      this.isBlurEnabled = false;
+      throw error;
+    }
+  }
+
+  /**
+   * Check if background blur is enabled
+   * @returns {boolean}
+   */
+  isBackgroundBlurEnabled() {
+    return this.isBlurEnabled;
+  }
+
+  /**
+   * Load image and convert to Base64 Data URL
+   * This avoids CORS issues when the library tries to reload the image internally
+   * @param {string} url - Image URL
+   * @returns {Promise<string>} - Base64 Data URL
+   */
+  async loadImageAsDataUrl(url) {
+    return new Promise((resolve, reject) => {
+      const img = new Image();
+      img.crossOrigin = 'anonymous';
+
+      img.onload = () => {
+        try {
+          // Draw image to canvas and convert to Data URL
+          const canvas = document.createElement('canvas');
+          canvas.width = img.width;
+          canvas.height = img.height;
+          const ctx = canvas.getContext('2d');
+          ctx.drawImage(img, 0, 0);
+          const dataUrl = canvas.toDataURL('image/png');
+          console.log('🖼️ Image converted to DataURL:', url, img.width, 'x', img.height);
+          resolve(dataUrl);
+        } catch (e) {
+          console.error('❌ Canvas conversion error:', e);
+          reject(new Error(`Failed to convert image: ${url}`));
+        }
+      };
+
+      img.onerror = (e) => {
+        console.error('❌ Image load error:', url, e);
+        reject(new Error(`Failed to load image: ${url}`));
+      };
+
+      // Convert relative URL to absolute URL
+      const absoluteUrl = url.startsWith('http') || url.startsWith('blob:') || url.startsWith('data:')
+        ? url
+        : `${window.location.origin}${url}`;
+
+      img.src = absoluteUrl;
+    });
+  }
+
+  /**
+   * Set virtual background image
+   * @param {string|null} imageUrl - Image URL or null to disable
+   * @returns {Promise<boolean>} - Returns true if successful
+   */
+  async setVirtualBackground(imageUrl) {
+    try {
+      if (!this.localVideoTrack) {
+        console.log('No video track available for virtual background');
+        this.currentVirtualBg = imageUrl;
+        return false;
+      }
+
+      // If disabling virtual background
+      if (!imageUrl) {
+        if (this.localVideoTrack.getProcessor()) {
+          await this.localVideoTrack.stopProcessor();
+        }
+        this.currentVirtualBg = null;
+        this.virtualBgProcessor = null;
+        console.log('✅ Virtual background disabled');
+        return true;
+      }
+
+      console.log('🖼️ Setting virtual background:', imageUrl);
+
+      // Convert image to Base64 Data URL to avoid CORS issues
+      const dataUrl = await this.loadImageAsDataUrl(imageUrl);
+
+      // Remove any existing processor first
+      if (this.localVideoTrack.getProcessor()) {
+        await this.localVideoTrack.stopProcessor();
+      }
+
+      // Create virtual background processor with Data URL
+      this.virtualBgProcessor = VirtualBackground(dataUrl);
+
+      // Apply virtual background processor
+      await this.localVideoTrack.setProcessor(this.virtualBgProcessor);
+      this.currentVirtualBg = imageUrl;
+      this.isBlurEnabled = false; // Virtual background overrides blur
+
+      console.log('✅ Virtual background applied:', imageUrl);
+      return true;
+    } catch (error) {
+      console.error('❌ Error setting virtual background:', error);
+      this.currentVirtualBg = null;
+      throw error;
+    }
+  }
+
+  /**
+   * Get current virtual background URL
+   * @returns {string|null}
+   */
+  getCurrentVirtualBackground() {
+    return this.currentVirtualBg;
+  }
+
+  /**
    * Get current microphone state
    * @returns {boolean}
    */
@@ -298,14 +453,27 @@ class LiveKitService {
    */
   async switchVideoDevice(deviceId) {
     try {
-      if (!this.localVideoTrack) {
+      if (!this.localVideoTrack || !this.room) {
         // 트랙이 없으면 deviceId만 저장하고 나중에 카메라 켤 때 사용
         console.log('No active video track, device ID will be used when camera is enabled');
         return;
       }
 
-      await this.localVideoTrack.setDeviceId(deviceId);
-      if (DEBUG_MODE) console.log('Switched to video device:', deviceId);
+      // 새 트랙 생성
+      const newVideoTrack = await createLocalVideoTrack({
+        deviceId: deviceId,
+        resolution: VideoPresets.h720.resolution,
+      });
+
+      // 기존 트랙 unpublish 및 정리
+      await this.room.localParticipant.unpublishTrack(this.localVideoTrack);
+      this.localVideoTrack.stop();
+
+      // 새 트랙 publish
+      this.localVideoTrack = newVideoTrack;
+      await this.room.localParticipant.publishTrack(newVideoTrack);
+
+      console.log('✅ Switched to video device:', deviceId);
     } catch (error) {
       console.error('❌ Error switching video device:', error);
       throw error;
@@ -318,14 +486,29 @@ class LiveKitService {
    */
   async switchAudioDevice(deviceId) {
     try {
-      if (!this.localAudioTrack) {
+      if (!this.localAudioTrack || !this.room) {
         // 트랙이 없으면 deviceId만 저장하고 나중에 마이크 켤 때 사용
         console.log('No active audio track, device ID will be used when microphone is enabled');
         return;
       }
 
-      await this.localAudioTrack.setDeviceId(deviceId);
-      if (DEBUG_MODE) console.log('Switched to audio device:', deviceId);
+      // 새 트랙 생성
+      const newAudioTrack = await createLocalAudioTrack({
+        deviceId: deviceId,
+        echoCancellation: true,
+        noiseSuppression: true,
+        autoGainControl: true,
+      });
+
+      // 기존 트랙 unpublish 및 정리
+      await this.room.localParticipant.unpublishTrack(this.localAudioTrack);
+      this.localAudioTrack.stop();
+
+      // 새 트랙 publish
+      this.localAudioTrack = newAudioTrack;
+      await this.room.localParticipant.publishTrack(newAudioTrack);
+
+      console.log('✅ Switched to audio device:', deviceId);
     } catch (error) {
       console.error('❌ Error switching audio device:', error);
       throw error;

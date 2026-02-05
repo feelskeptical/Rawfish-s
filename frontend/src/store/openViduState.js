@@ -43,6 +43,9 @@ export const mediaDeviceState = atom({
     videoEnabled: true,
     audioDeviceId: null,
     videoDeviceId: null,
+    // Video effects
+    blurEnabled: false,
+    mirrorEnabled: true, // Default to mirrored (like selfie camera)
   },
 });
 
