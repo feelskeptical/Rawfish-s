@@ -135,7 +135,7 @@ redis_manager = RedisManager()
 # ============================================================
 class MappingPublisher(STTStreamPublisher):
     def __init__(self, redis_client, meeting_id, room_ref):
-        super().__init__(redis_client, meeting_id, "mixed_output", maxlen=20000)
+        super().__init__(redis_client, meeting_id, "unknown", maxlen=20000)
         self.room_ref = room_ref
 
     async def publish(self, response):

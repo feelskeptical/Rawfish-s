@@ -25,18 +25,18 @@ def transcribe(
     audio: Union[str, np.ndarray, torch.Tensor],
     *,
     verbose: Optional[bool] = None,
-    temperature: Union[float, Tuple[float, ...]] = (0.0, 0.2, 0.4, 0.6, 0.8, 1.0),
-    compression_ratio_threshold: Optional[float] = 2.4,
-    logprob_threshold: Optional[float] = -1.0,
-    no_speech_threshold: Optional[float] = 0.6,
-    condition_on_previous_text: bool = True,
+    temperature: Union[float, Tuple[float, ...]] = (0.0, 0.2, 0.4, 0.6, 0.8, 1.0),  #### 샘플링 랜덤성
+    compression_ratio_threshold: Optional[float] = 2.2,  ### 반복 붕괴 조절
+    logprob_threshold: Optional[float] = -1.0,  ####### 확신이 없으면 생성하지 않는다
+    no_speech_threshold: Optional[float] = 0.6,  # 무발화 확률
+    condition_on_previous_text: bool = True,  # 이전 창에서 나온 텍스트를 다음 창의 프롬프트로 이어 붙임
     initial_prompt: Optional[str] = None,
     carry_initial_prompt: bool = False,
-    word_timestamps: bool = False,
+    word_timestamps: bool = True,
     prepend_punctuations: str = "\"'“¿([{-",
     append_punctuations: str = "\"'.。,，!！?？:：”)]}、",
     clip_timestamps: Union[str, List[float]] = "0",
-    hallucination_silence_threshold: Optional[float] = None,
+    hallucination_silence_threshold: Optional[float] = 2.0, # 2초 이상 아무 말도 없었는데 텍스트가 생성되면 할루시네이션이라고 판단. 끄려면 word time stamp도 끄기
     **decode_options,
 ):
     """
