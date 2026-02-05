@@ -450,18 +450,6 @@ const MeetingSummaryPage = () => {
                                     fontWeight: 600,
                                   }}
                                 />
-                                <Chip
-                                  icon={<Clock size={14} />}
-                                  label={agenda.duration}
-                                  size="small"
-                                  sx={{
-                                    bgcolor: alpha(
-                                      theme.palette.text.secondary,
-                                      0.1,
-                                    ),
-                                    color: theme.palette.text.secondary,
-                                  }}
-                                />
                               </Box>
                               <Typography
                                 variant="h6"
