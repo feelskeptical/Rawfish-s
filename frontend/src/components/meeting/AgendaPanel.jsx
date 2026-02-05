@@ -508,14 +508,7 @@ const AgendaPanel = ({
                         >
                           {agenda.title}
                         </Typography>
-                        <Stack direction="row" spacing={0.75} alignItems="center">
-                          <Clock size={12} color={theme.palette.text.hint} />
-                          <Typography
-                            sx={{ fontSize: "12px", color: theme.palette.text.hint }}
-                          >
-                            {agenda.duration}
-                          </Typography>
-                        </Stack>
+
                       </Stack>
                       {canManage && (
                         <IconButton
