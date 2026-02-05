@@ -859,7 +859,18 @@ const MeetingRoomPage = () => {
     return () => window.removeEventListener("beforeunload", handleBeforeUnload);
   }, []);
 
-  // Load available devices when settings dialog opens
+  // Load available devices when session connects (so they're ready for settings dialog)
+  useEffect(() => {
+    const loadDevices = async () => {
+      if (sessionState.isConnected) {
+        const devices = await getDevices();
+        setAvailableDevices(devices);
+      }
+    };
+    loadDevices();
+  }, [sessionState.isConnected, getDevices]);
+
+  // Refresh devices when settings dialog opens (in case new devices were connected)
   useEffect(() => {
     const loadDevices = async () => {
       if (deviceSettingsOpen) {
