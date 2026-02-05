@@ -444,11 +444,13 @@ export const useLiveKit = () => {
    * Connect to LiveKit room
    */
   const connectToLiveKitRoom = useCallback(
-    async (token, videoEnabled, audioEnabled) => {
+    async (token, videoEnabled, audioEnabled, videoDeviceId = null, audioDeviceId = null) => {
       try {
         console.log('🔌 [useLiveKit] connectToLiveKitRoom called:', {
           videoEnabled,
           audioEnabled,
+          videoDeviceId,
+          audioDeviceId,
           tokenPresent: !!token,
         });
 
@@ -457,8 +459,10 @@ export const useLiveKit = () => {
           ...prev,
           audioEnabled,
           videoEnabled,
+          selectedVideoDevice: videoDeviceId || prev.selectedVideoDevice,
+          selectedAudioDevice: audioDeviceId || prev.selectedAudioDevice,
         }));
-        console.log('🔌 [useLiveKit] mediaDevice state updated:', { audioEnabled, videoEnabled });
+        console.log('🔌 [useLiveKit] mediaDevice state updated:', { audioEnabled, videoEnabled, videoDeviceId, audioDeviceId });
 
         // Connect to room
         const room = await livekitService.connectToRoom(LIVEKIT_SERVER_URL, token);
@@ -476,12 +480,12 @@ export const useLiveKit = () => {
           disconnected: handleDisconnected,
         });
 
-        // Create and publish local tracks
+        // Create and publish local tracks - use passed deviceId directly (not from state)
         await livekitService.createAndPublishLocalTracks(
           audioEnabled,
           videoEnabled,
-          mediaDevice.selectedAudioDevice,
-          mediaDevice.selectedVideoDevice
+          audioDeviceId || mediaDevice.selectedAudioDevice,
+          videoDeviceId || mediaDevice.selectedVideoDevice
         );
 
         // Add local participant with correct initial state
@@ -614,7 +618,7 @@ export const useLiveKit = () => {
    * Join session (create or join meeting)
    */
   const joinSession = useCallback(
-    async (meetingCode, nickname, videoEnabled, audioEnabled, existingToken) => {
+    async (meetingCode, nickname, videoEnabled, audioEnabled, existingToken, videoDeviceId = null, audioDeviceId = null) => {
       try {
         console.log('🚀 [useLiveKit] joinSession called:', {
           meetingCode,
@@ -622,7 +626,18 @@ export const useLiveKit = () => {
           videoEnabled,
           audioEnabled,
           hasExistingToken: !!existingToken,
+          videoDeviceId,
+          audioDeviceId,
         });
+
+        // Set initial device IDs before connecting
+        if (videoDeviceId || audioDeviceId) {
+          setMediaDevice((prev) => ({
+            ...prev,
+            selectedVideoDevice: videoDeviceId || prev.selectedVideoDevice,
+            selectedAudioDevice: audioDeviceId || prev.selectedAudioDevice,
+          }));
+        }
 
         if (MOCK_MODE) {
           return await joinSessionMock(meetingCode, nickname, videoEnabled, audioEnabled);
@@ -640,8 +655,8 @@ export const useLiveKit = () => {
           // joinCode remains the same as meetingCode
         }
 
-        // Connect to LiveKit session
-        await connectToLiveKitRoom(token, videoEnabled, audioEnabled);
+        // Connect to LiveKit session with device IDs
+        await connectToLiveKitRoom(token, videoEnabled, audioEnabled, videoDeviceId, audioDeviceId);
 
         // Update session state
         setSessionState({
@@ -654,7 +669,7 @@ export const useLiveKit = () => {
         throw error;
       }
     },
-    [connectToLiveKitRoom, joinSessionMock, setSessionState]
+    [connectToLiveKitRoom, joinSessionMock, setSessionState, setMediaDevice]
   );
 
   /**

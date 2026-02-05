@@ -69,6 +69,8 @@ const CreateMeetingFlowPage = () => {
   const [mediaSettings, setMediaSettings] = useState({
     videoEnabled: true,
     audioEnabled: true,
+    videoDeviceId: null,
+    audioDeviceId: null,
   });
 
   useEffect(() => {
@@ -129,8 +131,13 @@ const CreateMeetingFlowPage = () => {
     );
   };
 
-  const handleMediaChange = useCallback((videoEnabled, audioEnabled) => {
-    setMediaSettings({ videoEnabled, audioEnabled });
+  const handleMediaChange = useCallback((videoEnabled, audioEnabled, selectedDevices) => {
+    setMediaSettings({
+      videoEnabled,
+      audioEnabled,
+      videoDeviceId: selectedDevices?.video || null,
+      audioDeviceId: selectedDevices?.audio || null,
+    });
   }, []);
 
   const handleMediaLoadingChange = useCallback((isLoading) => {
@@ -299,6 +306,8 @@ const CreateMeetingFlowPage = () => {
           nickname: formData.nickname,
           videoEnabled: mediaSettings.videoEnabled,
           audioEnabled: mediaSettings.audioEnabled,
+          videoDeviceId: mediaSettings.videoDeviceId,
+          audioDeviceId: mediaSettings.audioDeviceId,
           isHost: true,
           isFirstJoin: true,
           meetingId,

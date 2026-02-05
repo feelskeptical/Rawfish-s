@@ -75,6 +75,8 @@ const MeetingRoomPage = () => {
     nickname = "Guest",
     videoEnabled: stateVideoEnabled,
     audioEnabled: stateAudioEnabled,
+    videoDeviceId: stateVideoDeviceId = null,
+    audioDeviceId: stateAudioDeviceId = null,
     token = null,
     roomUrl = null,
     isHost = false,
@@ -210,6 +212,12 @@ const MeetingRoomPage = () => {
     videoDevices: [],
     audioDevices: [],
   });
+
+  // Video effects state
+  const [blurEnabled, setBlurEnabled] = useState(false);
+  const [mirrorEnabled, setMirrorEnabled] = useState(true);
+  const [blurSupported, setBlurSupported] = useState(true);
+  const [virtualBackground, setVirtualBackground] = useState(null);
 
   const [toasts, setToasts] = useState([]);
   const toastTimersRef = useRef(new Map());
@@ -802,6 +810,8 @@ const MeetingRoomPage = () => {
           videoEnabled,
           audioEnabled,
           effectiveMeetingToken,
+          stateVideoDeviceId,
+          stateAudioDeviceId,
         );
 
         // Save initial media settings to sessionStorage for refresh recovery
@@ -1135,6 +1145,38 @@ const MeetingRoomPage = () => {
     }
   };
 
+  const handleBlurChange = async (enabled) => {
+    try {
+      await livekitService.toggleBackgroundBlur(enabled);
+      setBlurEnabled(enabled);
+      showToast(enabled ? "배경 흐림이 적용되었습니다." : "배경 흐림이 해제되었습니다.", "success");
+    } catch (error) {
+      console.error("Failed to toggle background blur:", error);
+      setBlurSupported(false);
+      showToast("배경 흐림 기능을 사용할 수 없습니다. 브라우저가 지원하지 않을 수 있습니다.", "warning");
+    }
+  };
+
+  const handleMirrorChange = (enabled) => {
+    setMirrorEnabled(enabled);
+  };
+
+  const handleVirtualBackgroundChange = async (imageUrl) => {
+    try {
+      await livekitService.setVirtualBackground(imageUrl);
+      setVirtualBackground(imageUrl);
+      if (imageUrl) {
+        setBlurEnabled(false); // Virtual background overrides blur
+        showToast("가상 배경이 적용되었습니다.", "success");
+      } else {
+        showToast("가상 배경이 해제되었습니다.", "success");
+      }
+    } catch (error) {
+      console.error("Failed to set virtual background:", error);
+      showToast("가상 배경 적용에 실패했습니다. 다시 시도해주세요.", "warning");
+    }
+  };
+
   const handleInviteClick = async () => {
     try {
       const inviteLink = `${window.location.origin}/join?code=${meetingCode}`;
@@ -1322,6 +1364,7 @@ const MeetingRoomPage = () => {
           participants={participants}
           isScreenSharing={isScreenSharing}
           screenSharerId={screenSharerId}
+          mirrorEnabled={mirrorEnabled}
         />
 
         <SidePanel
@@ -1389,6 +1432,13 @@ const MeetingRoomPage = () => {
         selectedAudioDeviceId={mediaDevice.audioDeviceId}
         onVideoDeviceChange={handleVideoDeviceChange}
         onAudioDeviceChange={handleAudioDeviceChange}
+        blurEnabled={blurEnabled}
+        mirrorEnabled={mirrorEnabled}
+        onBlurChange={handleBlurChange}
+        onMirrorChange={handleMirrorChange}
+        blurSupported={blurSupported}
+        virtualBackground={virtualBackground}
+        onVirtualBackgroundChange={handleVirtualBackgroundChange}
       />
 
       <InviteCodeModal

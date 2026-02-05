@@ -67,6 +67,8 @@ const JoinMeetingFlowPage = () => {
     return {
       videoEnabled: savedVideo !== null ? savedVideo === "true" : true,
       audioEnabled: savedAudio !== null ? savedAudio === "true" : true,
+      videoDeviceId: null,
+      audioDeviceId: null,
     };
   });
 
@@ -199,8 +201,13 @@ const JoinMeetingFlowPage = () => {
     }
   };
 
-  const handleMediaChange = useCallback((videoEnabled, audioEnabled) => {
-    setMediaSettings({ videoEnabled, audioEnabled });
+  const handleMediaChange = useCallback((videoEnabled, audioEnabled, selectedDevices) => {
+    setMediaSettings({
+      videoEnabled,
+      audioEnabled,
+      videoDeviceId: selectedDevices?.video || null,
+      audioDeviceId: selectedDevices?.audio || null,
+    });
   }, []);
 
   const handleMediaLoadingChange = useCallback((isLoading) => {
@@ -304,6 +311,8 @@ const JoinMeetingFlowPage = () => {
           nickname,
           videoEnabled: mediaSettings.videoEnabled,
           audioEnabled: mediaSettings.audioEnabled,
+          videoDeviceId: mediaSettings.videoDeviceId,
+          audioDeviceId: mediaSettings.audioDeviceId,
           token: joinResponse.token,
           meetingId: joinResponse.meetingId,
           userId: joinResponse.userId,
