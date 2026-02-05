@@ -423,11 +423,28 @@ export const useMeetingSocket = ({
       });
     };
 
+    // ✅ 페이지 새로고침/종료 시 명시적으로 연결 해제
+    // 백엔드에서 이전 세션 정리 전에 새 연결이 들어오는 것을 방지
+    const handleBeforeUnload = () => {
+      service?.unsubscribe?.();
+      // sync disconnect (deactivate는 내부적으로 sync 처리됨)
+      if (client?.client?.connected) {
+        try {
+          client.client.deactivate();
+        } catch {
+          // ignore
+        }
+      }
+    };
+
+    window.addEventListener("beforeunload", handleBeforeUnload);
+
     initConnection();
 
     return () => {
       isCancelled = true;
       setIsConnected(false);
+      window.removeEventListener("beforeunload", handleBeforeUnload);
       service?.unsubscribe?.();
       // cleanup에서는 fire-and-forget (컴포넌트 unmount 지연 방지)
       client.disconnect();
