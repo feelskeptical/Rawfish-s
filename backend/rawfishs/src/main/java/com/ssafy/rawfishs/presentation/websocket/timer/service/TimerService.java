@@ -84,7 +84,7 @@ public class TimerService {
             MeetingDto.Response endResponse = MeetingDto.Response.of(MeetingEventType.TIMER_END, endPayload);
             pubSubService.publish(MEETING_PUBLIC_CHANNEL + meetingId, jsonConverter.serialize(endResponse));
             activeTimerStates.remove(meetingId);
-            saveTimerState(meetingId, TimerDto.State.of(startedAt, endsAt, durationSeconds, false));
+            deleteTimerState(meetingId);
         }, durationSeconds, TimeUnit.SECONDS);
 
         activeTimers.put(meetingId, future);
@@ -105,12 +105,12 @@ public class TimerService {
         TimerDto.SyncPayload stopPayload = TimerDto.SyncPayload.of(state.durationSeconds(), stopNow, stopStartAt, false);
         MeetingDto.Response stopResponse = MeetingDto.Response.of(request.eventType(), stopPayload);
         pubSubService.publish(MEETING_PUBLIC_CHANNEL + meetingId, jsonConverter.serialize(stopResponse));
-        saveTimerState(meetingId, TimerDto.State.of(state.startedAt(), state.endsAt(), state.durationSeconds(), false));
+        deleteTimerState(meetingId);
         log.info("[info] timer stopped meetingId={}, durationSeconds={}", meetingId, state.durationSeconds());
     }
 
     public void syncTimer(MeetingDto.Request request, Long meetingId, String username) {
-        TimerDto.State state = getTimerState(meetingId);
+        TimerDto.State state = getTimerStateOrNull(meetingId);
         if (state == null) {
             return;
         }
@@ -141,11 +141,11 @@ public class TimerService {
         redisOperator.set(key, json, TIMER_STATE_TTL);
     }
 
-    private TimerDto.State getTimerState(Long meetingId) {
+    private TimerDto.State getTimerStateOrNull(Long meetingId) {
         String key = String.format(MEETING_TIMER_STATE_KEY, meetingId);
         Object raw = redisOperator.get(key);
         if (raw == null) {
-            throw new WebSocketException(ErrorType.TIMER_NOT_FOUND);
+            return null;
         }
         return jsonConverter.deserialize(String.valueOf(raw), TimerDto.State.class);
     }
@@ -155,6 +155,11 @@ public class TimerService {
         if (!ParticipantType.HOST.name().equals(participantType)) {
             throw new WebSocketException(ErrorType.MEETING_HOST_REQUIRED);
         }
+    }
+
+    private void deleteTimerState(Long meetingId) {
+        String key = String.format(MEETING_TIMER_STATE_KEY, meetingId);
+        redisOperator.delete(key);
     }
 
     private String toKstIsoString(LocalDateTime dateTime) {
