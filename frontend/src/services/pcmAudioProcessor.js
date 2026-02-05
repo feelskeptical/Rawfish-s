@@ -6,6 +6,7 @@
  * - 16kHz, mono, 16-bit signed integer (s16le) 형식
  * - FFmpeg 없이 직접 Whisper로 전달
  * - VAD(Voice Activity Detection) 지원: 볼륨 레벨 모니터링
+ * - 자동 캘리브레이션: 마이크 감도에 따라 VAD 임계값 자동 조절
  */
 
 class PcmAudioProcessor {
@@ -16,8 +17,11 @@ class PcmAudioProcessor {
    * @param {Function} config.onError - 에러 콜백
    * @param {number} config.bufferSize - 버퍼 크기 (기본: 4096)
    * @param {number} config.targetSampleRate - 목표 샘플레이트 (기본: 16000)
-   * @param {number} config.vadThreshold - VAD 볼륨 임계값 (0-100, 기본: 30)
+   * @param {number} config.vadThreshold - VAD 볼륨 임계값 (0-100, 기본: 30) - 자동 캘리브레이션 시 덮어씀
    * @param {number} config.vadHoldTime - 음성 종료 후 유지 시간 (ms, 기본: 300)
+   * @param {boolean} config.autoCalibrate - 자동 캘리브레이션 활성화 (기본: true)
+   * @param {number} config.calibrationDuration - 캘리브레이션 기간 (ms, 기본: 1500)
+   * @param {number} config.calibrationMargin - 배경 소음에 더할 여유분 (기본: 15)
    */
   constructor({
     audioTrack,
@@ -26,7 +30,10 @@ class PcmAudioProcessor {
     bufferSize = 4096,
     targetSampleRate = 16000,
     vadThreshold = 30,
-    vadHoldTime = 300
+    vadHoldTime = 300,
+    autoCalibrate = true,
+    calibrationDuration = 1500,
+    calibrationMargin = 15
   }) {
     this.audioTrack = audioTrack;
     this.onAudioData = onAudioData;
@@ -50,6 +57,15 @@ class PcmAudioProcessor {
     // VAD 상태 관리
     this.lastVoiceTime = 0;
     this.isSpeaking = false;
+
+    // 자동 캘리브레이션 설정
+    this.autoCalibrate = autoCalibrate;
+    this.calibrationDuration = calibrationDuration;
+    this.calibrationMargin = calibrationMargin;
+    this.isCalibrating = false;
+    this.calibrationStartTime = 0;
+    this.calibrationSamples = [];
+    this.isCalibrated = false;
 
     // 리샘플링용 버퍼
     this.resampleBuffer = [];
@@ -133,7 +149,16 @@ class PcmAudioProcessor {
 
       console.log('[PcmAudioProcessor] VAD initialized (threshold:', this.vadThreshold, ', holdTime:', this.vadHoldTime, 'ms)');
 
-      // 5. ScriptProcessorNode 생성 (deprecated이지만 호환성 좋음)
+      // 5. 자동 캘리브레이션 시작 (활성화된 경우)
+      if (this.autoCalibrate) {
+        this.isCalibrating = true;
+        this.calibrationStartTime = Date.now();
+        this.calibrationSamples = [];
+        this.isCalibrated = false;
+        console.log('[PcmAudioProcessor] Auto-calibration started (duration:', this.calibrationDuration, 'ms)');
+      }
+
+      // 6. ScriptProcessorNode 생성 (deprecated이지만 호환성 좋음)
       // 참고: AudioWorklet이 더 좋지만 복잡함
       this.processor = this.audioContext.createScriptProcessor(this.bufferSize, 1, 1);
 
@@ -238,6 +263,12 @@ class PcmAudioProcessor {
     this.lastVoiceTime = 0;
     this.isSpeaking = false;
 
+    // 캘리브레이션 상태 초기화
+    this.isCalibrating = false;
+    this.calibrationStartTime = 0;
+    this.calibrationSamples = [];
+    this.isCalibrated = false;
+
     this.stream = null;
     console.log('[PcmAudioProcessor] Stopped');
   }
@@ -261,6 +292,49 @@ class PcmAudioProcessor {
     const sum = this.dataArray.reduce((acc, val) => acc + val, 0);
     const average = sum / this.dataArray.length;
     this.currentVolume = Math.min(100, Math.round(average));
+
+    // 캘리브레이션 중이면 샘플 수집
+    if (this.isCalibrating) {
+      this.calibrationSamples.push(this.currentVolume);
+      this._checkCalibrationComplete();
+    }
+  }
+
+  /**
+   * 내부: 캘리브레이션 완료 체크 및 임계값 설정
+   * @private
+   */
+  _checkCalibrationComplete() {
+    const elapsed = Date.now() - this.calibrationStartTime;
+
+    if (elapsed >= this.calibrationDuration) {
+      this.isCalibrating = false;
+      this.isCalibrated = true;
+
+      if (this.calibrationSamples.length > 0) {
+        // 배경 소음 평균 계산 (하위 70% 샘플만 사용 - 말소리 제외)
+        const sorted = [...this.calibrationSamples].sort((a, b) => a - b);
+        const cutoff = Math.floor(sorted.length * 0.7);
+        const ambientSamples = sorted.slice(0, cutoff);
+
+        const ambientAverage = ambientSamples.reduce((a, b) => a + b, 0) / ambientSamples.length;
+        const newThreshold = Math.min(100, Math.max(5, Math.round(ambientAverage + this.calibrationMargin)));
+
+        console.log('[PcmAudioProcessor] Auto-calibration complete:', {
+          samples: this.calibrationSamples.length,
+          ambientAverage: Math.round(ambientAverage),
+          margin: this.calibrationMargin,
+          oldThreshold: this.vadThreshold,
+          newThreshold: newThreshold
+        });
+
+        this.vadThreshold = newThreshold;
+      } else {
+        console.log('[PcmAudioProcessor] Auto-calibration complete: no samples, keeping threshold:', this.vadThreshold);
+      }
+
+      this.calibrationSamples = []; // 메모리 정리
+    }
   }
 
   /**
@@ -269,6 +343,11 @@ class PcmAudioProcessor {
    * @returns {boolean} 데이터를 전송해야 하면 true
    */
   _checkVAD() {
+    // 캘리브레이션 중에는 전송하지 않음
+    if (this.isCalibrating) {
+      return false;
+    }
+
     const volume = this.currentVolume;
     const now = Date.now();
 
@@ -276,7 +355,7 @@ class PcmAudioProcessor {
       this.lastVoiceTime = now;
       if (!this.isSpeaking) {
         this.isSpeaking = true;
-        console.log('[PcmAudioProcessor] VAD: Speech started (volume:', volume, ')');
+        console.log('[PcmAudioProcessor] VAD: Speech started (volume:', volume, ', threshold:', this.vadThreshold, ')');
       }
       return true;
     }
@@ -335,6 +414,38 @@ class PcmAudioProcessor {
    */
   getVadHoldTime() {
     return this.vadHoldTime;
+  }
+
+  /**
+   * 캘리브레이션 진행 중인지 확인
+   * @returns {boolean}
+   */
+  isCalibrationInProgress() {
+    return this.isCalibrating;
+  }
+
+  /**
+   * 캘리브레이션이 완료되었는지 확인
+   * @returns {boolean}
+   */
+  hasCalibrated() {
+    return this.isCalibrated;
+  }
+
+  /**
+   * 수동으로 재캘리브레이션 시작
+   */
+  recalibrate() {
+    if (!this.isRunning) {
+      console.warn('[PcmAudioProcessor] Cannot recalibrate: not running');
+      return;
+    }
+
+    console.log('[PcmAudioProcessor] Manual recalibration started');
+    this.isCalibrating = true;
+    this.calibrationStartTime = Date.now();
+    this.calibrationSamples = [];
+    this.isCalibrated = false;
   }
 }
 

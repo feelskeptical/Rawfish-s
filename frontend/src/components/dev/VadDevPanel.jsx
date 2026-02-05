@@ -29,6 +29,7 @@ const VadDevPanel = ({ getProcessor, enabled = true }) => {
   const [threshold, setThreshold] = useState(30);
   const [holdTime, setHoldTime] = useState(300);
   const [currentVolume, setCurrentVolume] = useState(0);
+  const [isCalibrating, setIsCalibrating] = useState(false);
 
   // 초기값 로드
   useEffect(() => {
@@ -39,7 +40,7 @@ const VadDevPanel = ({ getProcessor, enabled = true }) => {
     }
   }, [getProcessor]);
 
-  // 볼륨 레벨 실시간 모니터링
+  // 볼륨 레벨 및 캘리브레이션 상태 실시간 모니터링
   useEffect(() => {
     if (!enabled || isMinimized) return;
 
@@ -47,6 +48,15 @@ const VadDevPanel = ({ getProcessor, enabled = true }) => {
       const processor = getProcessor?.();
       if (processor?.getVolumeLevel) {
         setCurrentVolume(processor.getVolumeLevel());
+      }
+      // 캘리브레이션 상태 확인
+      if (processor?.isCalibrationInProgress) {
+        const calibrating = processor.isCalibrationInProgress();
+        setIsCalibrating(calibrating);
+        // 캘리브레이션 완료 시 새 임계값 반영
+        if (!calibrating && processor.getVadThreshold) {
+          setThreshold(processor.getVadThreshold());
+        }
       }
     }, 100);
 
@@ -171,6 +181,23 @@ const VadDevPanel = ({ getProcessor, enabled = true }) => {
             >
               <Typography sx={{ fontSize: '12px', color: theme.palette.info.main, textAlign: 'center' }}>
                 마이크를 켜면 VAD가 활성화됩니다
+              </Typography>
+            </Box>
+          )}
+
+          {/* 캘리브레이션 진행 중 메시지 */}
+          {enabled && isCalibrating && (
+            <Box
+              sx={{
+                p: 1.5,
+                mb: 2,
+                borderRadius: '8px',
+                bgcolor: alpha(theme.palette.success.main, 0.1),
+                border: `1px solid ${alpha(theme.palette.success.main, 0.3)}`,
+              }}
+            >
+              <Typography sx={{ fontSize: '12px', color: theme.palette.success.main, textAlign: 'center' }}>
+                🎤 마이크 감도 자동 보정 중...
               </Typography>
             </Box>
           )}
