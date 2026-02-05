@@ -23,6 +23,9 @@ import PcmAudioProcessor from '../services/pcmAudioProcessor';
  * @param {number} config.meetingStartTime - 회의 시작 시각 (timestamp ms)
  * @returns {{isConnected: boolean, error: Error|null}}
  */
+// AI 서버가 마지막 버퍼를 처리하고 Redis에 저장할 시간 (debounce 1초 + 여유)
+const DISCONNECT_GRACE_PERIOD_MS = 1500;
+
 export const useAiTranscription = ({
   aiServerUrl,
   speakerId,
@@ -38,6 +41,7 @@ export const useAiTranscription = ({
   const clientRef = useRef(null);
   const processorRef = useRef(null);
   const audioTrackRef = useRef(audioTrack);
+  const gracePeriodTimeoutRef = useRef(null);
 
   // audioTrack ref 업데이트
   useEffect(() => {
@@ -51,9 +55,14 @@ export const useAiTranscription = ({
 
   // WebSocket 클라이언트 초기화 및 연결
   useEffect(() => {
-    // 필수 조건 확인
-    if (!enabled || !aiServerUrl || !speakerId || !meetingId || !audioTrack) {
-      // 조건 미충족 시 정리
+    // 기존 유예 기간 타이머 취소 (조건 재평가 시)
+    if (gracePeriodTimeoutRef.current) {
+      clearTimeout(gracePeriodTimeoutRef.current);
+      gracePeriodTimeoutRef.current = null;
+    }
+
+    // 즉시 정리하는 헬퍼 함수
+    const cleanupImmediately = () => {
       if (processorRef.current) {
         processorRef.current.stop();
         processorRef.current = null;
@@ -63,6 +72,36 @@ export const useAiTranscription = ({
         clientRef.current = null;
       }
       setIsConnected(false);
+    };
+
+    // 필수 조건 확인 (audioTrack 제외)
+    if (!enabled || !aiServerUrl || !speakerId || !meetingId) {
+      // 필수 조건 미충족 - 즉시 정리
+      cleanupImmediately();
+      return;
+    }
+
+    // audioTrack만 없는 경우 - 유예 기간 후 정리
+    // (마이크가 꺼져도 AI 서버가 마지막 버퍼를 처리할 시간 확보)
+    if (!audioTrack) {
+      // 오디오 프로세서는 즉시 중지 (더 이상 오디오 전송 안 함)
+      if (processorRef.current) {
+        processorRef.current.stop();
+        processorRef.current = null;
+      }
+
+      // WebSocket은 유예 기간 후 disconnect
+      console.log(`[useAiTranscription] Audio track removed, starting grace period (${DISCONNECT_GRACE_PERIOD_MS}ms)...`);
+      gracePeriodTimeoutRef.current = setTimeout(() => {
+        console.log('[useAiTranscription] Grace period expired, disconnecting...');
+        if (clientRef.current) {
+          clientRef.current.disconnect();
+          clientRef.current = null;
+        }
+        setIsConnected(false);
+        gracePeriodTimeoutRef.current = null;
+      }, DISCONNECT_GRACE_PERIOD_MS);
+
       return;
     }
 
@@ -181,6 +220,12 @@ export const useAiTranscription = ({
     // Cleanup
     return () => {
       console.log('[useAiTranscription] Cleaning up...');
+
+      // 유예 기간 타이머 취소
+      if (gracePeriodTimeoutRef.current) {
+        clearTimeout(gracePeriodTimeoutRef.current);
+        gracePeriodTimeoutRef.current = null;
+      }
 
       if (processorRef.current) {
         processorRef.current.stop();
