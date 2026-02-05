@@ -48,7 +48,13 @@ class MappingPublisher(STTStreamPublisher):
                 # 화자 감지 (내부 시간 기준)
                 # pad_sec: 시간 범위 확장, fallback_sec: 가장 가까운 speaker 찾기 범위
                 user_id = self.room_ref.get_speaker_at(start, end, pad_sec=0.5, fallback_sec=2.0)
-                seg.speaker = str(user_id) if user_id is not None else "unknown"
+                # seg.speaker = str(user_id) if user_id is not None else 0000  ## 여기도 unknown 수정
+
+                # user_id가 없으면(None) '0'으로 만들지 말고, 그냥 전송하지 않고 건너뜁니다.
+                if user_id is None:
+                    continue 
+
+                seg.speaker = str(user_id)
 
                 # relativeTime 적용 (회의 시작 기준 시간으로 변환)
                 seg.start = start + base_time
@@ -136,13 +142,21 @@ class MeetingRoom:
         chunk_bytes = int(16000 * 2 * chunk_sec)
         chunk_samples = chunk_bytes // 2
 
+        # [추가] 무음 데이터 미리 생성 (매번 생성하면 낭비)
+        silence_bytes = b'\x00' * chunk_bytes
+        
         while self.is_active:
             try:
                 mixed_bytes = None
                 wait_sec = chunk_sec
                 async with self.lock:
                     if not self.audio_buffers:
-                        wait_sec = chunk_sec
+                        # wait_sec = chunk_sec
+                        # [수정] 버퍼가 비었어도 시간 축 유지를 위해 무음 처리가 필요할 수 있음
+                        # 여기서는 mixed_bytes를 None으로 두고, 아래에서 처리하게 유도하거나
+                        # 바로 silence_bytes를 할당할 수도 있습니다.
+                        mixed_bytes = silence_bytes # 강제로 무음 할당
+                        max_energy = 0.0 # 에너지는 0
                     else:
                         max_len = max(len(b) for b in self.audio_buffers.values())
                         if max_len < chunk_bytes:
@@ -194,8 +208,20 @@ class MeetingRoom:
                                 mixed_pcm = np.clip(mixed_pcm, -32768, 32767).astype(np.int16)
                                 mixed_bytes = mixed_pcm.tobytes()
 
+                ######## 수정
+                # if mixed_bytes:
+                #     await self.processor.process_audio(mixed_bytes)
+                #     wait_sec = chunk_sec
+                
                 if mixed_bytes:
-                    await self.processor.process_audio(mixed_bytes)
+                    # 조건: 에너지가 1000을 넘을 때만 '실제 오디오' 전송
+                    if max_energy > 1000:
+                        await self.processor.process_audio(mixed_bytes)
+                    else:
+                        # [중요] 에너지가 낮으면 '무음'을 전송하여 시간 축(Timestamp)을 유지함
+                        # 무음은 VAD 단계에서 걸러지므로 Whisper 추론 연산(무거운 작업)은 돌지 않음
+                        await self.processor.process_audio(silence_bytes)
+                    
                     wait_sec = chunk_sec
 
                 await asyncio.sleep(wait_sec)
@@ -306,7 +332,7 @@ async def websocket_endpoint(websocket: WebSocket):
     await websocket.accept()
 
     meeting_id = websocket.query_params.get("meeting_id", "default")
-    speaker_id = websocket.query_params.get("speaker_id", "unknown")
+    speaker_id = websocket.query_params.get("speaker_id", 0000)
 
     logger.info("WebSocket opened. Meeting: %s, Speaker: %s", meeting_id, speaker_id)
 

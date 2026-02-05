@@ -504,7 +504,8 @@ class AlignAtt:
             
             if tokens_produced_this_chunk > max_tokens_per_chunk:
                 logger.warning(f"[Loop Detection] Too many tokens ({tokens_produced_this_chunk}) for {audio_duration_s:.2f}s audio. Breaking.")
-                current_tokens = current_tokens[:, :token_len_before_decoding]  # Discard all new tokens
+                # current_tokens를 초기화하는 아래 줄을 삭제하거나 주석 처리하여, 지금까지 생성된 텍스트는 살립니다. 수정
+                # current_tokens = current_tokens[:, :token_len_before_decoding] 
                 break
 
             if new_segment:
@@ -519,15 +520,39 @@ class AlignAtt:
             
             # Accumulate cross-attention from this forward pass
             accumulated_cross_attns.append(cross_attns)
-
+            
             if new_segment and self.tokenizer.no_speech is not None:
                 probs_at_sot = logits[:, self.state.sot_index, :].float().softmax(dim=-1)
                 no_speech_probs = probs_at_sot[:, self.tokenizer.no_speech].tolist()
                 if no_speech_probs[0] > self.cfg.nonspeech_prob:
                     logger.info("no speech, stop")
                     break
-
+            
+            # [중요] 이 줄이 먼저 실행되어야 합니다! (3차원 -> 2차원으로 변환)
             logits = logits[:, -1, :]  # logits for the last token
+            
+            # =========================================================================
+            # [추가] Repetition Penalty: "아 아 아" 같은 단순 반복 환각 억제 수정
+            # =========================================================================
+            if tokens_produced_this_chunk > 2: 
+                for i in range(self.cfg.beam_size):
+                    # 현재 청크에서 지금까지 생성된 토큰들을 가져옵니다.
+                    generated_sequence = current_tokens[i, token_len_before_decoding:].tolist()
+                    if generated_sequence:
+                        # 이미 등장한 토큰들의 점수(Logits)를 깎아 다시 선택될 확률을 낮춥니다.
+                        # -2.0 정도면 강력하게 억제하며, 상황에 따라 조절 가능합니다.
+                        for t in set(generated_sequence):
+                            logits[i, t] -= 2.0 
+            # =========================================================================
+
+            # if new_segment and self.tokenizer.no_speech is not None:
+            #     probs_at_sot = logits[:, self.state.sot_index, :].float().softmax(dim=-1)
+            #     no_speech_probs = probs_at_sot[:, self.tokenizer.no_speech].tolist()
+            #     if no_speech_probs[0] > self.cfg.nonspeech_prob:
+            #         logger.info("no speech, stop")
+            #         break
+
+            # logits = logits[:, -1, :]  # logits for the last token
 
             # suppress blank tokens only at the beginning of the segment
             if new_segment:
@@ -628,13 +653,28 @@ class AlignAtt:
         timestamped_words = []
         timestamp_idx = 0
         replacement_char = "\ufffd"
-        for word, word_tokens in zip(split_words, split_tokens):
-            # Skip words containing incomplete UTF-8 from client output
-            if replacement_char in word:
-                logger.warning(f"[UTF-8 Filter] Skipping incomplete word from client output: {repr(word)}")
-                timestamp_idx += len(word_tokens)
-                continue
+        
+        # for word, word_tokens in zip(split_words, split_tokens):
+        #     # Skip words containing incomplete UTF-8 from client output
+        #     if replacement_char in word:
+        #         logger.warning(f"[UTF-8 Filter] Skipping incomplete word from client output: {repr(word)}")
+        #         timestamp_idx += len(word_tokens)
+        #         continue
 
+        for word, word_tokens in zip(split_words, split_tokens):
+            # [수정된 UTF-8 필터링 로직]
+            if replacement_char in word:
+                # 1. 만약 이 단어가 이번 청크의 '마지막 단어'라면? 
+                # -> 진짜로 잘린 것일 수 있으므로 스킵하고 Pending 로직(함수 맨 끝)으로 넘깁니다.
+                if word == split_words[-1]:
+                    logger.warning(f"[UTF-8 Filter] Holding incomplete word (last word): {repr(word)}")
+                    timestamp_idx += len(word_tokens)
+                    continue
+                else:
+                    # 2. 마지막 단어가 아닌데 깨진 글자가 있다? 
+                    # -> 단순 노이즈이거나 중간 글자 깨짐입니다. 깨진 문자만 지우고 출력에 포함시킵니다 (문장 소실 방지).
+                    word = word.replace(replacement_char, "")
+                    
             try:
                 current_timestamp = l_absolute_timestamps[timestamp_idx]
             except IndexError:

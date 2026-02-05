@@ -91,8 +91,8 @@ class TranscriptionEngine:
         self.diarization = None
         self.vac_session = None
         self.korean_prompt = (
-            "이것은 한국어 실시간 화상 회의 기록입니다. "
-            "기술적인 용어와 자연스러운 한국어 대화가 포함되어 있습니다. "
+            "이것은 한국어 실시간 화상 회의 기록입니다."
+            "기술적인 용어와 자연스러운 한국어 대화가 포함되어 있습니다."
             "문장 부호와 띄어쓰기를 정확하게 기록합니다."
         )
         
