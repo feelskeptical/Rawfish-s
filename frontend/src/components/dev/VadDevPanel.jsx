@@ -69,9 +69,7 @@ const VadDevPanel = ({ getProcessor, enabled = true }) => {
     }
   }, [getProcessor]);
 
-  if (!enabled) return null;
-
-  // 최소화된 상태
+  // 최소화된 상태 (닫혀있을 때)
   if (!isOpen) {
     return (
       <Box
@@ -160,8 +158,25 @@ const VadDevPanel = ({ getProcessor, enabled = true }) => {
 
       <Collapse in={!isMinimized}>
         <Box sx={{ p: 2 }}>
+          {/* AI 연결 대기 메시지 */}
+          {!enabled && (
+            <Box
+              sx={{
+                p: 1.5,
+                mb: 2,
+                borderRadius: '8px',
+                bgcolor: alpha(theme.palette.info.main, 0.1),
+                border: `1px solid ${alpha(theme.palette.info.main, 0.3)}`,
+              }}
+            >
+              <Typography sx={{ fontSize: '12px', color: theme.palette.info.main, textAlign: 'center' }}>
+                마이크를 켜면 VAD가 활성화됩니다
+              </Typography>
+            </Box>
+          )}
+
           {/* 현재 볼륨 표시 */}
-          <Box sx={{ mb: 2 }}>
+          <Box sx={{ mb: 2, opacity: enabled ? 1 : 0.5 }}>
             <Stack direction="row" alignItems="center" spacing={1} sx={{ mb: 0.5 }}>
               <Volume2 size={14} color={theme.palette.text.secondary} />
               <Typography sx={{ fontSize: '12px', color: theme.palette.text.secondary }}>
@@ -216,7 +231,7 @@ const VadDevPanel = ({ getProcessor, enabled = true }) => {
           </Box>
 
           {/* Threshold 슬라이더 */}
-          <Box sx={{ mb: 2 }}>
+          <Box sx={{ mb: 2, opacity: enabled ? 1 : 0.5 }}>
             <Stack direction="row" justifyContent="space-between" alignItems="center">
               <Typography sx={{ fontSize: '12px', color: theme.palette.text.secondary }}>
                 Threshold (임계값)
@@ -232,6 +247,7 @@ const VadDevPanel = ({ getProcessor, enabled = true }) => {
               max={100}
               step={1}
               size="small"
+              disabled={!enabled}
               sx={{
                 color: theme.palette.warning.main,
                 '& .MuiSlider-thumb': {
@@ -246,7 +262,7 @@ const VadDevPanel = ({ getProcessor, enabled = true }) => {
           </Box>
 
           {/* Hold Time 슬라이더 */}
-          <Box>
+          <Box sx={{ opacity: enabled ? 1 : 0.5 }}>
             <Stack direction="row" justifyContent="space-between" alignItems="center">
               <Typography sx={{ fontSize: '12px', color: theme.palette.text.secondary }}>
                 Hold Time (유지 시간)
@@ -262,6 +278,7 @@ const VadDevPanel = ({ getProcessor, enabled = true }) => {
               max={1000}
               step={50}
               size="small"
+              disabled={!enabled}
               sx={{
                 color: theme.palette.warning.main,
                 '& .MuiSlider-thumb': {
