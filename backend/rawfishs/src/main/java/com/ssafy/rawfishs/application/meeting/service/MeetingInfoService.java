@@ -29,10 +29,13 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.messaging.simp.SimpMessageSendingOperations;
 import org.springframework.stereotype.Service;
+import org.springframework.web.client.RestClient;
 import tools.jackson.databind.json.JsonMapper;
 
 import java.time.LocalDateTime;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 import static com.ssafy.rawfishs.domain.meetingparticipant.type.ParticipantType.HOST;
 import static com.ssafy.rawfishs.domain.meetingparticipant.type.ParticipantType.PARTICIPANT;
@@ -55,6 +58,7 @@ public class MeetingInfoService {
     private final JsonConverter jsonConverter;
     private final FileStorageClient fileStorageClient;
     private final JsonMapper jsonMapper;
+    private final RestClient aiRestClient;
 
     private final UserRepository userRepository;
     private final MeetingRepository meetingRepository;
@@ -91,7 +95,7 @@ public class MeetingInfoService {
     public void leaveMeeting(Long meetingId, MeetingDto.Request request, Long userId) {
         String userType = meetingParticipantStateRepository.getMeetingParticipantInfo(meetingId, userId, "userType");
 
-        //if(유저) db 저장
+        //if(?��?) db ?�??
         if (USER.name().equals(userType)) {
             MeetingInfoDto.ParticipantInfo meetingParticipantInfo = meetingParticipantStateRepository.getMeetingParticipant(meetingId, userId);
 
@@ -110,18 +114,18 @@ public class MeetingInfoService {
             meetingParticipantRepository.save(meetingParticipant);
         }
 
-        //레디스 삭제
-        // 1. 발언 대기열 삭제
+        //?�디????��
+        // 1. 발언 ?�기열 ??��
         if (meetingQueueRepository.existsByMeetingIdAndUserId(meetingId, userId)) {
             meetingQueueRepository.deleteMeetingQueue(meetingId, userId);
         }
 
-        // 2. 회의 참가자 관련 삭제
+        // 2. ?�의 참�???관????��
         meetingParticipantStateRepository.deleteUserCurrentMeeting(userId);
         meetingParticipantStateRepository.deleteMeetingUser(meetingId, userId);
         meetingParticipantStateRepository.deleteMeetingParticipants(meetingId, userId);
 
-        // 응답 구성
+        // ?�답 구성
         List<MeetingInfoDto.ParticipantInfo> meetingParticipants = meetingParticipantStateRepository.getMeetingParticipants(meetingId);
         List<MeetingQueueDto.QueueUserDto> meetingQueueUsers = meetingQueueRepository.getMeetingQueueUsers(meetingId);
 
@@ -153,10 +157,13 @@ public class MeetingInfoService {
 
         // 안건 저장 및 삭제
         List<AgendasDto.AgendaDto> agendaStates = agendaStateRepository.getAgendas(meetingId);
+        if (agendaStates == null) {
+            agendaStates = List.of();
+        }
         List<Agenda> agenda = agendaStates.stream()
                 .map((agendaState) -> agendaState.toEntity(meeting))
                 .toList();
-        agendaRepository.saveAll(agenda); // TODO: 추후 배치 처리로 수정
+        List<Agenda> agendas = agenda.isEmpty() ? List.of() : agendaRepository.saveAll(agenda); // TODO: 추후 배치 처리로 수정
 
         agendaStateRepository.deleteMeetingAgendaSequence(meetingId);
         agendaStates
@@ -198,10 +205,38 @@ public class MeetingInfoService {
 
         meeting.endMeeting(scriptUrl, false, LocalDateTime.now(), participantCount);
 
+        requestAndSaveMeetingReport(meetingId, meeting, agendas);
+
         MeetingDto.Response response = MeetingDto.Response.of(request.eventType(), null);
         pubSubService.publish(MEETING_PUBLIC_CHANNEL + meetingId, jsonConverter.serialize(response));
     }
 
+    private void requestAndSaveMeetingReport(Long meetingId, Meeting meeting, List<Agenda> agendas) {
+        MeetingReportDto.AiResponse response = aiRestClient.post()
+                .uri("/meetings/{meetingId}/minutes", meetingId)
+                .retrieve()
+                .body(MeetingReportDto.AiResponse.class);
+
+        if (response == null) {
+            throw new BusinessException(ErrorType.AI_RESPONSE_EMPTY);
+        }
+
+        meeting.updateReport(response.summary(), response.keyDecisions());
+
+        Map<Long, Agenda> agendaMap = new HashMap<>();
+        for (Agenda agenda : agendas) {
+            agendaMap.put(agenda.getId(), agenda);
+        }
+
+        if (response.actionItems() != null) {
+            for (MeetingReportDto.AiActionItem item : response.actionItems()) {
+                Agenda agenda = agendaMap.get(item.agendaId());
+                if (agenda != null) {
+                    agenda.updateActionItem(item.actionItem());
+                }
+            }
+        }
+    }
     private void validateMeetingHost(Long meetingId, Long userId) {
         String participantType = meetingParticipantStateRepository.getMeetingParticipantInfo(meetingId, userId, "participantType");
         if (!HOST.name().equals(participantType)) {
