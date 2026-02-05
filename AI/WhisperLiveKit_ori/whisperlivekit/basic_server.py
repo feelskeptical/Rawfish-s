@@ -36,15 +36,15 @@ async def lifespan(app: FastAPI):
     global transcription_engine, redis_client
     
     # Redis 클라이언트 초기화
-    # redis_client = RedisClient(
-    #     host="redis",
-    #     port=int("6379"),
-    # )
-
-    redis_client = redis.from_url(
-        os.environ["REDIS_URL"],
-        decode_responses=True
+    redis_client = RedisClient(
+        host="redis",
+        port=int("6379"),
     )
+
+    # redis_client = redis.from_url(
+    #     os.environ["REDIS_URL"],
+    #     decode_responses=True
+    # )
     
     # Redis 연결 테스트
     try:
@@ -95,8 +95,8 @@ async def websocket_endpoint(websocket: WebSocket):
     await websocket.accept()
 
     # 2. URL 쿼리 파라미터에서 meeting_id, speaker_id 추출
-    meeting_id = websocket.query_params.get("meeting_id", "default-meeting")
-    speaker_id = websocket.query_params.get("speaker_id", "unknown-speaker")
+    meeting_id = websocket.query_params.get("meeting_id", "888_test")
+    speaker_id = websocket.query_params.get("speaker_id", "888")
     # meeting_id = "default-meeting"
     # speaker_id = "unknown-speaker"
 

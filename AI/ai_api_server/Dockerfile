@@ -33,4 +33,4 @@ EXPOSE 8001
 ENV PYTHONUNBUFFERED=1
 
 # uvicorn으로 FastAPI 서버 실행
-CMD ["uvicorn", "main_copy:app", "--host", "0.0.0.0", "--port", "8001"]
+CMD ["uvicorn", "main:app", "--host", "0.0.0.0", "--port", "8001"]

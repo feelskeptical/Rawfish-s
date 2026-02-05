@@ -1,0 +1,250 @@
+"""
+meeting_minutes.py
+
+회의 종료 후 "수동 호출"로만 회의록을 생성하는 FastAPI 라우터 모듈.
+
+- Redis에서 rollup_5m / stt stream / agenda stream을 읽어 회의록 JSON 생성
+- LLM 호출은 GMS(OpenAI compatible) chat/completions 사용
+- 생성 결과는 (선택) Redis에 저장
+
+사용법(예시):
+    # main.py
+    from fastapi import FastAPI
+    from redis.asyncio import Redis
+    from meeting_minutes import create_minutes_router
+
+    app = FastAPI()
+    redis_client = Redis.from_url(os.environ["REDIS_URL"], decode_responses=True)
+
+    app.include_router(create_minutes_router(redis_client), prefix="")
+
+엔드포인트:
+    POST /meetings/{meeting_id}/minutes?save=true
+"""
+
+import json
+import os
+from typing import Any, Callable, Dict, List, Tuple
+
+import httpx
+from fastapi import APIRouter, HTTPException
+from pydantic import BaseModel
+from redis.asyncio import Redis
+
+
+# -----------------------------
+# Output schema
+# -----------------------------
+class ActionItem(BaseModel):
+    agenda_id: int
+    action_item: str
+
+
+class MeetingMinutes(BaseModel):
+    summary: str
+    key_decisions: str
+    action_items: List[ActionItem]
+
+
+# -----------------------------
+# Redis key helpers
+# -----------------------------
+NOW_AGENDA_KEY = lambda mid: f"meeting:{mid}:now_agenda"
+AGENDA_STREAM_KEY = lambda mid: f"meeting:{mid}:current-agenda"
+STT_STREAM_KEY = lambda mid: f"meeting:{mid}:stt:stream"
+ROLLUP_5M_KEY = lambda mid: f"meeting:{mid}:mem:rollup_5m"
+MINUTES_KEY = lambda mid: f"meeting:{mid}:minutes:latest"
+
+
+async def _read_rollup_5m(redis: Redis, meeting_id: str, limit: int = 2000) -> List[str]:
+    """
+    meeting:{id}:mem:rollup_5m (Stream) 에서 summary들을 시간순으로 모음
+    """
+    key = ROLLUP_5M_KEY(meeting_id)
+    items = await redis.xrange(key, min="-", max="+", count=limit)
+    out: List[str] = []
+    for _id, fields in items:
+        s = (fields.get("summary") or "").strip()
+        if not s:
+            continue
+        bs = str(fields.get("bucket_start") or "").strip()
+        be = str(fields.get("bucket_end") or "").strip()
+        if bs and be:
+            out.append(f"[{bs}-{be}] {s}")
+        else:
+            out.append(s)
+    return out
+
+
+async def _read_recent_stt(redis: Redis, meeting_id: str, count: int = 200) -> List[str]:
+    """
+    meeting:{id}:stt:stream (Stream) 에서 마지막 N개를 시간순으로 모음
+    - 회의록은 통상 rollup_5m 기반이 더 안정적이지만,
+      rollup이 비어있을 때 최소한의 fallback 재료가 되도록 제공.
+    """
+    key = STT_STREAM_KEY(meeting_id)
+    items = await redis.xrevrange(key, max="+", min="-", count=count)
+    if not items:
+        return []
+    lines: List[str] = []
+    for _id, fields in reversed(items):
+        t = (fields.get("stt") or "").strip()
+        if t:
+            lines.append(t)
+    return lines
+
+
+async def _read_agenda_list(redis: Redis, meeting_id: str, limit: int = 2000) -> List[str]:
+    """
+    meeting:{id}:current-agenda (Stream)에서 agenda 문자열을 "등장 순서"대로 리스트화.
+    - 정수 agenda_id는 Redis에 없어서, 등장 순서대로 1..n 부여한다.
+    - agenda stream이 비어있으면 now_agenda(STRING)를 fallback으로 사용.
+    """
+    key = AGENDA_STREAM_KEY(meeting_id)
+    items = await redis.xrange(key, min="-", max="+", count=limit)
+
+    agenda_raw: List[str] = []
+    for _id, fields in items:
+        title = (fields.get("agenda") or "").strip()
+        if title:
+            agenda_raw.append(title)
+
+    # 전체 중복 제거 + 순서 유지
+    seen = set()
+    agenda_list: List[str] = []
+    for a in agenda_raw:
+        if a in seen:
+            continue
+        seen.add(a)
+        agenda_list.append(a)
+
+    if agenda_list:
+        return agenda_list
+
+    # fallback: now_agenda 하나라도 있으면 그걸로
+    now_agenda = (await redis.get(NOW_AGENDA_KEY(meeting_id)) or "").strip()
+    if now_agenda:
+        return [now_agenda]
+
+    return []
+
+
+def _build_minutes_prompt(
+    agendas: List[str],
+    rollups: List[str],
+    recent_stt: List[str],
+) -> Tuple[str, str]:
+    """
+    LLM 입력 프롬프트 구성.
+    - key_decisions는 반드시 '1) ... 2) ...' 형식 강제
+    - action_items는 agenda_id(1..n)에만 매핑
+    """
+    agenda_lines = "\n".join([f"{i+1}. {a}" for i, a in enumerate(agendas)]) if agendas else "(없음)"
+    rollup_text = "\n".join(rollups) if rollups else "(없음)"
+    stt_text = "\n".join(recent_stt) if recent_stt else "(없음)"
+
+    system_prompt = (
+        "너는 회의 종료 후 회의록을 작성하는 도우미다.\n"
+        "반드시 JSON만 출력한다. 추가 텍스트 출력 금지.\n\n"
+        "출력 스키마:\n"
+        "{\n"
+        '  "summary": "string",\n'
+        '  "key_decisions": "string",\n'
+        '  "action_items": [\n'
+        '    {"agenda_id": 1, "action_item": "string"}\n'
+        "  ]\n"
+        "}\n\n"
+        "규칙:\n"
+        "1) summary: 1~2문장.\n"
+        "2) key_decisions: 여러 문장을 하나의 문자열로, 반드시 번호 형식 '1) ... 2) ... 3) ...'로 구분.\n"
+        "3) action_items: agenda_id별로 0~여러개 가능. agenda_id는 제공된 안건 번호만 사용.\n"
+        "4) 근거가 부족하면 과장하지 말고, 가능한 범위에서만 적는다.\n"
+    )
+
+    user_prompt = (
+        "[안건 목록]\n"
+        f"{agenda_lines}\n\n"
+        "[5분 요약들(전체 흐름)]\n"
+        f"{rollup_text}\n\n"
+        "[최근 발화 일부(보강 자료)]\n"
+        f"{stt_text}\n"
+    )
+    return system_prompt, user_prompt
+
+
+async def _call_llm_minutes(system_prompt: str, user_prompt: str) -> Dict[str, Any]:
+    """
+    GMS(OpenAI compatible) endpoint로 회의록 생성.
+    환경변수:
+        GMS_KEY: Bearer 토큰
+    """
+    api_key = os.getenv("GMS_KEY")
+    if not api_key:
+        raise HTTPException(status_code=500, detail="GMS_KEY not set")
+
+    url = "https://gms.ssafy.io/gmsapi/api.openai.com/v1/chat/completions"
+    headers = {"Content-Type": "application/json", "Authorization": f"Bearer {api_key}"}
+    data = {
+        "model": "gpt-4o-mini",
+        "messages": [
+            {"role": "developer", "content": system_prompt},
+            {"role": "user", "content": user_prompt},
+        ],
+        "response_format": {"type": "json_object"},
+        "temperature": 0.2,
+    }
+
+    async with httpx.AsyncClient() as client:
+        r = await client.post(url, headers=headers, json=data, timeout=60.0)
+        r.raise_for_status()
+        content = r.json()["choices"][0]["message"]["content"]
+
+    try:
+        parsed = json.loads(content)
+        if not isinstance(parsed, dict):
+            raise ValueError("not an object")
+        return parsed
+    except Exception:
+        raise HTTPException(status_code=502, detail=f"LLM returned invalid JSON: {content[:200]}")
+
+
+def create_minutes_router(get_redis_client: Callable[[], Redis]) -> APIRouter:
+    """
+    main.py에서 include_router로 붙이기 위한 라우터 팩토리.
+    """
+    router = APIRouter()
+
+    @router.post("/meetings/{meeting_id}/minutes", response_model=MeetingMinutes)
+    async def generate_meeting_minutes(meeting_id: str, save: bool = False):
+        """
+        회의 종료 후 수동 호출로만 회의록 생성.
+        - save=true면 Redis에 meeting:{id}:minutes:latest 로 저장(7일 TTL)
+        """
+        redis_client = get_redis_client()
+        if redis_client is None:
+            raise HTTPException(status_code=500, detail="Redis client not provided")
+
+        agendas = await _read_agenda_list(redis_client, meeting_id)
+        rollups = await _read_rollup_5m(redis_client, meeting_id)
+        recent_stt = await _read_recent_stt(redis_client, meeting_id, count=200)
+
+        if not rollups and not recent_stt:
+            raise HTTPException(
+                status_code=404,
+                detail="No data found: rollup_5m and stt stream are empty",
+            )
+
+        system_prompt, user_prompt = _build_minutes_prompt(agendas, rollups, recent_stt)
+        parsed = await _call_llm_minutes(system_prompt, user_prompt)
+
+        try:
+            minutes = MeetingMinutes.model_validate(parsed)
+        except Exception as e:
+            raise HTTPException(status_code=502, detail=f"Minutes schema invalid: {repr(e)}")
+
+        if save:
+            await redis_client.set(MINUTES_KEY(meeting_id), minutes.model_dump_json(), ex=60 * 60 * 24 * 7)
+
+        return minutes
+
+    return router

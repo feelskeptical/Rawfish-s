@@ -122,7 +122,7 @@ async def call_llm_judge(
     agenda_text = "\n".join(f"- {item}" for item in agenda_checklist) if agenda_checklist else "(비어 있음)"
     summaries_text = build_summary_context(summaries_5m) or "(비어 있음)"
     raw_text = recent_raw.strip() or "(비어 있음)"
-    print(f"[{start.isoformat(timespec='seconds')}] Agenda Text:\n{agenda_text}\nSummaries Text:\n{summaries_text}\nRaw Text:\n{raw_text}\n")
+    # print(f"[{start.isoformat(timespec='seconds')}] Agenda Text:\n{agenda_text}\nSummaries Text:\n{summaries_text}\nRaw Text:\n{raw_text}\n")
 
     system_prompt = (
         "당신은 회의의 흐름과 맥락을 깊이 이해하는 AI 진행자입니다. "
@@ -189,6 +189,7 @@ async def call_llm_judge(
         result = response.json()
         content = result["choices"][0]["message"]["content"]
         end = datetime.now()
+        # print(f"content 전체 내용{content}")
         print(f"API 호출 시간: {(end - start).total_seconds()} seconds")
 
     try:
@@ -281,7 +282,7 @@ class DriftCheckWorker:
         self.state_key = f"meeting:{meeting_id}:drift:state"
         self.events_channel = f"meeting:{meeting_id}:events"
         self.events_stream_key = f"meeting:{meeting_id}:off-topic"
-        self.offtopic_stream_key = f"meeting:{meeting_id}:drift:offtopic:stream"
+        self.offtopic_stream_key = f"meeting:{meeting_id}:drift:off-topic:stream"
         self.lock_key = f"meeting:{meeting_id}:drift:lock"
 
     # ---------- agenda stream 감시 (추가) ----------
@@ -578,7 +579,7 @@ class DriftCheckWorker:
                 "meetingId": self.meeting_id,
 
                 # 지금 구조에서는 사실상 "현재 안건 문자열"
-                "agendaId": agenda_id,
+                "topic": agenda_id,
 
                 "state": new_state,
                 "prevState": prev_state,
@@ -590,7 +591,7 @@ class DriftCheckWorker:
                 "riskScore": llm_res.risk_score,
                 "confidence": llm_res.confidence,
                 "reason": llm_res.reason,
-                "message": llm_res.message,
+                "alertMessage": llm_res.message,
                 "currentTopic": llm_res.current_topic,
                 "recoverySuggestion": llm_res.recovery_suggestion,
                 "offTopic": llm_res.status == "OFF_TOPIC",
@@ -600,13 +601,16 @@ class DriftCheckWorker:
                 "agendaLiveMeta": self.agenda_live_meta,
             }
             await self._publish_event(payload)
-            if new_state == "OFF_TRACK" or prev_state == "OFF_TRACK":
+            # if new_state == "OFF_TRACK" or prev_state == "OFF_TRACK":
+            if new_state == "OFF_TRACK":
                 await self._record_transition_event(payload)
 
 
     async def run_forever(self):
         # ✅ 아젠다 스트림 감시 태스크를 함께 실행
         agenda_task = asyncio.create_task(self.watch_agenda_stream())
+        print("안건 이탈 체크 시작했다!!!!")
+
         try:
             while True:
                 try:

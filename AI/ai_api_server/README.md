@@ -67,3 +67,17 @@ uvicorn main:app --reload --host 0.0.0.0 --port 8001
 uvicorn main:app --host 0.0.0.0 --port 8001
 
 ```
+
+요약 호출 방법
+
+일반:
+```
+curl -X POST "http://localhost:8000/meetings/999_test/minutes"
+
+/meetings/{meeting_id}/minutes
+```
+
+레디스 저장 옵션 True
+```
+"http://localhost:8000/meetings/999_test/minutes?save=true"
+```

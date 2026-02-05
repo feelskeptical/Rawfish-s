@@ -70,10 +70,10 @@ async def summarize_text_stub(text: str) -> Tuple[str, List[str]]:
         api_key = os.getenv("GMS_KEY")
         if not api_key:
             raise ValueError("GMS_KEY not found in environment variables")
-        print(f"5분 요약 api호출!!! {datetime.now().isoformat()}")
+        # print(f"5분 요약 api호출!!! {datetime.now().isoformat()}")
         global api_call_time
         api_call_time += 1
-        print(f"[5분 요약] API Call Count: {api_call_time}")
+        # print(f"[5분 요약] API Call Count: {api_call_time}")
         
         
         url = "https://gms.ssafy.io/gmsapi/api.openai.com/v1/chat/completions"
@@ -119,8 +119,8 @@ async def summarize_text_stub(text: str) -> Tuple[str, List[str]]:
                 summary = content.strip()
                 keywords = ""
 
-            print(f"result: {result}")
-            print(f"summary: {summary}")
+            # print(f"result: {result}")
+            # print(f"summary: {summary}")
 
             return summary, keywords
     except Exception as e:
@@ -176,11 +176,11 @@ class Rollup5mBucketWorker:
     def _audio_sec_from_fields(self, fields) -> int:
         start_raw = fields.get(b"start_cs") if b"start_cs" in fields else fields.get("start_cs")
         end_raw = fields.get(b"end_cs") if b"end_cs" in fields else fields.get("end_cs")
-        print(f"start_raw: {start_raw}, end_raw: {end_raw}")
+        # print(f"start_raw: {start_raw}, end_raw: {end_raw}")
 
         start_cs = _to_int(_decode(start_raw), 0)
         end_cs = _to_int(_decode(end_raw), 0)
-        print(f"start_cs: {start_cs}, end_cs: {end_cs}")
+        # print(f"start_cs: {start_cs}, end_cs: {end_cs}")
 
         audio_cs = end_cs if end_cs > 0 else start_cs
         if audio_cs <= 0:
@@ -322,12 +322,12 @@ class Rollup5mBucketWorker:
         # 최신 세그먼트의 오디오 시간 기준으로 버킷을 계산한다.
         latest_audio_sec, latest_ingest_ts = await self._get_latest_audio_and_ingest_ts()
         if latest_audio_sec <= 0:
-            print("[rollup] no latest audio_sec")
+            # print("[rollup] no latest audio_sec")
             return
 
         current_bucket_end = self._bucket_start(latest_audio_sec)
         if current_bucket_end <= 0:
-            print("[rollup] no valid current_bucket_end")
+            # print("[rollup] no valid current_bucket_end")
             return
 
         just_finished_bucket_end = current_bucket_end
@@ -335,12 +335,12 @@ class Rollup5mBucketWorker:
 
         # 최근 유입 이후 일정 시간이 지나야 확정
         if latest_ingest_ts and now_ts < latest_ingest_ts + self.finalize_delay_sec:
-            print("[rollup] waiting finalize gate", now_ts, latest_ingest_ts)
+            # print("[rollup] waiting finalize gate", now_ts, latest_ingest_ts)
             return
 
         # 중복 방지
         if await self._already_finalized(just_finished_bucket_start):
-            print("[rollup] already finalized", just_finished_bucket_start)
+            # print("[rollup] already finalized", just_finished_bucket_start)
             return
 
         offtopic_intervals = await self._get_offtopic_intervals(just_finished_bucket_start, just_finished_bucket_end)
@@ -359,7 +359,7 @@ class Rollup5mBucketWorker:
             self._last_finalized_bucket_start = just_finished_bucket_start
             return
         
-        print(f"요약전 원본: {context}")  # 디버그용 출력
+        # print(f"요약전 원본: {context}")  # 디버그용 출력
         summary, keywords = await summarize_text_stub(context)
 
         await self._write_rollup(
@@ -389,9 +389,9 @@ class Rollup5mBucketWorker:
 #     # )
 #     worker = Rollup5mBucketWorker(
 #         redis,
-#         meeting_id="dev-meeting",
+#         meeting_id="888_test",
 #         tick_every_sec=5,
-#         bucket_sec=300,
+#         bucket_sec=35,
 #         finalize_delay_sec=5,
 #     )
 #     await worker.run_forever()

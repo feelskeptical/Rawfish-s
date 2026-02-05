@@ -82,6 +82,8 @@ class MeetingRoom:
         self.mixer_task = None
         self.process_task = None
 
+        self.seg_speaker_cache = {}  # key: (start_cs, end_cs) -> speaker_id
+        
     async def start(self):
         generator = await self.processor.create_tasks()
         self.process_task = asyncio.create_task(self.consume_generator(generator))

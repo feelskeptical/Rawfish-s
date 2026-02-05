@@ -122,7 +122,7 @@ async def call_llm_judge(
     agenda_text = "\n".join(f"- {item}" for item in agenda_checklist) if agenda_checklist else "(비어 있음)"
     summaries_text = build_summary_context(summaries_5m) or "(비어 있음)"
     raw_text = recent_raw.strip() or "(비어 있음)"
-    print(f"[{start.isoformat(timespec='seconds')}] Agenda Text:\n{agenda_text}\nSummaries Text:\n{summaries_text}\nRaw Text:\n{raw_text}\n")
+    # print(f"[{start.isoformat(timespec='seconds')}] Agenda Text:\n{agenda_text}\nSummaries Text:\n{summaries_text}\nRaw Text:\n{raw_text}\n")
 
     system_prompt = (
         "당신은 회의의 흐름과 맥락을 깊이 이해하는 AI 진행자입니다. "
@@ -189,7 +189,7 @@ async def call_llm_judge(
         result = response.json()
         content = result["choices"][0]["message"]["content"]
         end = datetime.now()
-        print(f"content 전체 내용{content}")
+        # print(f"content 전체 내용{content}")
         print(f"API 호출 시간: {(end - start).total_seconds()} seconds")
 
     try:
@@ -311,9 +311,12 @@ class DriftCheckWorker:
 
                 for _stream, messages in resp:
                     for msg_id, fields in messages:
+                        
+                        # print(f"[agenda-watch] 메시지 수신: id={msg_id}, fields={fields}")
                         self._agenda_stream_last_id = msg_id
 
                         checklist = self._parse_checklist_from_fields(fields)
+                        self.agenda_checklist_live = checklist  # ✅ 이 줄 추가
                         print("[agenda-watch] 새 아젠다!!!감지!!:", checklist)
 
                         title = (fields.get("agenda") or "").strip()
@@ -321,6 +324,7 @@ class DriftCheckWorker:
                             "title": title,
                             "msg_id": str(msg_id),
                         }
+                        # print(f"[agenda-watch] 감지한 아젠다: {title}")
                         self._agenda_dirty = True
             except asyncio.CancelledError:
                 raise
@@ -431,7 +435,7 @@ class DriftCheckWorker:
                     "confidence": str(payload.get("confidence", "")),
                     "reason": str(payload.get("reason", "")),
                     "alertMessage": str(payload.get("alertMessage", "")),
-                    "currentTopic": str(payload.get("currentTopic", "")),
+                    "topic": str(payload.get("topic", "")),
                     "recoverySuggestion": str(payload.get("recoverySuggestion", "")),
                 }
             )
@@ -478,11 +482,12 @@ class DriftCheckWorker:
 
         # --- (A) 현재 안건은 문자열 GET 기반 ---
         # meeting:{meeting_id}:now_agenda 에 들어있는 문자열
-        agenda_text = await self._get_current_agenda_text()
-        agenda_text = (agenda_text or "").strip()
+        # agenda_text = await self._get_current_agenda_text()
+        # agenda_text = (agenda_text or "").strip()
 
         # agenda:stream에서 막 들어온 이벤트가 있으면 meta에 title/msg_id가 있음(네가 watch에서 세팅해야 함)
-        agenda_title = agenda_text or (self.agenda_live_meta.get("title") if self.agenda_live_meta else "") or "unknown"
+        # agenda_title = agenda_text or (self.agenda_live_meta.get("title") if self.agenda_live_meta else "") or "unknown"
+        agenda_title = (self.agenda_live_meta.get("title") if self.agenda_live_meta else "") or "unknown"
         agenda_desc = ""  # 지금 생성기 형식엔 desc 없음
         agenda_id = agenda_title  # ID가 없으니 문자열 자체를 ID처럼 씀(프론트에서도 이걸로 충분)
 
@@ -579,7 +584,7 @@ class DriftCheckWorker:
                 "meetingId": self.meeting_id,
 
                 # 지금 구조에서는 사실상 "현재 안건 문자열"
-                "topic": agenda_id,
+                "agendaId": agenda_id,
 
                 "state": new_state,
                 "prevState": prev_state,
@@ -592,7 +597,7 @@ class DriftCheckWorker:
                 "confidence": llm_res.confidence,
                 "reason": llm_res.reason,
                 "alertMessage": llm_res.message,
-                "currentTopic": llm_res.current_topic,
+                "topic": llm_res.current_topic,
                 "recoverySuggestion": llm_res.recovery_suggestion,
                 "offTopic": llm_res.status == "OFF_TOPIC",
 
@@ -606,8 +611,19 @@ class DriftCheckWorker:
                 await self._record_transition_event(payload)
 
 
+    async def bootstrap_latest_agenda(self):
+        items = await self.redis.xrevrange(self.agenda_stream_key, max="+", min="-", count=1)
+        if not items:
+            return
+        msg_id, fields = items[0]
+        checklist = self._parse_checklist_from_fields(fields)
+        self.agenda_checklist_live = checklist
+        self.agenda_live_meta = {"title": (fields.get("agenda") or "").strip(), "msg_id": str(msg_id)}
+
+
     async def run_forever(self):
         # ✅ 아젠다 스트림 감시 태스크를 함께 실행
+        await self.bootstrap_latest_agenda()
         agenda_task = asyncio.create_task(self.watch_agenda_stream())
         print("안건 이탈 체크 시작했다!!!!")
 
@@ -635,7 +651,7 @@ class DriftCheckWorker:
 #     sensitivity = os.getenv("DRIFT_SENSITIVITY", "medium")
 #     worker = DriftCheckWorker(
 #         redis,
-#         meeting_id="dev-meeting",
+#         meeting_id="888_test",
 #         every_sec=60,
 #         sensitivity=sensitivity,
 #         warmup_sec=300,

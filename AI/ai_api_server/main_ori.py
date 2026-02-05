@@ -8,6 +8,7 @@ from fastapi import FastAPI
 from redis.asyncio import Redis
 
 from drift_check_worker import DriftCheckWorker
+from meeting_minutes import create_minutes_router
 from rollup_5m_bucket_worker2 import Rollup5mBucketWorker
 
 load_dotenv()
@@ -85,6 +86,9 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(lifespan=lifespan)
+
+# meeting_minutes 라우터 추가
+app.include_router(create_minutes_router(lambda: redis_client), prefix="")
 
 
 @app.get("/")

@@ -10,17 +10,17 @@ def push_agendas_every_10m(
 ):
     r = redis.Redis.from_url(redis_url, decode_responses=True)
 
-    now_agenda_key = f"meeting:{meeting_code}:now_agenda"
+    # now_agenda_key = f"meeting:{meeting_code}:now_agenda"
     agenda_stream_key = f"meeting:{meeting_code}:current-agenda"
 
     idx = 0
-    # while True:
-    for i in range(len(agendas)):
+    while True:
+    # for i in range(len(agendas)):
         agenda = agendas[idx % len(agendas)]
         idx += 1
 
         # 1) "현재 안건" 저장
-        r.set(now_agenda_key, agenda)
+        # r.set(now_agenda_key, agenda)
 
         # 2) (권장) Stream에도 기록 남기기: 새 안건 이벤트처럼 쓸 수 있음
         r.xadd(agenda_stream_key, {
@@ -29,17 +29,17 @@ def push_agendas_every_10m(
             "iso": datetime.now().isoformat(timespec="seconds"),
         })
 
-        print(f"[{datetime.now().isoformat(timespec='seconds')}] SET {now_agenda_key} = {agenda}")
+        print(f"[{datetime.now().isoformat(timespec='seconds')}] SET {agenda}")
         
-        if i == 0:
-            time.sleep(347)
-        elif i == 1:
-            time.sleep(352)
-        elif i == 2:
-            time.sleep(311)
-        elif i == 3:
-            time.sleep(267)
-        # time.sleep(5)  # 10분 대기
+        # if i == 0:
+        #     time.sleep(347)
+        # elif i == 1:
+        #     time.sleep(352)
+        # elif i == 2:
+        #     time.sleep(311)
+        # elif i == 3:
+        #     time.sleep(267)
+        time.sleep(30)  # 10분 대기
             
 
 if __name__ == "__main__":
@@ -54,7 +54,7 @@ if __name__ == "__main__":
 
     push_agendas_every_10m(
         redis_url="redis://localhost:6379/0",
-        meeting_code="999_test",
+        meeting_code="888_test",
         agendas=agendas,
 
     )
