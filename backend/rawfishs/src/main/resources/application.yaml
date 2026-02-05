@@ -25,8 +25,8 @@ jwt:
 
 livekit:
   api:
-    key: ${LIVEKIT_API_KEY:devkey}
-    secret: ${LIVEKIT_API_SECRET:secret}
+    key: ${LIVEKIT_API_KEY:APICGuezkfRJD9o}
+    secret: ${LIVEKIT_API_SECRET:laSzuDTlmrYEMc7zgTUGMB96dVPuUBQd56n083eZ8LP}
 
 ai:
   base-url: ${AI_BASE_URL:http://ai:8001}
