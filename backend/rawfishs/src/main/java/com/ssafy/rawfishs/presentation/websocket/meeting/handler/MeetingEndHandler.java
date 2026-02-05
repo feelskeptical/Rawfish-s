@@ -23,6 +23,6 @@ public class MeetingEndHandler implements MeetingEventHandler{
 
     @Override
     public void handle(MeetingDto.Request request, Long meetingId, Principal principal) {
-        meetingInfoService.endMeeting(meetingId, request, SecurityUtil.extractUserId(principal));
+        meetingInfoService.endMeeting(meetingId, request);
     }
 }
