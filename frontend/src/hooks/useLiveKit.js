@@ -25,6 +25,7 @@ export const useLiveKit = () => {
   const [mediaDevice, setMediaDevice] = useRecoilState(mediaDeviceState);
 
   const audioMonitorsRef = useRef(new Map());
+  const speakingThresholdRef = useRef(15); // VAD 임계값과 동기화 가능
 
   /**
    * Parse participant data from LiveKit participant
@@ -81,7 +82,7 @@ export const useLiveKit = () => {
     const THROTTLE_MS = 100; // 100ms마다만 상태 업데이트
 
     const stopMonitoring = livekitService.monitorAudioLevel(track, (volume) => {
-      const isSpeaking = volume > 15;
+      const isSpeaking = volume > speakingThresholdRef.current;
       const now = Date.now();
 
       // ✅ 상태가 변경되었고 AND 마지막 업데이트로부터 100ms 이상 지났을 때만 업데이트
@@ -862,6 +863,15 @@ export const useLiveKit = () => {
     };
   }, []);
 
+  /**
+   * 음성 감지 임계값 설정 (VAD와 동기화용)
+   * @param {number} threshold - 새 임계값 (0-100)
+   */
+  const setSpeakingThreshold = useCallback((threshold) => {
+    speakingThresholdRef.current = Math.max(0, Math.min(100, threshold));
+    console.log('[useLiveKit] Speaking threshold updated:', speakingThresholdRef.current);
+  }, []);
+
   return {
     participants,
     sessionState,
@@ -874,5 +884,6 @@ export const useLiveKit = () => {
     getDevices,
     switchVideoDevice,
     switchAudioDevice,
+    setSpeakingThreshold,
   };
 };

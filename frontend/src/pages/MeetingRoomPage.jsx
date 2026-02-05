@@ -24,7 +24,6 @@ import FloatingTimer from "../components/meeting/FloatingTimer";
 import InviteCodeModal from "../components/create/InviteCodeModal";
 
 import DeviceSettingsDialog from "../components/meeting/DeviceSettingsDialog";
-import VadDevPanel from "../components/dev/VadDevPanel"; // 개발/테스트용 - 나중에 제거 가능
 import { useLiveKit as useOpenVidu } from "../hooks/useLiveKit"; // LiveKit (OpenVidu 3.x compatible)
 import { useMeetingSocket } from "../hooks/useMeetingSocket";
 import { useAiTranscription } from "../hooks/useAiTranscription";
@@ -34,11 +33,6 @@ import { MEETING_EVENT } from "../services/meetingWsService";
 import { getAccessToken } from "../utils/authUtils";
 
 const wsBaseUrl = import.meta.env.VITE_WS_BASE_URL;
-
-// ========================================
-// 개발/테스트용 설정 - 배포 전 false로 변경
-// ========================================
-const DEV_MODE_VAD_PANEL = true;
 
 const MeetingRoomPage = () => {
   const theme = useTheme();
@@ -204,6 +198,7 @@ const MeetingRoomPage = () => {
     getDevices,
     switchVideoDevice,
     switchAudioDevice,
+    setSpeakingThreshold,
   } = useOpenVidu();
 
   const [activeRightTab, setActiveRightTab] = useState("transcript");
@@ -535,28 +530,40 @@ const MeetingRoomPage = () => {
 
   // ✅ 마이크 캘리브레이션 상태 추적 (보정 중에는 마이크 버튼 비활성화)
   useEffect(() => {
-    if (!isAiTranscriptionEnabled || !isAiConnected) {
+    // AI 연결 여부와 관계없이, 마이크가 켜져 있으면 체크 시작
+    if (!mediaDevice.audioEnabled) {
       setIsMicCalibrating(false);
       return;
     }
 
     const checkCalibration = () => {
       const processor = getProcessor?.();
-      if (processor?.isCalibrationInProgress) {
-        setIsMicCalibrating(processor.isCalibrationInProgress());
-      } else {
-        setIsMicCalibrating(false);
+      const isCalibrating = processor?.isCalibrationInProgress?.() ?? false;
+
+      // 디버그 로그 (처음 감지 시에만)
+      if (isCalibrating && !isMicCalibrating) {
+        console.log('[MeetingRoom] 🎤 Calibration started, disabling mic button');
+        // 디버그용 토스트 - 확인 후 제거
+        showToast('🎤 마이크 감도 보정 중...', 'info');
+      } else if (!isCalibrating && isMicCalibrating) {
+        console.log('[MeetingRoom] 🎤 Calibration ended, enabling mic button');
+        const newThreshold = processor?.getVadThreshold?.() ?? 30;
+        // 비디오 테두리 임계값도 VAD와 동기화
+        setSpeakingThreshold?.(newThreshold);
+        showToast(`✅ 마이크 보정 완료 (임계값: ${newThreshold})`, 'success');
       }
+
+      setIsMicCalibrating(isCalibrating);
     };
 
     // 초기 체크
     checkCalibration();
 
-    // 주기적 체크 (100ms)
-    const interval = setInterval(checkCalibration, 100);
+    // 주기적 체크 (50ms - 더 빠르게)
+    const interval = setInterval(checkCalibration, 50);
 
     return () => clearInterval(interval);
-  }, [isAiTranscriptionEnabled, isAiConnected, getProcessor]);
+  }, [mediaDevice.audioEnabled, getProcessor, isMicCalibrating, showToast, setSpeakingThreshold]);
 
   useEffect(() => {
     if (!meetingWsError) return;
@@ -1534,6 +1541,17 @@ const MeetingRoomPage = () => {
         blurSupported={blurSupported}
         virtualBackground={virtualBackground}
         onVirtualBackgroundChange={handleVirtualBackgroundChange}
+        onRecalibrate={() => {
+          const processor = getProcessor?.();
+          if (processor?.recalibrate) {
+            processor.recalibrate();
+            showToast('🎤 마이크 감도 재보정을 시작합니다.', 'info');
+          }
+        }}
+        isCalibrating={isMicCalibrating}
+        currentVadThreshold={getProcessor?.()?.getVadThreshold?.()}
+        getProcessor={getProcessor}
+        isVadEnabled={isAiTranscriptionEnabled && isAiConnected}
       />
 
       <InviteCodeModal
@@ -1640,13 +1658,6 @@ const MeetingRoomPage = () => {
         </Box>
       </Portal>
 
-      {/* 개발/테스트용 VAD 패널 - DEV_MODE_VAD_PANEL = false로 비활성화 */}
-      {DEV_MODE_VAD_PANEL && (
-        <VadDevPanel
-          getProcessor={getProcessor}
-          enabled={isAiTranscriptionEnabled && isAiConnected}
-        />
-      )}
     </Box>
   );
 };

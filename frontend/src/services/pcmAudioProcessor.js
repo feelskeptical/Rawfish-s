@@ -21,7 +21,7 @@ class PcmAudioProcessor {
    * @param {number} config.vadHoldTime - 음성 종료 후 유지 시간 (ms, 기본: 300)
    * @param {boolean} config.autoCalibrate - 자동 캘리브레이션 활성화 (기본: true)
    * @param {number} config.calibrationDuration - 캘리브레이션 기간 (ms, 기본: 1500)
-   * @param {number} config.calibrationMargin - 배경 소음에 더할 여유분 (기본: 15)
+   * @param {number} config.calibrationMargin - 배경 소음에 더할 여유분 (기본: 20)
    */
   constructor({
     audioTrack,
@@ -33,7 +33,7 @@ class PcmAudioProcessor {
     vadHoldTime = 300,
     autoCalibrate = true,
     calibrationDuration = 1500,
-    calibrationMargin = 15
+    calibrationMargin = 20
   }) {
     this.audioTrack = audioTrack;
     this.onAudioData = onAudioData;
