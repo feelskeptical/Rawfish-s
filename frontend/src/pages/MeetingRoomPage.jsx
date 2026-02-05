@@ -24,6 +24,7 @@ import FloatingTimer from "../components/meeting/FloatingTimer";
 import InviteCodeModal from "../components/create/InviteCodeModal";
 
 import DeviceSettingsDialog from "../components/meeting/DeviceSettingsDialog";
+import VadDevPanel from "../components/dev/VadDevPanel"; // 개발/테스트용 - 나중에 제거 가능
 import { useLiveKit as useOpenVidu } from "../hooks/useLiveKit"; // LiveKit (OpenVidu 3.x compatible)
 import { useMeetingSocket } from "../hooks/useMeetingSocket";
 import { useAiTranscription } from "../hooks/useAiTranscription";
@@ -33,6 +34,11 @@ import { MEETING_EVENT } from "../services/meetingWsService";
 import { getAccessToken } from "../utils/authUtils";
 
 const wsBaseUrl = import.meta.env.VITE_WS_BASE_URL;
+
+// ========================================
+// 개발/테스트용 설정 - 배포 전 false로 변경
+// ========================================
+const DEV_MODE_VAD_PANEL = true;
 
 const MeetingRoomPage = () => {
   const theme = useTheme();
@@ -276,7 +282,7 @@ const MeetingRoomPage = () => {
   }, [sessionState.isConnected, mediaDevice.audioEnabled]);
 
   // ✅ AI 전사 Hook 사용 (speaker_id + meeting_id 전달)
-  const { isConnected: isAiConnected, error: aiError } = useAiTranscription({
+  const { isConnected: isAiConnected, error: aiError, getProcessor } = useAiTranscription({
     aiServerUrl: import.meta.env.VITE_AI_SERVER_URL,
     speakerId: userId || localUserId,
     meetingId: effectiveMeetingId,
@@ -1544,6 +1550,14 @@ const MeetingRoomPage = () => {
           })}
         </Box>
       </Portal>
+
+      {/* 개발/테스트용 VAD 패널 - DEV_MODE_VAD_PANEL = false로 비활성화 */}
+      {DEV_MODE_VAD_PANEL && (
+        <VadDevPanel
+          getProcessor={getProcessor}
+          enabled={isAiTranscriptionEnabled && isAiConnected}
+        />
+      )}
     </Box>
   );
 };
