@@ -8,7 +8,7 @@ public class MeetingReportDto {
             String meetingDescription,
             String summary,
             String keyDecisions,
-            String endedAt,
+            Long meetingDurationMinutes,
             int participantCount,
             List<ActionItemDetail> actionItems
     ) {

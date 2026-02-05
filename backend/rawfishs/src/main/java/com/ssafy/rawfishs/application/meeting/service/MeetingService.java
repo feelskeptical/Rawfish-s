@@ -207,7 +207,7 @@ public class MeetingService {
     }
 
     private MeetingReportDto.Response buildReportResponse(Meeting meeting, List<Agenda> agendas) {
-        String endedAt = meeting.getEndedAt() == null ? null : meeting.getEndedAt().toString();
+        Long meetingDurationMinutes = calculateMeetingDurationMinutes(meeting);
         List<MeetingReportDto.ActionItemDetail> items = agendas.stream()
                 .map(agenda -> new MeetingReportDto.ActionItemDetail(
                         agenda.getId(),
@@ -223,7 +223,7 @@ public class MeetingService {
                 meeting.getDescription(),
                 meeting.getSummary(),
                 meeting.getKeyDecisions(),
-                endedAt,
+                meetingDurationMinutes,
                 meeting.getParticipantCount(),
                 items
         );
@@ -322,5 +322,14 @@ public class MeetingService {
             return null;
         }
         return dateTime.toLocalTime();
+    }
+
+    private Long calculateMeetingDurationMinutes(Meeting meeting) {
+        LocalDateTime start = meeting.getCreatedAt();
+        LocalDateTime end = meeting.getEndedAt();
+        if (start == null || end == null) {
+            return null;
+        }
+        return Duration.between(start, end).toMinutes();
     }
 }
