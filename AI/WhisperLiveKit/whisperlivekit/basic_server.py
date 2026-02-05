@@ -2,18 +2,23 @@ import asyncio
 import logging
 import json
 import base64
+import time
 import numpy as np
 import collections
+import os
 from contextlib import asynccontextmanager
+from typing import Dict, Optional
 
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import HTMLResponse
+from starlette.websockets import WebSocketState
 
 from whisperlivekit import (AudioProcessor, TranscriptionEngine,
                             get_inline_ui_html, parse_args)
-import os
 import redis.asyncio as redis
+from redis.asyncio.retry import Retry
+from redis.backoff import ExponentialBackoff
 from whisperlivekit.stt_stream_publisher import STTStreamPublisher
 from whisperlivekit.ffmpeg_manager import FFmpegManager
 
@@ -24,9 +29,110 @@ logger.setLevel(logging.INFO)
 
 args = parse_args()
 transcription_engine = None
-redis_client = None
 
 
+# ============================================================
+# Redis Manager - 재연결 로직 포함 (#3 이슈 수정)
+# ============================================================
+class RedisManager:
+    """Redis 연결 관리자 - 재연결 로직 포함"""
+
+    def __init__(self):
+        self.client: Optional[redis.Redis] = None
+        self.is_connected = False
+        self._reconnect_task = None
+        self._lock = asyncio.Lock()
+
+    async def connect(self, url: str = None, max_retries: int = 5) -> bool:
+        """Redis 연결 (재시도 로직 포함)"""
+        retry = Retry(ExponentialBackoff(cap=10, base=1), max_retries)
+
+        try:
+            if url:
+                self.client = redis.from_url(
+                    url,
+                    decode_responses=True,
+                    retry=retry,
+                    retry_on_timeout=True,
+                    socket_timeout=5.0,
+                    socket_connect_timeout=5.0,
+                    health_check_interval=30,
+                )
+            else:
+                host = os.getenv("REDIS_HOST", "redis")
+                port = int(os.getenv("REDIS_PORT", "6379"))
+                self.client = redis.Redis(
+                    host=host,
+                    port=port,
+                    decode_responses=True,
+                    retry=retry,
+                    retry_on_timeout=True,
+                    socket_timeout=5.0,
+                    socket_connect_timeout=5.0,
+                    health_check_interval=30,
+                )
+
+            # 초기 연결 확인
+            for attempt in range(max_retries):
+                try:
+                    await self.client.ping()
+                    self.is_connected = True
+                    logger.info("Redis connection successful")
+                    return True
+                except Exception as e:
+                    wait_time = min(2 ** attempt, 30)
+                    logger.warning(
+                        "Redis connection attempt %d failed: %s, retrying in %ds",
+                        attempt + 1, e, wait_time
+                    )
+                    await asyncio.sleep(wait_time)
+
+            logger.error("Redis connection failed after all retries")
+            return False
+
+        except Exception as e:
+            logger.error("Redis connection error: %s", e)
+            return False
+
+    async def ensure_connected(self) -> bool:
+        """연결 상태 확인 및 재연결"""
+        if not self.is_connected or not self.client:
+            return False
+
+        try:
+            await self.client.ping()
+            return True
+        except Exception as e:
+            logger.warning("Redis health check failed: %s", e)
+            self.is_connected = False
+
+            # 백그라운드 재연결 시작
+            async with self._lock:
+                if not self._reconnect_task or self._reconnect_task.done():
+                    self._reconnect_task = asyncio.create_task(self._reconnect())
+            return False
+
+    async def _reconnect(self):
+        """백그라운드 재연결"""
+        logger.info("Starting Redis reconnection...")
+        redis_url = os.getenv("REDIS_URL")
+        await self.connect(redis_url)
+
+    async def close(self):
+        """연결 종료"""
+        if self.client:
+            await self.client.close()
+            self.is_connected = False
+            logger.info("Redis connection closed")
+
+
+# 전역 Redis 매니저
+redis_manager = RedisManager()
+
+
+# ============================================================
+# Mapping Publisher
+# ============================================================
 class MappingPublisher(STTStreamPublisher):
     def __init__(self, redis_client, meeting_id, room_ref):
         super().__init__(redis_client, meeting_id, "mixed_output", maxlen=20000)
@@ -34,7 +140,6 @@ class MappingPublisher(STTStreamPublisher):
 
     async def publish(self, response):
         if hasattr(response, "lines") and response.lines:
-            # base_relative_time을 더해서 실제 회의 경과 시간으로 변환
             base_time = self.room_ref.base_relative_time or 0.0
 
             for seg in response.lines:
@@ -46,9 +151,13 @@ class MappingPublisher(STTStreamPublisher):
                 end = getattr(seg, "end", 0.0)
 
                 # 화자 감지 (내부 시간 기준)
-                # pad_sec: 시간 범위 확장, fallback_sec: 가장 가까운 speaker 찾기 범위
                 user_id = self.room_ref.get_speaker_at(start, end, pad_sec=0.5, fallback_sec=2.0)
-                seg.speaker = str(user_id) if user_id is not None else "unknown"
+
+                # ai-jun_debug 브랜치 개선: unknown 대신 None이면 건너뜀
+                if user_id is None:
+                    continue
+
+                seg.speaker = str(user_id)
 
                 # relativeTime 적용 (회의 시작 기준 시간으로 변환)
                 seg.start = start + base_time
@@ -57,6 +166,9 @@ class MappingPublisher(STTStreamPublisher):
         await super().publish(response)
 
 
+# ============================================================
+# Meeting Room
+# ============================================================
 class MeetingRoom:
     def __init__(self, meeting_id, engine, redis_cli):
         self.meeting_id = meeting_id
@@ -76,11 +188,14 @@ class MeetingRoom:
         self.current_stream_time = 0.0
 
         # 프론트엔드에서 받은 relativeTime (회의 시작 기준 초)
-        self.base_relative_time = None  # 첫 청크 수신 시 설정됨
+        self.base_relative_time = None
 
         self.is_active = True
         self.mixer_task = None
         self.process_task = None
+
+        # ai-hyebin2 브랜치 개선: seg_speaker_cache 추가
+        self.seg_speaker_cache = {}  # key: (start_cs, end_cs) -> speaker_id
 
     async def start(self):
         generator = await self.processor.create_tasks()
@@ -136,20 +251,26 @@ class MeetingRoom:
         chunk_bytes = int(16000 * 2 * chunk_sec)
         chunk_samples = chunk_bytes // 2
 
+        # ai-jun_debug 브랜치 개선: 무음 데이터 미리 생성
+        silence_bytes = b'\x00' * chunk_bytes
+
         while self.is_active:
             try:
                 mixed_bytes = None
                 wait_sec = chunk_sec
+                max_energy = 0.0
+
                 async with self.lock:
                     if not self.audio_buffers:
-                        wait_sec = chunk_sec
+                        # ai-jun_debug 브랜치 개선: 버퍼가 비어도 시간 축 유지를 위해 무음 처리
+                        mixed_bytes = silence_bytes
+                        max_energy = 0.0
                     else:
                         max_len = max(len(b) for b in self.audio_buffers.values())
                         if max_len < chunk_bytes:
                             wait_sec = 0.01
                         else:
                             mixed_pcm = np.zeros(chunk_samples, dtype=np.int32)
-                            max_energy = 0.0
                             dominant_user = None
                             mixed_any = False
 
@@ -194,8 +315,13 @@ class MeetingRoom:
                                 mixed_pcm = np.clip(mixed_pcm, -32768, 32767).astype(np.int16)
                                 mixed_bytes = mixed_pcm.tobytes()
 
+                # ai-jun_debug 브랜치 개선: 에너지 기반 필터링
                 if mixed_bytes:
-                    await self.processor.process_audio(mixed_bytes)
+                    if max_energy > 1000:
+                        await self.processor.process_audio(mixed_bytes)
+                    else:
+                        # 에너지가 낮으면 무음을 전송하여 시간 축 유지
+                        await self.processor.process_audio(silence_bytes)
                     wait_sec = chunk_sec
 
                 await asyncio.sleep(wait_sec)
@@ -256,33 +382,70 @@ class MeetingRoom:
         logger.info("Room %s stopped", self.meeting_id)
 
 
-active_rooms = {}
+# ============================================================
+# 동시성 제어를 위한 Lock (#4 이슈 수정)
+# ============================================================
+rooms_lock = asyncio.Lock()
+active_rooms: Dict[str, MeetingRoom] = {}
 
 
+# ============================================================
+# WebSocket Ping/Pong Handler (#2 이슈 수정)
+# ============================================================
+async def ping_pong_handler(websocket: WebSocket, timeout: int = 30):
+    """WebSocket 연결 유지를 위한 ping/pong 핸들러"""
+    while True:
+        try:
+            if websocket.client_state != WebSocketState.CONNECTED:
+                break
+
+            # ping 전송 (JSON 메시지 형태)
+            await asyncio.wait_for(
+                websocket.send_json({"type": "ping", "timestamp": time.time()}),
+                timeout=5.0
+            )
+
+            # 다음 ping까지 대기
+            await asyncio.sleep(timeout)
+
+        except asyncio.TimeoutError:
+            logger.warning("Ping timeout, closing connection")
+            try:
+                await websocket.close(code=1001, reason="Ping timeout")
+            except Exception:
+                pass
+            break
+        except asyncio.CancelledError:
+            break
+        except Exception as e:
+            logger.debug("Ping error: %s", e)
+            break
+
+
+# ============================================================
+# FastAPI Lifespan
+# ============================================================
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    global transcription_engine, redis_client
+    global transcription_engine
 
+    # Redis 연결 (RedisManager 사용)
     redis_url = os.getenv("REDIS_URL")
-    if redis_url:
-        redis_client = redis.from_url(redis_url, decode_responses=True)
-    else:
-        redis_host = os.getenv("REDIS_HOST", "redis")
-        redis_port = int(os.getenv("REDIS_PORT", "6379"))
-        redis_client = redis.Redis(host=redis_host, port=redis_port, decode_responses=True)
+    connected = await redis_manager.connect(redis_url)
 
-    try:
-        if await redis_client.ping():
-            logger.info("Redis connection successful")
-        else:
-            logger.warning("Redis ping failed")
-    except Exception as e:
-        logger.error("Redis connection error: %s", e)
+    if not connected:
+        logger.error("Failed to connect to Redis, some features may not work")
 
     transcription_engine = TranscriptionEngine(**vars(args))
+
     yield
-    for r in list(active_rooms.values()):
-        await r.stop()
+
+    # 정리
+    async with rooms_lock:
+        for r in list(active_rooms.values()):
+            await r.stop()
+
+    await redis_manager.close()
 
 
 app = FastAPI(lifespan=lifespan)
@@ -300,28 +463,51 @@ async def get():
     return HTMLResponse(get_inline_ui_html())
 
 
+@app.get("/health")
+async def health_check():
+    """헬스체크 엔드포인트"""
+    redis_ok = await redis_manager.ensure_connected()
+    return {
+        "status": "healthy" if redis_ok else "degraded",
+        "redis": "connected" if redis_ok else "disconnected",
+        "active_rooms": len(active_rooms),
+    }
+
+
 @app.websocket("/asr")
 async def websocket_endpoint(websocket: WebSocket):
-    global transcription_engine, redis_client
+    global transcription_engine
     await websocket.accept()
 
     meeting_id = websocket.query_params.get("meeting_id", "default")
-    speaker_id = websocket.query_params.get("speaker_id", "unknown")
+    # ai-jun_debug 브랜치 개선: unknown 대신 0000 사용
+    speaker_id = websocket.query_params.get("speaker_id", "0000")
 
     logger.info("WebSocket opened. Meeting: %s, Speaker: %s", meeting_id, speaker_id)
 
-    if redis_client is None:
-        logger.error("Redis client is not initialized")
+    # Redis 연결 확인 (#3 이슈 수정)
+    if not await redis_manager.ensure_connected():
+        logger.error("Redis client is not available")
         await websocket.close(code=1011, reason="Redis not available")
         return
 
-    if meeting_id not in active_rooms:
-        room = MeetingRoom(meeting_id, transcription_engine, redis_client)
-        active_rooms[meeting_id] = room
-        await room.start()
+    redis_client = redis_manager.client
 
-    room = active_rooms[meeting_id]
+    # 동시성 제어된 room 접근 (#4 이슈 수정)
+    async with rooms_lock:
+        if meeting_id not in active_rooms:
+            room = MeetingRoom(meeting_id, transcription_engine, redis_client)
+            active_rooms[meeting_id] = room
+            await room.start()
+            logger.info("Created new room for meeting: %s", meeting_id)
+        else:
+            room = active_rooms[meeting_id]
+
     room.websockets.add(websocket)
+
+    # Ping/Pong 태스크 시작 (#2 이슈 수정)
+    ping_task = asyncio.create_task(ping_pong_handler(websocket, timeout=30))
+
     first_chunk_logged = False
     header_seen = False
     header_warned = False
@@ -338,16 +524,18 @@ async def websocket_endpoint(websocket: WebSocket):
             relative_time = None
 
             if "bytes" in msg:
-                # 바이너리 직접 전송 (PCM 모드에서만 사용)
                 data = msg["bytes"]
             elif "text" in msg:
                 try:
                     js = json.loads(msg["text"])
+
+                    # pong 응답 처리 (#2 이슈 수정)
+                    if js.get("type") == "pong":
+                        continue
+
                     if "audio" in js:
                         data = base64.b64decode(js["audio"])
-                        # relativeTime 추출 (회의 시작 후 경과 초)
                         relative_time = js.get("relativeTime", 0)
-                    # PCM 모드에서도 JSON으로 받을 수 있음 (isPcm 필드로 구분)
                     if js.get("isPcm"):
                         is_pcm_mode = True
                 except Exception:
@@ -367,12 +555,10 @@ async def websocket_endpoint(websocket: WebSocket):
                     first_chunk_logged = True
 
                 if is_pcm_mode:
-                    # PCM 모드: FFmpeg 없이 직접 audio_buffers에 추가
                     logger.debug("PCM direct input bytes=%d speaker=%s", len(data), speaker_id)
                     async with room.lock:
                         room.audio_buffers[speaker_id].extend(data)
                 else:
-                    # WebM 모드: FFmpeg로 디코딩
                     if not header_seen and data.startswith(b"\x1a\x45\xdf\xa3"):
                         header_seen = True
                         logger.info("EBML header detected in chunk #%d speaker=%s", chunk_count, speaker_id)
@@ -386,16 +572,31 @@ async def websocket_endpoint(websocket: WebSocket):
 
     except WebSocketDisconnect:
         pass
+    except Exception as e:
+        logger.error("WebSocket error: %s", e)
     finally:
-        room.websockets.discard(websocket)
-        await room.stop_decoder(speaker_id)
-        async with room.lock:
-            if speaker_id in room.audio_buffers:
-                del room.audio_buffers[speaker_id]
-        if not room.websockets:
-            await room.stop()
-            if meeting_id in active_rooms:
-                del active_rooms[meeting_id]
+        # Ping 태스크 정리
+        ping_task.cancel()
+        try:
+            await ping_task
+        except asyncio.CancelledError:
+            pass
+
+        # 동시성 제어된 정리 로직 (#4 이슈 수정)
+        async with rooms_lock:
+            room.websockets.discard(websocket)
+            await room.stop_decoder(speaker_id)
+
+            async with room.lock:
+                if speaker_id in room.audio_buffers:
+                    del room.audio_buffers[speaker_id]
+
+            # 모든 웹소켓이 끊겼으면 room 정리
+            if not room.websockets:
+                await room.stop()
+                if meeting_id in active_rooms:
+                    del active_rooms[meeting_id]
+                    logger.info("Removed room for meeting: %s", meeting_id)
 
 
 def main():

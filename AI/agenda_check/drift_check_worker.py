@@ -102,7 +102,155 @@ def build_context_window_text(lines: List[str], max_chars: int = 2500) -> str:
 
 
 # -------------------------
-# (기존 LLM 호출 그대로)
+# LLM API 클라이언트 (#11 이슈 수정: 재시도 로직 추가)
+# -------------------------
+class LLMClient:
+    """LLM API 클라이언트 - Exponential Backoff 재시도 로직 포함"""
+
+    def __init__(
+        self,
+        base_url: str,
+        api_key: str,
+        max_retries: int = 3,
+        base_delay: float = 1.0,
+        max_delay: float = 30.0,
+        timeout: float = 40.0,
+    ):
+        self.base_url = base_url
+        self.api_key = api_key
+        self.max_retries = max_retries
+        self.base_delay = base_delay
+        self.max_delay = max_delay
+        self.timeout = timeout
+
+        # 재시도 가능한 상태 코드
+        self.retryable_status_codes = {429, 500, 502, 503, 504}
+
+    async def chat_completion(
+        self,
+        messages: list,
+        model: str = "gpt-4o-mini",
+        temperature: float = 0.2,
+        response_format: Optional[dict] = None,
+    ) -> Optional[Dict]:
+        """LLM API 호출 (재시도 로직 포함)"""
+
+        headers = {
+            "Authorization": f"Bearer {self.api_key}",
+            "Content-Type": "application/json",
+        }
+
+        data = {
+            "model": model,
+            "messages": messages,
+            "temperature": temperature,
+        }
+        if response_format:
+            data["response_format"] = response_format
+
+        last_error = None
+
+        for attempt in range(self.max_retries + 1):
+            try:
+                async with httpx.AsyncClient() as client:
+                    response = await client.post(
+                        f"{self.base_url}/v1/chat/completions",
+                        headers=headers,
+                        json=data,
+                        timeout=self.timeout,
+                    )
+
+                    # 성공
+                    if response.status_code == 200:
+                        return response.json()
+
+                    # 재시도 가능한 에러
+                    if response.status_code in self.retryable_status_codes:
+                        last_error = f"HTTP {response.status_code}: {response.text[:200]}"
+
+                        if attempt < self.max_retries:
+                            delay = self._calculate_delay(attempt, response)
+                            print(f"[LLM] Retryable error, attempt {attempt + 1}/{self.max_retries + 1}, "
+                                  f"waiting {delay:.1f}s: {last_error}")
+                            await asyncio.sleep(delay)
+                            continue
+
+                    # 재시도 불가능한 에러
+                    response.raise_for_status()
+
+            except httpx.TimeoutException as e:
+                last_error = f"Timeout: {e}"
+                if attempt < self.max_retries:
+                    delay = self._calculate_delay(attempt)
+                    print(f"[LLM] Timeout, attempt {attempt + 1}/{self.max_retries + 1}, "
+                          f"waiting {delay:.1f}s")
+                    await asyncio.sleep(delay)
+                    continue
+
+            except httpx.RequestError as e:
+                last_error = f"Request error: {e}"
+                if attempt < self.max_retries:
+                    delay = self._calculate_delay(attempt)
+                    print(f"[LLM] Request error, attempt {attempt + 1}/{self.max_retries + 1}, "
+                          f"waiting {delay:.1f}s: {last_error}")
+                    await asyncio.sleep(delay)
+                    continue
+
+            except Exception as e:
+                last_error = f"Unexpected error: {e}"
+                if attempt < self.max_retries:
+                    delay = self._calculate_delay(attempt)
+                    print(f"[LLM] Unexpected error, attempt {attempt + 1}/{self.max_retries + 1}, "
+                          f"waiting {delay:.1f}s: {last_error}")
+                    await asyncio.sleep(delay)
+                    continue
+
+        # 모든 재시도 실패
+        print(f"[LLM] All retries failed: {last_error}")
+        return None
+
+    def _calculate_delay(self, attempt: int, response: Optional[httpx.Response] = None) -> float:
+        """재시도 대기 시간 계산 (exponential backoff + jitter)"""
+
+        # Rate limit 응답에 Retry-After 헤더가 있으면 사용
+        if response and response.status_code == 429:
+            retry_after = response.headers.get("Retry-After")
+            if retry_after:
+                try:
+                    return min(float(retry_after), self.max_delay)
+                except ValueError:
+                    pass
+
+        # Exponential backoff with jitter
+        import random
+        delay = min(self.max_delay, self.base_delay * (2 ** attempt))
+        jitter = delay * 0.3 * random.random()
+
+        return delay + jitter
+
+
+# 전역 LLM 클라이언트
+_llm_client: Optional[LLMClient] = None
+
+
+def get_llm_client() -> LLMClient:
+    """LLM 클라이언트 싱글톤"""
+    global _llm_client
+    if _llm_client is None:
+        api_key = os.getenv("GMS_KEY")
+        if not api_key:
+            raise ValueError("GMS_KEY not found in environment variables")
+        _llm_client = LLMClient(
+            base_url="https://gms.ssafy.io/gmsapi/api.openai.com",
+            api_key=api_key,
+            max_retries=3,
+            timeout=40.0,
+        )
+    return _llm_client
+
+
+# -------------------------
+# LLM 호출 (재시도 로직 적용)
 # -------------------------
 async def call_llm_judge(
     agenda_checklist: List[str],
@@ -112,9 +260,6 @@ async def call_llm_judge(
 ) -> LLMJudgeResult:
     global api_call_time
 
-    api_key = os.getenv("GMS_KEY")
-    if not api_key:
-        raise ValueError("GMS_KEY not found in environment variables")
     api_call_time += 1
     print(f"API call count: {api_call_time}")
     start = datetime.now()
@@ -127,7 +272,7 @@ async def call_llm_judge(
     system_prompt = (
         "당신은 회의의 흐름과 맥락을 깊이 이해하는 AI 진행자입니다. "
         "현재 발화가 안건에서 **논리적으로** 벗어났는지 판단하세요. 단순 텍스트 매칭이 아닙니다.\n\n"
-        
+
         "**[중요 판단 기준]**\n"
         "1. **Deep Dive 허용 (가장 중요):** 현재 안건의 구체적인 구현 방법, 기술적 세부 사항, 하위 문제 해결을 위한 논의는 '안건 이탈'이 아닙니다. (예: '로그인 구현' 안건에서 'JWT 토큰 만료 시간' 논의는 ON_TRACK)\n"
         "2. **맥락적 연결성:** [5분 요약]의 흐름이 [최근 발화]로 자연스럽게 이어지고, 그 큰 줄기가 [안건]과 맞닿아 있다면 ON_TRACK입니다.\n"
@@ -144,7 +289,7 @@ async def call_llm_judge(
         '  "status": "ON_TRACK" | "TRANSITION" | "OFF_TOPIC",\n'
         '  "risk_score": 0-100,\n'
         '  "confidence": 0.0-1.0,\n'
-        '  "is_deep_dive": true/false (안건의 세부 심화 논의인가?),\n'  # [추가됨]
+        '  "is_deep_dive": true/false (안건의 세부 심화 논의인가?),\n'
         '  "reason": "판단 근거 (Deep Dive 여부 포함)",\n'
         '  "message": "사용자 안내 (이탈 시에만 경고)",\n'
         '  "current_topic": "현재 주제",\n'
@@ -156,40 +301,46 @@ async def call_llm_judge(
         "아래 정보를 종합하여 판단하세요.\n\n"
         "[1. 현재 안건 (목표)]\n"
         f"{agenda_text}\n\n"
-        
+
         "[2. 대화의 흐름 (5분 요약 - 맥락)]\n"
         f"{summaries_text}\n\n"
-        
+
         "[3. 현재 발화 (판단 대상)]\n"
         f"{raw_text}"
     )
 
-    headers = {
-        "Content-Type": "application/json",
-        "Authorization": f"Bearer {api_key}",
-    }
-    data = {
-        "model": "gpt-4o-mini",
-        "messages": [
-            {"role": "developer", "content": system_prompt},
-            {"role": "user", "content": user_prompt},
-        ],
-        "response_format": {"type": "json_object"},
-        "temperature": 0.2,
-    }
+    messages = [
+        {"role": "developer", "content": system_prompt},
+        {"role": "user", "content": user_prompt},
+    ]
 
-    async with httpx.AsyncClient() as client:
-        response = await client.post(
-            "https://gms.ssafy.io/gmsapi/api.openai.com/v1/chat/completions",
-            headers=headers,
-            json=data,
-            timeout=40.0,
+    # LLM 클라이언트로 재시도 로직이 적용된 API 호출
+    llm_client = get_llm_client()
+    result = await llm_client.chat_completion(
+        messages=messages,
+        model="gpt-4o-mini",
+        temperature=0.2,
+        response_format={"type": "json_object"},
+    )
+
+    end = datetime.now()
+    print(f"API 호출 시간: {(end - start).total_seconds()} seconds")
+
+    # API 실패 시 기본값 반환 (이전 상태 유지)
+    if result is None:
+        print("[LLM] API failed, returning default TRANSITION state")
+        return LLMJudgeResult(
+            status="TRANSITION",
+            risk_score=50,
+            confidence=0.0,
+            is_deep_dive=False,
+            reason="API 호출 실패로 판단 불가",
+            message="",
+            current_topic="",
+            recovery_suggestion="",
         )
-        response.raise_for_status()
-        result = response.json()
-        content = result["choices"][0]["message"]["content"]
-        end = datetime.now()
-        print(f"API 호출 시간: {(end - start).total_seconds()} seconds")
+
+    content = result["choices"][0]["message"]["content"]
 
     try:
         parsed = json.loads(content)
@@ -208,12 +359,12 @@ async def call_llm_judge(
     recovery_suggestion = str(parsed.get("recovery_suggestion", "")).strip()
 
     is_deep_dive = bool(parsed.get("is_deep_dive", False))
-    
+
     if status == "OFF_TOPIC" and is_deep_dive:
         status = "ON_TRACK"
         risk_score = 10  # 리스크 낮춤
         reason = f"(심화 논의 인정) {reason}"
-    
+
     return LLMJudgeResult(
         status=status,
         risk_score=risk_score,
