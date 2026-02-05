@@ -9,11 +9,18 @@ from dotenv import load_dotenv
 
 from drift_check_worker import DriftCheckWorker
 from rollup_5m_bucket_worker2 import Rollup5mBucketWorker
+from meeting_minutes import create_minutes_router
 
 load_dotenv()
 
 # 백그라운드 태스크 저장용
 background_tasks = []
+
+# 전역 Redis 클라이언트 (meeting_minutes 라우터에서 사용)
+_redis_client: Optional[Redis] = None
+
+def get_redis_client() -> Optional[Redis]:
+    return _redis_client
 
 
 @asynccontextmanager
@@ -21,15 +28,23 @@ async def lifespan(app: FastAPI):
     """
     FastAPI 서버 시작/종료 시 실행되는 lifespan 이벤트 핸들러
     """
+    global _redis_client
+
     # 서버 시작 시
     print("🚀 Starting FastAPI server with background workers...")
-    
+
     # Redis 연결
+    redis_url = os.getenv("REDIS_URL")
     redis_host = os.getenv("REDIS_HOST", "localhost")
     redis_port = int(os.getenv("REDIS_PORT", 6379))
     meeting_id = os.getenv("MEETING_ID", "dev-meeting")
-    
-    redis_client = Redis(host=redis_host, port=redis_port, decode_responses=True)
+
+    if redis_url:
+        redis_client = Redis.from_url(redis_url, decode_responses=True)
+    else:
+        redis_client = Redis(host=redis_host, port=redis_port, decode_responses=True)
+
+    _redis_client = redis_client
     
     # Rollup 5분 워커 시작
     rollup_worker = Rollup5mBucketWorker(
@@ -68,10 +83,14 @@ async def lifespan(app: FastAPI):
             pass
     
     await redis_client.close()
+    _redis_client = None
     print("✅ All workers stopped")
 
 
 app = FastAPI(lifespan=lifespan)
+
+# 회의록 생성 라우터 등록
+app.include_router(create_minutes_router(get_redis_client), prefix="")
 
 
 @app.get("/")
