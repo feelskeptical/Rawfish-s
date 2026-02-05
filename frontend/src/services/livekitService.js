@@ -23,6 +23,10 @@ class LiveKitService {
     this.isBlurEnabled = false;
     this.virtualBgProcessor = null; // Virtual background processor
     this.currentVirtualBg = null; // Current virtual background image URL
+
+    // 장치 끊김 감지 콜백
+    this.onDeviceDisconnected = null;
+    this._deviceChangeHandler = null;
   }
 
   /**
@@ -135,6 +139,14 @@ class LiveKitService {
         this.localVideoTrack = videoTrack;
         tracks.push(videoTrack);
 
+        // 장치 끊김 감지 (카메라)
+        if (videoTrack.mediaStreamTrack) {
+          videoTrack.mediaStreamTrack.onended = () => {
+            console.log('⚠️ Video device disconnected');
+            this.onDeviceDisconnected?.('video', videoDeviceId);
+          };
+        }
+
         // Mute if video is disabled
         if (!videoEnabled) {
           await videoTrack.mute();
@@ -155,6 +167,14 @@ class LiveKitService {
         });
         this.localAudioTrack = audioTrack;
         tracks.push(audioTrack);
+
+        // 장치 끊김 감지 (마이크)
+        if (audioTrack.mediaStreamTrack) {
+          audioTrack.mediaStreamTrack.onended = () => {
+            console.log('⚠️ Audio device disconnected');
+            this.onDeviceDisconnected?.('audio', audioDeviceId);
+          };
+        }
 
         // Mute if audio is disabled
         if (!audioEnabled) {
@@ -946,6 +966,59 @@ class LiveKitService {
     }
     if (eventHandlers.trackUnmuted) {
       this.room.on(RoomEvent.TrackUnmuted, eventHandlers.trackUnmuted);
+    }
+  }
+
+  /**
+   * 장치 끊김 감지 콜백 설정
+   * @param {Function} callback - (type: 'audio'|'video', deviceId: string) => void
+   */
+  setDeviceDisconnectedCallback(callback) {
+    this.onDeviceDisconnected = callback;
+
+    // devicechange 이벤트 리스너 등록 (장치 목록 변경 감지)
+    if (this._deviceChangeHandler) {
+      navigator.mediaDevices.removeEventListener('devicechange', this._deviceChangeHandler);
+    }
+
+    this._deviceChangeHandler = async () => {
+      console.log('🔄 Device list changed');
+
+      // 현재 사용 중인 장치가 여전히 존재하는지 확인
+      const devices = await navigator.mediaDevices.enumerateDevices();
+      const videoDevices = devices.filter(d => d.kind === 'videoinput');
+      const audioDevices = devices.filter(d => d.kind === 'audioinput');
+
+      // 비디오 장치 체크
+      if (this.localVideoTrack) {
+        const currentVideoId = this.localVideoTrack.mediaStreamTrack?.getSettings?.()?.deviceId;
+        if (currentVideoId && !videoDevices.find(d => d.deviceId === currentVideoId)) {
+          console.log('⚠️ Current video device no longer available');
+          this.onDeviceDisconnected?.('video', currentVideoId);
+        }
+      }
+
+      // 오디오 장치 체크
+      if (this.localAudioTrack) {
+        const currentAudioId = this.localAudioTrack.mediaStreamTrack?.getSettings?.()?.deviceId;
+        if (currentAudioId && !audioDevices.find(d => d.deviceId === currentAudioId)) {
+          console.log('⚠️ Current audio device no longer available');
+          this.onDeviceDisconnected?.('audio', currentAudioId);
+        }
+      }
+    };
+
+    navigator.mediaDevices.addEventListener('devicechange', this._deviceChangeHandler);
+  }
+
+  /**
+   * 장치 끊김 감지 콜백 해제
+   */
+  clearDeviceDisconnectedCallback() {
+    this.onDeviceDisconnected = null;
+    if (this._deviceChangeHandler) {
+      navigator.mediaDevices.removeEventListener('devicechange', this._deviceChangeHandler);
+      this._deviceChangeHandler = null;
     }
   }
 }

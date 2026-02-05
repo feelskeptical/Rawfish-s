@@ -225,6 +225,9 @@ const MeetingRoomPage = () => {
   const [blurSupported, setBlurSupported] = useState(true);
   const [virtualBackground, setVirtualBackground] = useState(null);
 
+  // 마이크 캘리브레이션 상태 (보정 중에는 마이크 버튼 비활성화)
+  const [isMicCalibrating, setIsMicCalibrating] = useState(false);
+
   const [toasts, setToasts] = useState([]);
   const toastTimersRef = useRef(new Map());
   const lastToastMessageRef = useRef({ message: "", at: 0 });
@@ -529,6 +532,31 @@ const MeetingRoomPage = () => {
     effectiveMeetingId,
     meetingCode,
   ]);
+
+  // ✅ 마이크 캘리브레이션 상태 추적 (보정 중에는 마이크 버튼 비활성화)
+  useEffect(() => {
+    if (!isAiTranscriptionEnabled || !isAiConnected) {
+      setIsMicCalibrating(false);
+      return;
+    }
+
+    const checkCalibration = () => {
+      const processor = getProcessor?.();
+      if (processor?.isCalibrationInProgress) {
+        setIsMicCalibrating(processor.isCalibrationInProgress());
+      } else {
+        setIsMicCalibrating(false);
+      }
+    };
+
+    // 초기 체크
+    checkCalibration();
+
+    // 주기적 체크 (100ms)
+    const interval = setInterval(checkCalibration, 100);
+
+    return () => clearInterval(interval);
+  }, [isAiTranscriptionEnabled, isAiConnected, getProcessor]);
 
   useEffect(() => {
     if (!meetingWsError) return;
@@ -880,6 +908,54 @@ const MeetingRoomPage = () => {
     };
     loadDevices();
   }, [deviceSettingsOpen, getDevices]);
+
+  // 장치 연결 해제 감지 및 처리
+  useEffect(() => {
+    if (!sessionState.isConnected) return;
+
+    const handleDeviceDisconnected = async (deviceType, deviceId) => {
+      console.log(`[MeetingRoom] Device disconnected: ${deviceType} (${deviceId})`);
+
+      if (deviceType === 'audio') {
+        showToast('마이크 연결이 해제되었습니다. 다른 장치를 선택해주세요.', 'warning');
+        // 다른 사용 가능한 오디오 장치로 전환 시도
+        try {
+          const devices = await getDevices();
+          const availableAudio = devices.audioDevices?.find(d => d.deviceId !== deviceId);
+          if (availableAudio) {
+            await switchAudioDevice(availableAudio.deviceId);
+            showToast(`오디오가 "${availableAudio.label || '기본 마이크'}"로 전환되었습니다.`, 'info');
+          }
+        } catch (error) {
+          console.error('[MeetingRoom] Failed to switch audio device:', error);
+        }
+      } else if (deviceType === 'video') {
+        showToast('카메라 연결이 해제되었습니다. 다른 장치를 선택해주세요.', 'warning');
+        // 다른 사용 가능한 비디오 장치로 전환 시도
+        try {
+          const devices = await getDevices();
+          const availableVideo = devices.videoDevices?.find(d => d.deviceId !== deviceId);
+          if (availableVideo) {
+            await switchVideoDevice(availableVideo.deviceId);
+            showToast(`카메라가 "${availableVideo.label || '기본 카메라'}"로 전환되었습니다.`, 'info');
+          }
+        } catch (error) {
+          console.error('[MeetingRoom] Failed to switch video device:', error);
+        }
+      }
+
+      // 장치 목록 갱신
+      const updatedDevices = await getDevices();
+      setAvailableDevices(updatedDevices);
+    };
+
+    // livekitService에 콜백 등록
+    livekitService.setDeviceDisconnectedCallback(handleDeviceDisconnected);
+
+    return () => {
+      livekitService.clearDeviceDisconnectedCallback();
+    };
+  }, [sessionState.isConnected, getDevices, switchAudioDevice, switchVideoDevice, showToast]);
 
   const handleTimerReset = useCallback(() => {
     if (isHostUser) {
@@ -1410,6 +1486,8 @@ const MeetingRoomPage = () => {
           onTimerClick={handleTimerOpen}
           onInviteClick={handleInviteClick}
           onSettingsClick={() => setDeviceSettingsOpen(true)}
+          micDisabled={isMicCalibrating}
+          micDisabledReason="보정 중..."
         />
       </Box>
 

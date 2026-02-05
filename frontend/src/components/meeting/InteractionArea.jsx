@@ -105,6 +105,10 @@ const InteractionArea = ({
   onTimerClick,
   onInviteClick,
   onSettingsClick,
+  micDisabled = false,
+  cameraDisabled = false,
+  micDisabledReason = "",
+  cameraDisabledReason = "",
 }) => {
   const theme = useTheme();
 
@@ -145,20 +149,22 @@ const InteractionArea = ({
       >
         <ActionButton
           icon={isMicOn ? <Mic size={24} /> : <MicOff size={24} />}
-          label={isMicOn ? "음소거" : "음소거 해제"}
+          label={micDisabled ? micDisabledReason : (isMicOn ? "음소거" : "음소거 해제")}
           isActive={isMicOn}
-          critical={!isMicOn}
+          critical={!isMicOn && !micDisabled}
           onClick={onMicToggle}
           theme={theme}
+          disabled={micDisabled}
         />
 
         <ActionButton
           icon={isCameraOn ? <Video size={24} /> : <VideoOff size={24} />}
-          label={isCameraOn ? "비디오 끄기" : "비디오 켜기"}
+          label={cameraDisabled ? cameraDisabledReason : (isCameraOn ? "비디오 끄기" : "비디오 켜기")}
           isActive={isCameraOn}
-          critical={!isCameraOn}
+          critical={!isCameraOn && !cameraDisabled}
           onClick={onCameraToggle}
           theme={theme}
+          disabled={cameraDisabled}
         />
 
         <ActionButton
