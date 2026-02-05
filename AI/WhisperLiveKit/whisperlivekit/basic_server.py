@@ -135,7 +135,7 @@ redis_manager = RedisManager()
 # ============================================================
 class MappingPublisher(STTStreamPublisher):
     def __init__(self, redis_client, meeting_id, room_ref):
-        super().__init__(redis_client, meeting_id, "mixed_output", maxlen=20000)
+        super().__init__(redis_client, meeting_id, "unknown", maxlen=20000)
         self.room_ref = room_ref
 
     async def publish(self, response):
@@ -591,12 +591,25 @@ async def websocket_endpoint(websocket: WebSocket):
                 if speaker_id in room.audio_buffers:
                     del room.audio_buffers[speaker_id]
 
-            # 모든 웹소켓이 끊겼으면 room 정리
+            # 모든 웹소켓이 끊겼으면 room 정리 여부 확인
             if not room.websockets:
-                await room.stop()
-                if meeting_id in active_rooms:
-                    del active_rooms[meeting_id]
-                    logger.info("Removed room for meeting: %s", meeting_id)
+                # Redis에서 회의가 아직 진행 중인지 확인 (백엔드가 meeting:active Set에 관리)
+                is_meeting_active = False
+                try:
+                    if redis_manager.client and redis_manager.is_connected:
+                        is_meeting_active = await redis_manager.client.sismember("meeting:active", meeting_id)
+                except Exception as e:
+                    logger.warning("Failed to check meeting:active status: %s", e)
+
+                if is_meeting_active:
+                    # 회의는 아직 진행 중 - room 유지 (마이크만 꺼진 상태)
+                    logger.info("All WebSockets disconnected but meeting %s is still active, keeping room", meeting_id)
+                else:
+                    # 회의 종료됨 - room 정리
+                    await room.stop()
+                    if meeting_id in active_rooms:
+                        del active_rooms[meeting_id]
+                        logger.info("Removed room for meeting: %s", meeting_id)
 
 
 def main():

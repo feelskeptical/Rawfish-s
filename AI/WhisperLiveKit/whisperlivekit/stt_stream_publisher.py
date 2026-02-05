@@ -43,6 +43,10 @@ class STTStreamPublisher:
         # 이미 Redis에 저장한 chunk 추적 (중복 방지)
         self._emitted_chunks: set = set()
 
+        # (speaker, start_cs) -> last log timestamp (rate limit)
+        self._last_log_ts: Dict[Tuple[int, int], float] = {}
+        self.log_throttle_sec: float = 1.0
+
         self.finalize_after_sec = finalize_after_sec
 
         # 추가: final 전용 키
@@ -137,15 +141,6 @@ class STTStreamPublisher:
                 continue
             
             # Redis 저장과 무관하게 STT 결과를 즉시 로그로 출력
-            logger.info(
-                "STT segment | speaker=%s start_cs=%s end_cs=%s status=%s text=%s",
-                speaker,
-                start_cs,
-                end_cs,
-                status,
-                text,
-            )
-            
             key = (speaker, start_cs)
             prev = self._last.get(key)
 
@@ -157,6 +152,19 @@ class STTStreamPublisher:
                     # 동일 -> 아무 것도 안 함
                     continue
                 event = "update"
+
+            # Log STT segment (throttled)
+            last_log_ts = self._last_log_ts.get(key, 0.0)
+            if now - last_log_ts >= self.log_throttle_sec:
+                logger.info(
+                    "STT segment | speaker=%s start_cs=%s end_cs=%s status=%s text=%s",
+                    speaker,
+                    start_cs,
+                    end_cs,
+                    status,
+                    text,
+                )
+                self._last_log_ts[key] = now
 
             self._last[key] = (end_cs, text)
             self._pending_ts[key] = now  # 변경 시각 갱신

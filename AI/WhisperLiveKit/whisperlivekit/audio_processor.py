@@ -88,6 +88,9 @@ class AudioProcessor:
         self.lock: asyncio.Lock = asyncio.Lock()
         self.sep: str = " "
         self.last_response_content: FrontData = FrontData()
+        self._last_results_log_ts: float = 0.0
+        self._last_results_log_key: Optional[tuple] = None
+        self.results_log_throttle_sec: float = 1.0
 
         self.tokens_alignment: TokensAlignment = TokensAlignment(self.state, self.args, self.sep)
         self.beg_loop: Optional[float] = None
@@ -511,7 +514,19 @@ class AudioProcessor:
                     remaining_time_diarization=state.remaining_time_diarization if self.args.diarization else 0
                 )
 
-                logger.info("results_formatter lines=%d status=%s", len(response.lines), response.status)
+                log_key = (len(response.lines), response.status)
+                now = time()
+                if (
+                    self._last_results_log_key != log_key
+                    or now - self._last_results_log_ts >= self.results_log_throttle_sec
+                ):
+                    logger.info(
+                        "results_formatter lines=%d status=%s",
+                        len(response.lines),
+                        response.status,
+                    )
+                    self._last_results_log_ts = now
+                    self._last_results_log_key = log_key
 
                 if response != self.last_response_content:
                     # [수정] 생성자에 publisher 주입
