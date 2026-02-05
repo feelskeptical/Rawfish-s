@@ -47,7 +47,7 @@ class STTStreamPublisher:
 
         # 추가: final 전용 키
         self.final_stream_key = f"meeting:{meeting_id}:stt:stream"
-        self.final_latest_key = f"meeting:{meeting_id}:stt:latest"
+        # self.final_latest_key = f"meeting:{meeting_id}:stt:latest"
 
     def _is_status_final(self, status: str) -> bool:
         """
@@ -291,17 +291,17 @@ class STTStreamPublisher:
 
 
         # hash에는 최신 스냅샷(full) 유지 (원하면 delta로 바꿔도 됨)
-        field = f"{speaker}:{start_cs}"
-        value = json.dumps(
-            {
-                "userId": speaker,
-                "start_cs": start_cs,
-                "end_cs": end_cs,
-                "stt": text,   # ✅ 스냅샷은 full 유지
-                "status": status,
-                "ts": int(now),
-            },
-            ensure_ascii=False,
-        )
-        await self.redis.hset(self.final_latest_key, field, value)
+        # field = f"{speaker}:{start_cs}"
+        # value = json.dumps(
+        #     {
+        #         "userId": speaker,
+        #         "start_cs": start_cs,
+        #         "end_cs": end_cs,
+        #         "stt": text,   # ✅ 스냅샷은 full 유지
+        #         "status": status,
+        #         "ts": int(now),
+        #     },
+        #     ensure_ascii=False,
+        # )
+        # await self.redis.hset(self.final_latest_key, field, value)
 
