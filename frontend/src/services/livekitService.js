@@ -813,14 +813,19 @@ class LiveKitService {
       }
 
       const mediaStreamTrack = track.mediaStreamTrack;
+      if (!mediaStreamTrack) {
+        throw new Error('No mediaStreamTrack available');
+      }
+
       const audioContext = new (window.AudioContext || window.webkitAudioContext)();
       const analyser = audioContext.createAnalyser();
       const stream = new MediaStream([mediaStreamTrack]);
       const microphone = audioContext.createMediaStreamSource(stream);
-      const dataArray = new Uint8Array(analyser.frequencyBinCount);
 
+      // pcmAudioProcessor와 동일한 설정으로 통일
+      analyser.fftSize = 256;
       analyser.smoothingTimeConstant = 0.8;
-      analyser.fftSize = 1024;
+      const dataArray = new Uint8Array(analyser.frequencyBinCount);
 
       microphone.connect(analyser);
 
