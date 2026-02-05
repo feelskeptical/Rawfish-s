@@ -83,6 +83,7 @@ const MeetingRoomPage = () => {
     userId = null,
     meetingStartTime = null,
     serverNow = null,
+    title = null,
   } = stateData;
 
   // Determine final media settings:
@@ -174,6 +175,7 @@ const MeetingRoomPage = () => {
       sessionStorage.removeItem("participantType");
       sessionStorage.removeItem("videoEnabled");
       sessionStorage.removeItem("audioEnabled");
+      sessionStorage.removeItem("title");
       navigate(`/join/${meetingCode}`, { replace: true });
     } else {
       console.log("✅ Valid meeting entry found");
@@ -235,6 +237,16 @@ const MeetingRoomPage = () => {
   const [timeOffset, setTimeOffset] = useState(0); // serverNow - clientNow (in ms)
   const [isQueueRequested, setIsQueueRequested] = useState(false);
   const meetingEndRef = useRef(false);
+  const meetingInfoRef = useRef(null);
+  const meetingElapsedRef = useRef(0);
+
+  const formatElapsedLabel = (totalSeconds) => {
+    const minutes = Math.floor((totalSeconds || 0) / 60);
+    const seconds = Math.max(0, (totalSeconds || 0) % 60);
+    return `${minutes.toString().padStart(2, "0")}:${seconds
+      .toString()
+      .padStart(2, "0")}`;
+  };
 
   const localParticipantId = participants.find((p) => p.isLocal)?.id || null;
 
@@ -346,6 +358,7 @@ const MeetingRoomPage = () => {
     sessionStorage.removeItem("participantType");
     sessionStorage.removeItem("videoEnabled");
     sessionStorage.removeItem("audioEnabled");
+    sessionStorage.removeItem("title");
 
     // For guest users, also clean up accessToken from sessionStorage
     // (Logged-in users keep their auth token in localStorage)
@@ -363,13 +376,33 @@ const MeetingRoomPage = () => {
     if (!isHostUser) {
       showToast("회의가 종료되었습니다. 요약 페이지로 이동합니다.", "info");
     }
+    const latestMeetingInfo = meetingInfoRef.current;
+    const endInfo = {
+      meetingId: effectiveMeetingId || meetingId || meetingCode || null,
+      joinCode: latestMeetingInfo?.joinCode || meetingCode || null,
+      title:
+        latestMeetingInfo?.title ||
+        title ||
+        (meetingCode ? `Meeting (${meetingCode})` : "Meeting"),
+      schedule: latestMeetingInfo?.schedule || null,
+      duration: latestMeetingInfo?.duration || null,
+      actualDurationSeconds: meetingElapsedRef.current,
+      elapsedLabel: formatElapsedLabel(meetingElapsedRef.current),
+    };
+    try {
+      sessionStorage.setItem("meetingEndInfo", JSON.stringify(endInfo));
+    } catch (e) {
+      console.warn("Failed to persist meeting end info:", e);
+    }
     cleanupMeetingData();
     await finalizeLeaveSession();
     if (!isHostUser) {
       await new Promise((resolve) => setTimeout(resolve, 600));
     }
     if (isHostUser) {
-      navigate(`/meeting/${meetingCode}/end`);
+      navigate(`/meeting/${meetingCode}/end`, {
+        state: { endInfo },
+      });
     } else {
       navigate("/summary", {
         state: { roomId: meetingId || meetingCode },
@@ -383,12 +416,11 @@ const MeetingRoomPage = () => {
     meetingCode,
     isHostUser,
     showToast,
+    title,
+    effectiveMeetingId,
   ]);
 
-  const meetingWsAuthToken = useMemo(() => {
-    const accessToken = getAccessToken();
-    return accessToken || effectiveMeetingToken || null;
-  }, [effectiveMeetingToken]);
+  const meetingWsAuthToken = getAccessToken() || null;
 
   const isMeetingWsEnabled = useMemo(() => {
     return Boolean(wsBaseUrl && effectiveMeetingId && meetingWsAuthToken);
@@ -418,6 +450,7 @@ const MeetingRoomPage = () => {
     queueUsers,
     agendas,
     sttItems,
+    meetingInfo,
     enqueue,
     getQueue,
     dequeue,
@@ -433,6 +466,7 @@ const MeetingRoomPage = () => {
     timerSync,
     timerEnd,
     endMeeting,
+    meetingInfoSync,
   } = useMeetingSocket({
     wsBaseUrl,
     joinCode: meetingCode,
@@ -447,7 +481,16 @@ const MeetingRoomPage = () => {
     getQueue?.();
     agendaSync?.();
     timerSync?.();
-  }, [isMeetingWsConnected, getQueue, agendaSync, timerSync]);
+    meetingInfoSync?.();
+  }, [isMeetingWsConnected, getQueue, agendaSync, timerSync, meetingInfoSync]);
+
+  useEffect(() => {
+    meetingInfoRef.current = meetingInfo;
+  }, [meetingInfo]);
+
+  useEffect(() => {
+    meetingElapsedRef.current = meetingElapsedSeconds;
+  }, [meetingElapsedSeconds]);
 
   // ✅ AI 전사 연결 상태 로깅 (에러 발생 시에만)
   useEffect(() => {
@@ -557,7 +600,9 @@ const MeetingRoomPage = () => {
   const handleLeave = useCallback(async () => {
     cleanupMeetingData();
     await finalizeLeaveSession();
-    navigate(`/meeting/${meetingCode}/end`);
+    navigate(`/meeting/${meetingCode}/end`, {
+      state: { leftBySelf: true },
+    });
   }, [cleanupMeetingData, finalizeLeaveSession, navigate, meetingCode]);
 
   const handleEndMeeting = useCallback(() => {
@@ -884,6 +929,42 @@ const MeetingRoomPage = () => {
     }));
   }, [sttItems]);
 
+  const meetingInfoParticipants = useMemo(() => {
+    const list = meetingInfo?.participants;
+    if (!Array.isArray(list)) return [];
+    return list.map((participant, index) => ({
+      id: participant.userId ?? `${participant.nickname || "user"}-${index}`,
+      name: participant.nickname || "참가자",
+      role: participant.participantType || participant.userType || "PARTICIPANT",
+      isMicOn: true,
+    }));
+  }, [meetingInfo]);
+
+  const liveParticipantsForInfo = useMemo(() => {
+    return (participants || []).map((participant, index) => ({
+      id: participant.id ?? `${participant.name || "user"}-${index}`,
+      name:
+        participant.name ||
+        participant.nickname ||
+        participant.userName ||
+        "참가자",
+      role: participant.isLocal ? "ME" : "PARTICIPANT",
+      isMicOn:
+        participant.isMicOn ??
+        participant.audioEnabled ??
+        participant.audioEnabled === false
+          ? participant.audioEnabled
+          : true,
+    }));
+  }, [participants]);
+
+  const formatScheduleTime = useCallback((value) => {
+    if (!value) return "";
+    const parsed = Date.parse(value);
+    if (Number.isNaN(parsed)) return String(value);
+    return new Date(parsed).toLocaleString();
+  }, []);
+
   const agendasForAgendaPanel = useMemo(() => {
     return (agendas || []).map((a) => ({
       id: a.id,
@@ -1125,15 +1206,40 @@ const MeetingRoomPage = () => {
     0.5,
   )}, 0 0 32px ${alpha(theme.palette.error.main, 0.35)}`;
 
+  const meetingTitle =
+    meetingInfo?.title ||
+    title ||
+    (meetingCode ? `Meeting (${meetingCode})` : "Meeting");
+  const scheduleStart = formatScheduleTime(
+    meetingInfo?.schedule?.startDateTime,
+  );
+  const scheduleEnd = formatScheduleTime(
+    meetingInfo?.schedule?.estimatedEndDateTime,
+  );
+  const scheduleDuration = formatScheduleTime(
+    meetingInfo?.schedule?.estimatedDuration,
+  );
+  const participantsForDialog =
+    meetingInfoParticipants.length > 0
+      ? meetingInfoParticipants
+      : liveParticipantsForInfo;
+
   const meetingDataForDialog = {
-    title: `Meeting (${meetingCode})`,
+    title: meetingTitle,
+    meetingId: meetingInfo?.joinCode || meetingCode || effectiveMeetingId,
+    startTime: scheduleStart || undefined,
+    endTime: scheduleEnd || undefined,
+    duration: scheduleDuration || undefined,
     currentAgenda: currentAgendaTitle,
     focusStatus,
     timer: formatTime(timerSeconds),
     totalTime: formatTime(meetingElapsedSeconds),
-    participantCount: participants.length,
+    participantCount:
+      meetingInfoParticipants.length > 0
+        ? meetingInfoParticipants.length
+        : participants.length,
     agendas: agendasForAgendaPanel,
-    participants,
+    participants: participantsForDialog,
     speakQueue: speakQueueForSidePanel,
     transcript: transcriptItems,
   };
