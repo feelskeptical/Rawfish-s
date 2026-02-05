@@ -1,4 +1,4 @@
-import React from 'react';
+import React from "react";
 import {
   Dialog,
   DialogTitle,
@@ -9,9 +9,9 @@ import {
   IconButton,
   Divider,
   Chip,
-} from '@mui/material';
-import { useTheme, alpha } from '@mui/material/styles';
-import { X, Users, Clock, Calendar, Hash } from 'lucide-react';
+} from "@mui/material";
+import { useTheme, alpha } from "@mui/material/styles";
+import { X, Users, Clock, Calendar, Hash } from "lucide-react";
 
 const MeetingInfoDialog = ({ open, onClose, meetingData }) => {
   const theme = useTheme();
@@ -24,17 +24,17 @@ const MeetingInfoDialog = ({ open, onClose, meetingData }) => {
       PaperProps={{
         sx: {
           bgcolor: theme.palette.background.elevated,
-          backgroundImage: 'none',
+          backgroundImage: "none",
           border: `1px solid ${theme.palette.border.primary}`,
-          borderRadius: '16px',
+          borderRadius: "16px",
         },
       }}
     >
       <DialogTitle
         sx={{
-          display: 'flex',
-          justifyContent: 'space-between',
-          alignItems: 'center',
+          display: "flex",
+          justifyContent: "space-between",
+          alignItems: "center",
           borderBottom: `1px solid ${theme.palette.border.primary}`,
           px: 3,
           py: 2.5,
@@ -42,9 +42,9 @@ const MeetingInfoDialog = ({ open, onClose, meetingData }) => {
       >
         <Typography
           sx={{
-            fontSize: '20px',
+            fontSize: "20px",
             fontWeight: 700,
-            color: 'white',
+            color: "white",
           }}
         >
           회의 정보
@@ -53,7 +53,7 @@ const MeetingInfoDialog = ({ open, onClose, meetingData }) => {
           onClick={onClose}
           sx={{
             color: theme.palette.text.hint,
-            '&:hover': {
+            "&:hover": {
               color: theme.palette.primary.main,
               bgcolor: alpha(theme.palette.primary.main, 0.1),
             },
@@ -69,21 +69,21 @@ const MeetingInfoDialog = ({ open, onClose, meetingData }) => {
           <Box>
             <Typography
               sx={{
-                fontSize: '13px',
+                fontSize: "13px",
                 fontWeight: 600,
                 color: theme.palette.text.hint,
                 mb: 1,
-                textTransform: 'uppercase',
-                letterSpacing: '0.5px',
+                textTransform: "uppercase",
+                letterSpacing: "0.5px",
               }}
             >
               회의 제목
             </Typography>
             <Typography
               sx={{
-                fontSize: '16px',
+                fontSize: "16px",
                 fontWeight: 600,
-                color: '#e5e7eb',
+                color: "#e5e7eb",
               }}
             >
               {meetingData.title}
@@ -98,33 +98,33 @@ const MeetingInfoDialog = ({ open, onClose, meetingData }) => {
               <Hash size={16} color={theme.palette.text.hint} />
               <Typography
                 sx={{
-                  fontSize: '13px',
+                  fontSize: "13px",
                   fontWeight: 600,
                   color: theme.palette.text.hint,
-                  textTransform: 'uppercase',
-                  letterSpacing: '0.5px',
+                  textTransform: "uppercase",
+                  letterSpacing: "0.5px",
                 }}
               >
-                회의 ID
+                회의 코드
               </Typography>
             </Stack>
             <Box
               sx={{
                 p: 1.5,
-                bgcolor: 'rgba(30, 41, 59, 0.3)',
-                border: '1px solid rgba(51, 65, 85, 0.3)',
-                borderRadius: '8px',
-                fontFamily: 'monospace',
+                bgcolor: "rgba(30, 41, 59, 0.3)",
+                border: "1px solid rgba(51, 65, 85, 0.3)",
+                borderRadius: "8px",
+                fontFamily: "monospace",
               }}
             >
               <Typography
                 sx={{
-                  fontSize: '14px',
+                  fontSize: "14px",
                   color: theme.palette.primary.main,
-                  letterSpacing: '1px',
+                  letterSpacing: "1px",
                 }}
               >
-                {meetingData.meetingId || 'MTG-2024-001'}
+                {meetingData.meetingId || "MTG-2024-001"}
               </Typography>
             </Box>
           </Box>
@@ -137,11 +137,11 @@ const MeetingInfoDialog = ({ open, onClose, meetingData }) => {
               <Calendar size={16} color={theme.palette.text.hint} />
               <Typography
                 sx={{
-                  fontSize: '13px',
+                  fontSize: "13px",
                   fontWeight: 600,
                   color: theme.palette.text.hint,
-                  textTransform: 'uppercase',
-                  letterSpacing: '0.5px',
+                  textTransform: "uppercase",
+                  letterSpacing: "0.5px",
                 }}
               >
                 일정
@@ -149,27 +149,43 @@ const MeetingInfoDialog = ({ open, onClose, meetingData }) => {
             </Stack>
             <Stack spacing={1}>
               <Stack direction="row" justifyContent="space-between">
-                <Typography sx={{ fontSize: '14px', color: theme.palette.text.disabled }}>
+                <Typography
+                  sx={{ fontSize: "14px", color: theme.palette.text.disabled }}
+                >
                   시작 시간
                 </Typography>
-                <Typography sx={{ fontSize: '14px', fontWeight: 600, color: '#e5e7eb' }}>
-                  {meetingData.startTime || '2024.01.19 14:00'}
+                <Typography
+                  sx={{ fontSize: "14px", fontWeight: 600, color: "#e5e7eb" }}
+                >
+                  {meetingData.startTime || "2024.01.19 14:00"}
                 </Typography>
               </Stack>
               <Stack direction="row" justifyContent="space-between">
-                <Typography sx={{ fontSize: '14px', color: theme.palette.text.disabled }}>
+                <Typography
+                  sx={{ fontSize: "14px", color: theme.palette.text.disabled }}
+                >
                   예상 종료
                 </Typography>
-                <Typography sx={{ fontSize: '14px', fontWeight: 600, color: '#e5e7eb' }}>
-                  {meetingData.endTime || '2024.01.19 15:30'}
+                <Typography
+                  sx={{ fontSize: "14px", fontWeight: 600, color: "#e5e7eb" }}
+                >
+                  {meetingData.endTime || "2024.01.19 15:30"}
                 </Typography>
               </Stack>
               <Stack direction="row" justifyContent="space-between">
-                <Typography sx={{ fontSize: '14px', color: theme.palette.text.disabled }}>
+                <Typography
+                  sx={{ fontSize: "14px", color: theme.palette.text.disabled }}
+                >
                   예상 소요
                 </Typography>
-                <Typography sx={{ fontSize: '14px', fontWeight: 600, color: theme.palette.primary.main }}>
-                  {meetingData.duration || '1시간 30분'}
+                <Typography
+                  sx={{
+                    fontSize: "14px",
+                    fontWeight: 600,
+                    color: theme.palette.primary.main,
+                  }}
+                >
+                  {meetingData.duration || "1시간 30분"}
                 </Typography>
               </Stack>
             </Stack>
@@ -183,11 +199,11 @@ const MeetingInfoDialog = ({ open, onClose, meetingData }) => {
               <Users size={16} color={theme.palette.text.hint} />
               <Typography
                 sx={{
-                  fontSize: '13px',
+                  fontSize: "13px",
                   fontWeight: 600,
                   color: theme.palette.text.hint,
-                  textTransform: 'uppercase',
-                  letterSpacing: '0.5px',
+                  textTransform: "uppercase",
+                  letterSpacing: "0.5px",
                 }}
               >
                 참가자
@@ -198,9 +214,9 @@ const MeetingInfoDialog = ({ open, onClose, meetingData }) => {
                 sx={{
                   bgcolor: alpha(theme.palette.primary.main, 0.1),
                   color: theme.palette.primary.main,
-                  fontSize: '11px',
+                  fontSize: "11px",
                   fontWeight: 600,
-                  height: '20px',
+                  height: "20px",
                 }}
               />
             </Stack>
@@ -210,25 +226,29 @@ const MeetingInfoDialog = ({ open, onClose, meetingData }) => {
                   key={participant.id}
                   sx={{
                     p: 1.5,
-                    bgcolor: 'rgba(30, 41, 59, 0.3)',
-                    border: '1px solid rgba(51, 65, 85, 0.3)',
-                    borderRadius: '8px',
+                    bgcolor: "rgba(30, 41, 59, 0.3)",
+                    border: "1px solid rgba(51, 65, 85, 0.3)",
+                    borderRadius: "8px",
                   }}
                 >
-                  <Stack direction="row" justifyContent="space-between" alignItems="center">
+                  <Stack
+                    direction="row"
+                    justifyContent="space-between"
+                    alignItems="center"
+                  >
                     <Stack>
                       <Typography
                         sx={{
-                          fontSize: '14px',
+                          fontSize: "14px",
                           fontWeight: 600,
-                          color: '#e5e7eb',
+                          color: "#e5e7eb",
                         }}
                       >
                         {participant.name}
                       </Typography>
                       <Typography
                         sx={{
-                          fontSize: '12px',
+                          fontSize: "12px",
                           color: theme.palette.text.hint,
                         }}
                       >
@@ -239,8 +259,10 @@ const MeetingInfoDialog = ({ open, onClose, meetingData }) => {
                       sx={{
                         width: 8,
                         height: 8,
-                        borderRadius: '50%',
-                        bgcolor: participant.isMicOn ? theme.palette.success.main : theme.palette.text.hint,
+                        borderRadius: "50%",
+                        bgcolor: participant.isMicOn
+                          ? theme.palette.success.main
+                          : theme.palette.text.hint,
                       }}
                     />
                   </Stack>
@@ -252,11 +274,23 @@ const MeetingInfoDialog = ({ open, onClose, meetingData }) => {
           <Divider sx={{ bgcolor: theme.palette.border.primary }} />
 
           {/* 안건 수 */}
-          <Stack direction="row" justifyContent="space-between" alignItems="center">
-            <Typography sx={{ fontSize: '14px', color: theme.palette.text.disabled }}>
+          <Stack
+            direction="row"
+            justifyContent="space-between"
+            alignItems="center"
+          >
+            <Typography
+              sx={{ fontSize: "14px", color: theme.palette.text.disabled }}
+            >
               총 안건 수
             </Typography>
-            <Typography sx={{ fontSize: '16px', fontWeight: 600, color: theme.palette.primary.main }}>
+            <Typography
+              sx={{
+                fontSize: "16px",
+                fontWeight: 600,
+                color: theme.palette.primary.main,
+              }}
+            >
               {meetingData.agendas?.length || 0}개
             </Typography>
           </Stack>

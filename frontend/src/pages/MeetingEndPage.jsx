@@ -1,6 +1,6 @@
 import { motion } from "framer-motion";
 import { useState, useEffect } from "react";
-import { useNavigate, useParams } from "react-router-dom";
+import { useLocation, useNavigate, useParams } from "react-router-dom";
 import {
   Box,
   Container,
@@ -19,7 +19,6 @@ import {
   Home,
   FileText,
   Clock,
-  Users,
   History,
 } from "lucide-react";
 import { meetingService } from "../services/meetingService";
@@ -27,14 +26,102 @@ import { useAuth } from "../hooks/useAuth";
 
 const MeetingEndPage = () => {
   const theme = useTheme();
+  const location = useLocation();
   const navigate = useNavigate();
   const { roomId } = useParams();
-  const [loading, setLoading] = useState(true);
+  const leftBySelf = Boolean(location.state?.leftBySelf);
+  const endInfo = location.state?.endInfo || null;
+  const getStoredEndInfo = (currentRoomId) => {
+    try {
+      const raw = sessionStorage.getItem("meetingEndInfo");
+      if (!raw) return null;
+      const parsed = JSON.parse(raw);
+      if (!parsed) return null;
+      const matchesRoom =
+        parsed.joinCode === currentRoomId || parsed.meetingId === currentRoomId;
+      return matchesRoom ? parsed : null;
+    } catch {
+      return null;
+    }
+  };
+  const storedEndInfo = getStoredEndInfo(roomId);
+  const [loading, setLoading] = useState(
+    !leftBySelf && !endInfo && !storedEndInfo,
+  );
   const [error, setError] = useState("");
-  const [meetingInfo, setMeetingInfo] = useState(null);
+  const [meetingInfo, setMeetingInfo] = useState(
+    endInfo || storedEndInfo,
+  );
   const { isAuthenticated } = useAuth();
 
+  const parseDateMs = (value) => {
+    if (!value) return null;
+    const parsed = Date.parse(value);
+    return Number.isNaN(parsed) ? null : parsed;
+  };
+
+  const formatDuration = (ms) => {
+    if (!ms || ms <= 0) return "";
+    const totalMinutes = Math.round(ms / 60000);
+    const hours = Math.floor(totalMinutes / 60);
+    const minutes = totalMinutes % 60;
+    if (hours > 0 && minutes > 0) return `${hours}시간 ${minutes}분`;
+    if (hours > 0) return `${hours}시간`;
+    return `${minutes}분`;
+  };
+
+  const formatDurationSeconds = (seconds) => {
+    if (!Number.isFinite(seconds) || seconds <= 0) return "";
+    const totalSeconds = Math.round(seconds);
+    if (totalSeconds < 60) return "1분 미만";
+    const totalMinutes = Math.floor(totalSeconds / 60);
+    const hours = Math.floor(totalMinutes / 60);
+    const minutes = totalMinutes % 60;
+    if (hours > 0 && minutes > 0) return `${hours}시간 ${minutes}분`;
+    if (hours > 0) return `${hours}시간`;
+    return `${totalMinutes}분`;
+  };
+
+  const getDurationLabel = (info) => {
+    if (info?.elapsedLabel) return info.elapsedLabel;
+    const actualSeconds = info?.actualDurationSeconds;
+    const actualLabel = formatDurationSeconds(actualSeconds);
+    if (actualLabel) return actualLabel;
+    if (info?.duration) return info.duration;
+    const schedule = info?.schedule;
+    const startMs = parseDateMs(schedule?.startDateTime);
+    const endMs =
+      parseDateMs(schedule?.estimatedEndDateTime) ??
+      parseDateMs(schedule?.estimatedDuration);
+    if (startMs && endMs && endMs > startMs) {
+      return formatDuration(endMs - startMs);
+    }
+    return "";
+  };
+
+  const durationLabel = getDurationLabel(meetingInfo);
+
   useEffect(() => {
+    if (leftBySelf) {
+      setLoading(false);
+      setError("");
+      setMeetingInfo(null);
+      return;
+    }
+    if (endInfo) {
+      setLoading(false);
+      setError("");
+      setMeetingInfo(endInfo);
+      sessionStorage.removeItem("meetingEndInfo");
+      return;
+    }
+    if (storedEndInfo) {
+      setLoading(false);
+      setError("");
+      setMeetingInfo(storedEndInfo);
+      sessionStorage.removeItem("meetingEndInfo");
+      return;
+    }
     const fetchMeetingInfo = async () => {
       try {
         setLoading(true);
@@ -48,7 +135,71 @@ const MeetingEndPage = () => {
     };
 
     fetchMeetingInfo();
-  }, [roomId]);
+  }, [roomId, leftBySelf, endInfo]);
+
+  if (leftBySelf) {
+    return (
+      <Box
+        sx={{
+          height: "100vh",
+          bgcolor: theme.palette.background.default,
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "center",
+          p: 3,
+        }}
+      >
+        <Container maxWidth="sm">
+          <Card
+            sx={{
+              bgcolor: theme.palette.background.card,
+              borderRadius: 3,
+              border: `1px solid ${theme.palette.border.primary}`,
+            }}
+          >
+            <CardContent sx={{ p: { xs: 3, sm: 4 }, textAlign: "center" }}>
+              <Box
+                sx={{
+                  width: 64,
+                  height: 64,
+                  borderRadius: "50%",
+                  bgcolor: alpha(theme.palette.success.main, 0.1),
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "center",
+                  mx: "auto",
+                  mb: 2,
+                }}
+              >
+                <CheckCircle2 size={32} color={theme.palette.success.main} />
+              </Box>
+              <Typography
+                variant="h4"
+                sx={{
+                  mb: 3,
+                  fontWeight: 700,
+                  fontSize: { xs: "1.5rem", sm: "1.75rem" },
+                }}
+              >
+                회의가 종료되었습니다
+              </Typography>
+              <Button
+                variant="contained"
+                startIcon={<Home size={20} />}
+                onClick={() => navigate("/")}
+                sx={{
+                  bgcolor: theme.palette.primary.main,
+                  "&:hover": { bgcolor: theme.palette.primary.dark },
+                }}
+              >
+                홈으로 돌아가기
+              </Button>
+            </CardContent>
+          </Card>
+        </Container>
+      </Box>
+    );
+  }
 
   const containerVariants = {
     hidden: { opacity: 0 },
@@ -204,35 +355,27 @@ const MeetingEndPage = () => {
                       fontSize: { xs: "1rem", sm: "1.125rem" },
                     }}
                   >
-                    {meetingInfo?.title || "회의"}
+                    <Box
+                      sx={{
+                        display: "inline-flex",
+                        alignItems: "center",
+                        gap: 1,
+                        flexWrap: "wrap",
+                        justifyContent: "center",
+                      }}
+                    >
+                      <Box component="span">{meetingInfo?.title || "회의"}</Box>
+                      <Chip
+                        icon={<Clock size={14} />}
+                        label={durationLabel || "시간 정보 없음"}
+                        size="small"
+                        sx={{
+                          bgcolor: alpha(theme.palette.primary.main, 0.1),
+                          color: theme.palette.primary.main,
+                        }}
+                      />
+                    </Box>
                   </Typography>
-                  <Box
-                    sx={{
-                      display: "flex",
-                      gap: 1,
-                      justifyContent: "center",
-                      flexWrap: "wrap",
-                    }}
-                  >
-                    <Chip
-                      icon={<Clock size={14} />}
-                      label={meetingInfo?.duration || "1시간 15분"}
-                      size="small"
-                      sx={{
-                        bgcolor: alpha(theme.palette.primary.main, 0.1),
-                        color: theme.palette.primary.main,
-                      }}
-                    />
-                    <Chip
-                      icon={<Users size={14} />}
-                      label={`참가자 ${meetingInfo?.transcript?.length || 3}명`}
-                      size="small"
-                      sx={{
-                        bgcolor: alpha(theme.palette.text.secondary, 0.1),
-                        color: theme.palette.text.secondary,
-                      }}
-                    />
-                  </Box>
                 </Box>
 
                 {/* 구분선 */}

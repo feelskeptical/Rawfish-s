@@ -19,6 +19,7 @@ export const MEETING_EVENT = {
   // meeting
   LEAVE: "LEAVE",
   MEETING_END: "MEETING_END",
+  MEETING_INFO_SYNC: "MEETING_INFO_SYNC",
 
   // stt
   STT_LIVE: "STT_LIVE",
@@ -45,6 +46,7 @@ class MeetingWsService {
     onSttSync,
     onTimer,
     onOffAgenda,
+    onMeetingInfo,
   }) {
     if (!client) {
       throw new Error("MeetingWsService requires a client instance");
@@ -59,6 +61,7 @@ class MeetingWsService {
     this.onSttSync = onSttSync;
     this.onTimer = onTimer;
     this.onOffAgenda = onOffAgenda;
+    this.onMeetingInfo = onMeetingInfo;
 
     this._publicTopic = meetingId ? `/topic/meetings/${meetingId}` : null;
     this._privateTopic = "/user/queue/meeting";
@@ -177,6 +180,10 @@ class MeetingWsService {
     return this.sendEvent(MEETING_EVENT.MEETING_END, null);
   }
 
+  meetingInfoSync() {
+    return this.sendEvent(MEETING_EVENT.MEETING_INFO_SYNC, null);
+  }
+
   // stt
   sttSync() {
     return this.sendEvent(MEETING_EVENT.STT_SYNC, null);
@@ -277,6 +284,13 @@ class MeetingWsService {
       }
       case MEETING_EVENT.MEETING_END: {
         this.onMeetingEnd?.();
+        break;
+      }
+      case MEETING_EVENT.MEETING_INFO_SYNC: {
+        const info =
+          payloadObject ||
+          (payload && typeof payload === "object" ? payload : null);
+        if (info) this.onMeetingInfo?.(info);
         break;
       }
       case MEETING_EVENT.STT_LIVE: {
