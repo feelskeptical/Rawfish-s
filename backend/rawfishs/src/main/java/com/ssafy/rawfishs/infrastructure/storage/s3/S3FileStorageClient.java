@@ -8,6 +8,11 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 import software.amazon.awssdk.core.sync.RequestBody;
 import software.amazon.awssdk.services.s3.S3Client;
+import software.amazon.awssdk.services.s3.model.NoSuchKeyException;
+
+import java.net.URI;
+import java.net.URISyntaxException;
+import java.util.Objects;
 
 @Slf4j
 @Component
@@ -39,4 +44,66 @@ public class S3FileStorageClient implements FileStorageClient {
         }
     }
 
+    @Override
+    public byte[] download(String filePath) {
+        if (filePath == null || filePath.isBlank()) {
+            throw new BusinessException(ErrorType.FILE_DOWNLOAD_FAILED);
+        }
+
+        String key = normalizeKey(filePath);
+        String keyWithLeadingSlash = key.startsWith("/") ? key : "/" + key;
+        log.info("S3 download request. bucket={}, filePath={}, key={}, keyWithLeadingSlash={}",
+                bucketName, filePath, key, keyWithLeadingSlash);
+
+        try {
+            return s3Client.getObjectAsBytes(request -> request.bucket(bucketName).key(key))
+                    .asByteArray();
+        } catch (NoSuchKeyException e) {
+            try {
+                return s3Client.getObjectAsBytes(request -> request.bucket(bucketName).key(keyWithLeadingSlash))
+                        .asByteArray();
+            } catch (Exception ex) {
+                log.error("파일을 S3에서 다운로드 할 수 없습니다.", ex);
+                throw new BusinessException(ErrorType.FILE_DOWNLOAD_FAILED);
+            }
+        } catch (Exception e) {
+            log.error("파일을 S3에서 다운로드 할 수 없습니다.", e);
+            throw new BusinessException(ErrorType.FILE_DOWNLOAD_FAILED);
+        }
+    }
+
+    private String normalizeKey(String filePath) {
+        String key = filePath;
+        if (filePath.startsWith("s3://")) {
+            key = filePath.substring("s3://".length());
+            int slash = key.indexOf('/');
+            if (slash >= 0) {
+                key = key.substring(slash + 1);
+            }
+            return stripLeadingSlash(key);
+        }
+        if (filePath.startsWith("http://") || filePath.startsWith("https://")) {
+            try {
+                URI uri = new URI(filePath);
+                key = uri.getPath();
+                String bucketPrefix = "/" + bucketName + "/";
+                if (key.startsWith(bucketPrefix)) {
+                    key = key.substring(bucketPrefix.length());
+                }
+            } catch (URISyntaxException e) {
+                key = filePath;
+            }
+        }
+        return stripLeadingSlash(key);
+    }
+
+    private String stripLeadingSlash(String key) {
+        if (key == null) {
+            return "";
+        }
+        if (key.startsWith("/")) {
+            return key.substring(1);
+        }
+        return key;
+    }
 }
