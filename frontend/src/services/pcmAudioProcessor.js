@@ -5,6 +5,7 @@
  * - ScriptProcessorNode 사용 (AudioWorklet 대안)
  * - 16kHz, mono, 16-bit signed integer (s16le) 형식
  * - FFmpeg 없이 직접 Whisper로 전달
+ * - VAD(Voice Activity Detection) 지원: 볼륨 레벨 모니터링
  */
 
 class PcmAudioProcessor {
@@ -15,25 +16,40 @@ class PcmAudioProcessor {
    * @param {Function} config.onError - 에러 콜백
    * @param {number} config.bufferSize - 버퍼 크기 (기본: 4096)
    * @param {number} config.targetSampleRate - 목표 샘플레이트 (기본: 16000)
+   * @param {number} config.vadThreshold - VAD 볼륨 임계값 (0-100, 기본: 30)
+   * @param {number} config.vadHoldTime - 음성 종료 후 유지 시간 (ms, 기본: 300)
    */
   constructor({
     audioTrack,
     onAudioData,
     onError,
     bufferSize = 4096,
-    targetSampleRate = 16000
+    targetSampleRate = 16000,
+    vadThreshold = 30,
+    vadHoldTime = 300
   }) {
     this.audioTrack = audioTrack;
     this.onAudioData = onAudioData;
     this.onError = onError;
     this.bufferSize = bufferSize;
     this.targetSampleRate = targetSampleRate;
+    this.vadThreshold = vadThreshold;
+    this.vadHoldTime = vadHoldTime;
 
     this.audioContext = null;
     this.source = null;
     this.processor = null;
     this.stream = null;
     this.isRunning = false;
+
+    // VAD용 AnalyserNode
+    this.analyser = null;
+    this.dataArray = null;
+    this.currentVolume = 0;
+
+    // VAD 상태 관리
+    this.lastVoiceTime = 0;
+    this.isSpeaking = false;
 
     // 리샘플링용 버퍼
     this.resampleBuffer = [];
@@ -108,7 +124,16 @@ class PcmAudioProcessor {
       // 3. MediaStreamSource 생성
       this.source = this.audioContext.createMediaStreamSource(this.stream);
 
-      // 4. ScriptProcessorNode 생성 (deprecated이지만 호환성 좋음)
+      // 4. VAD용 AnalyserNode 설정
+      this.analyser = this.audioContext.createAnalyser();
+      this.analyser.fftSize = 256;
+      this.analyser.smoothingTimeConstant = 0.8;
+      this.dataArray = new Uint8Array(this.analyser.frequencyBinCount);
+      this.source.connect(this.analyser);
+
+      console.log('[PcmAudioProcessor] VAD initialized (threshold:', this.vadThreshold, ', holdTime:', this.vadHoldTime, 'ms)');
+
+      // 5. ScriptProcessorNode 생성 (deprecated이지만 호환성 좋음)
       // 참고: AudioWorklet이 더 좋지만 복잡함
       this.processor = this.audioContext.createScriptProcessor(this.bufferSize, 1, 1);
 
@@ -119,6 +144,15 @@ class PcmAudioProcessor {
 
         try {
           const inputData = event.inputBuffer.getChannelData(0);
+
+          // VAD용 볼륨 레벨 업데이트
+          this._updateVolumeLevel();
+
+          // VAD 체크: 음성이 감지되지 않으면 전송하지 않음
+          const shouldSend = this._checkVAD();
+          if (!shouldSend) {
+            return; // 음성 없으면 스킵
+          }
 
           // 리샘플링 (예: 48kHz -> 16kHz)
           const resampled = this.resample(inputData, inputSampleRate, this.targetSampleRate);
@@ -132,7 +166,7 @@ class PcmAudioProcessor {
           chunkCount++;
           if (chunkCount % 10 === 1) {
             // 10개마다 로그 (너무 많으면 성능 저하)
-            console.log(`[PcmAudioProcessor] Sending PCM chunk #${chunkCount}:`, arrayBuffer.byteLength, 'bytes');
+            console.log(`[PcmAudioProcessor] Sending PCM chunk #${chunkCount}:`, arrayBuffer.byteLength, 'bytes (vol:', this.currentVolume, ')');
           }
 
           this.onAudioData(arrayBuffer);
@@ -187,7 +221,7 @@ class PcmAudioProcessor {
       this.source = null;
     }
 
-    // AudioContext 정리
+    // AudioContext 정리 (AnalyserNode도 함께 정리됨)
     if (this.audioContext && this.audioContext.state !== 'closed') {
       try {
         this.audioContext.close();
@@ -196,6 +230,13 @@ class PcmAudioProcessor {
       }
     }
     this.audioContext = null;
+    this.analyser = null;
+    this.dataArray = null;
+    this.currentVolume = 0;
+
+    // VAD 상태 초기화
+    this.lastVoiceTime = 0;
+    this.isSpeaking = false;
 
     this.stream = null;
     console.log('[PcmAudioProcessor] Stopped');
@@ -207,6 +248,93 @@ class PcmAudioProcessor {
    */
   getIsRunning() {
     return this.isRunning;
+  }
+
+  /**
+   * 내부: 볼륨 레벨 업데이트 (onaudioprocess에서 호출)
+   * @private
+   */
+  _updateVolumeLevel() {
+    if (!this.analyser || !this.dataArray) return;
+
+    this.analyser.getByteFrequencyData(this.dataArray);
+    const sum = this.dataArray.reduce((acc, val) => acc + val, 0);
+    const average = sum / this.dataArray.length;
+    this.currentVolume = Math.min(100, Math.round(average));
+  }
+
+  /**
+   * 내부: VAD 체크 - 음성이 감지되었는지 확인
+   * @private
+   * @returns {boolean} 데이터를 전송해야 하면 true
+   */
+  _checkVAD() {
+    const volume = this.currentVolume;
+    const now = Date.now();
+
+    if (volume >= this.vadThreshold) {
+      this.lastVoiceTime = now;
+      if (!this.isSpeaking) {
+        this.isSpeaking = true;
+        console.log('[PcmAudioProcessor] VAD: Speech started (volume:', volume, ')');
+      }
+      return true;
+    }
+
+    // holdTime 동안은 음성으로 간주 (말 끝나자마자 바로 안 끊김)
+    if (now - this.lastVoiceTime < this.vadHoldTime) {
+      return true;
+    }
+
+    if (this.isSpeaking) {
+      this.isSpeaking = false;
+      console.log('[PcmAudioProcessor] VAD: Speech ended');
+    }
+    return false;
+  }
+
+  /**
+   * 현재 볼륨 레벨 반환 (0-100)
+   * @returns {number}
+   */
+  getVolumeLevel() {
+    return this.currentVolume;
+  }
+
+  /**
+   * VAD 임계값 동적 변경 (개발/테스트용)
+   * @param {number} threshold - 새 임계값 (0-100)
+   */
+  setVadThreshold(threshold) {
+    const newThreshold = Math.max(0, Math.min(100, threshold));
+    console.log('[PcmAudioProcessor] VAD threshold changed:', this.vadThreshold, '->', newThreshold);
+    this.vadThreshold = newThreshold;
+  }
+
+  /**
+   * 현재 VAD 임계값 반환
+   * @returns {number}
+   */
+  getVadThreshold() {
+    return this.vadThreshold;
+  }
+
+  /**
+   * VAD holdTime 동적 변경 (개발/테스트용)
+   * @param {number} holdTime - 새 holdTime (ms)
+   */
+  setVadHoldTime(holdTime) {
+    const newHoldTime = Math.max(0, holdTime);
+    console.log('[PcmAudioProcessor] VAD holdTime changed:', this.vadHoldTime, '->', newHoldTime);
+    this.vadHoldTime = newHoldTime;
+  }
+
+  /**
+   * 현재 VAD holdTime 반환
+   * @returns {number}
+   */
+  getVadHoldTime() {
+    return this.vadHoldTime;
   }
 }
 
