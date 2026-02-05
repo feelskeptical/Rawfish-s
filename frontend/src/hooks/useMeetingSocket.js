@@ -87,6 +87,12 @@ const EMPTY_TIMER_STATE = {
   serverStartAt: null,
 };
 
+const EMPTY_OFF_AGENDA_STATE = {
+  eventId: 0,
+  payload: null,
+  receivedAt: null,
+};
+
 export const useMeetingSocket = ({
   wsBaseUrl,
   meetingId,
@@ -100,6 +106,7 @@ export const useMeetingSocket = ({
   const [agendas, setAgendas] = useState([]);
   const [sttItems, setSttItems] = useState([]);
   const [timerState, setTimerState] = useState(EMPTY_TIMER_STATE);
+  const [offAgenda, setOffAgenda] = useState(EMPTY_OFF_AGENDA_STATE);
   const [authToken, setAuthToken] = useState(null);
   const [authReady, setAuthReady] = useState(false);
 
@@ -111,6 +118,7 @@ export const useMeetingSocket = ({
   const lastMeetingIdRef = useRef(meetingId);
   const timerOffsetRef = useRef(0);
   const timerEventIdRef = useRef(0);
+  const offAgendaEventIdRef = useRef(0);
 
   const applyTimerEvent = useCallback((timerMessage) => {
     const eventType = timerMessage?.eventType ?? null;
@@ -121,6 +129,7 @@ export const useMeetingSocket = ({
     const serverStartAtMs = parseTimerTime(payload?.serverStartAt);
 
     setTimerState((prev) => {
+      const effectiveDurationSeconds = durationSeconds || prev.durationSeconds;
       const nextServerNowMs = serverNowMs ?? prev.serverNow;
       const nextServerStartAtMs =
         serverStartAtMs ??
@@ -146,19 +155,28 @@ export const useMeetingSocket = ({
         nextServerNowMs ?? Date.now() + timerOffsetRef.current;
       const remainingSeconds = active
         ? getRemainingSeconds({
-            durationSeconds: durationSeconds || prev.durationSeconds,
+            durationSeconds: effectiveDurationSeconds,
             serverStartAtMs: nextServerStartAtMs,
             serverNowMs: effectiveServerNowMs,
           })
         : 0;
 
       timerEventIdRef.current += 1;
+      const shouldAutoEnd =
+        active &&
+        effectiveDurationSeconds > 0 &&
+        nextServerStartAtMs != null &&
+        remainingSeconds === 0;
+      const nextActive = shouldAutoEnd ? false : active;
+      const nextEventType = shouldAutoEnd
+        ? MEETING_EVENT.TIMER_END
+        : eventType;
       return {
-        eventType,
+        eventType: nextEventType,
         eventId: timerEventIdRef.current,
-        active,
-        durationSeconds: durationSeconds || prev.durationSeconds,
-        remainingSeconds,
+        active: nextActive,
+        durationSeconds: effectiveDurationSeconds,
+        remainingSeconds: shouldAutoEnd ? 0 : remainingSeconds,
         serverNow: nextServerNowMs,
         serverStartAt: nextServerStartAtMs,
       };
@@ -205,6 +223,8 @@ export const useMeetingSocket = ({
       timerEventIdRef.current = 0;
       timerOffsetRef.current = 0;
       setTimerState(EMPTY_TIMER_STATE);
+      offAgendaEventIdRef.current = 0;
+      setOffAgenda(EMPTY_OFF_AGENDA_STATE);
       return;
     }
 
@@ -306,6 +326,14 @@ export const useMeetingSocket = ({
       onSttLive: (item) => setSttItems((prev) => appendSttItem(prev, item)),
       onSttSync: (items) => setSttItems((prev) => mergeSttItems(prev, items)),
       onTimer: applyTimerEvent,
+      onOffAgenda: (payload) => {
+        offAgendaEventIdRef.current += 1;
+        setOffAgenda({
+          eventId: offAgendaEventIdRef.current,
+          payload: payload ?? null,
+          receivedAt: Date.now(),
+        });
+      },
       onErrorMessage: (err) => setError(err),
       onMeetingEnd,
     });
@@ -319,6 +347,8 @@ export const useMeetingSocket = ({
     timerEventIdRef.current = 0;
     timerOffsetRef.current = 0;
     setTimerState(EMPTY_TIMER_STATE);
+    offAgendaEventIdRef.current = 0;
+    setOffAgenda(EMPTY_OFF_AGENDA_STATE);
   }, [meetingId]);
 
   useEffect(() => {
@@ -459,6 +489,7 @@ export const useMeetingSocket = ({
   const effectiveAgendas = enabled ? agendas : [];
   const effectiveSttItems = enabled ? sttItems : [];
   const effectiveTimerState = enabled ? timerState : EMPTY_TIMER_STATE;
+  const effectiveOffAgenda = enabled ? offAgenda : EMPTY_OFF_AGENDA_STATE;
 
   return {
     isConnected: effectiveConnected,
@@ -467,6 +498,7 @@ export const useMeetingSocket = ({
     agendas: effectiveAgendas,
     sttItems: effectiveSttItems,
     timer: effectiveTimerState,
+    offAgenda: effectiveOffAgenda,
     enqueue,
     getQueue,
     dequeue,
