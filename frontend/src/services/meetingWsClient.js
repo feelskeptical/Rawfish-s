@@ -301,7 +301,11 @@ export class MeetingWsClient {
     if (!client) return Promise.resolve();
 
     this._disconnecting = true;
-    this._connectAborted = true;
+    // ✅ 진행 중인 connect가 있을 때만 abort 플래그 설정
+    // (isActivating일 때만 abort, 그렇지 않으면 다음 connect 차단하지 않음)
+    if (this.isActivating) {
+      this._connectAborted = true;
+    }
 
     this._disconnectPromise = (async () => {
       // ✅ 먼저 상태를 내려두고
