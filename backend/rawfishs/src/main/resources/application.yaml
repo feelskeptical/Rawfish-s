@@ -18,18 +18,18 @@ spring:
         enabled: ${REDIS_SSL_ENABLED:false}
 
 jwt:
-  secret: ${JWT_SECRET_KEY:rawfishs-secret-key}
-  access-expiration: ${JWT_ACCESS_TOKEN_EXPIRATION:3600000}
-  refresh-expiration: ${JWT_REFRESH_TOKEN_EXPIRATION:86400000}
-  issuer: ${JWT_ISSUER:rawfishs}
+  secret: ${JWT_SECRET_KEY:}
+  access-expiration: ${JWT_ACCESS_TOKEN_EXPIRATION:}
+  refresh-expiration: ${JWT_REFRESH_TOKEN_EXPIRATION:}
+  issuer: ${JWT_ISSUER:}
 
 livekit:
   api:
-    key: ${LIVEKIT_API_KEY:APICGuezkfRJD9o}
-    secret: ${LIVEKIT_API_SECRET:laSzuDTlmrYEMc7zgTUGMB96dVPuUBQd56n083eZ8LP}
+    key: ${LIVEKIT_API_KEY:}
+    secret: ${LIVEKIT_API_SECRET:}
 
 ai:
-  base-url: ${AI_BASE_URL:http://ai:8001}
+  base-url: ${AI_BASE_URL:}
 
 was:
   cors-allow-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:3000}
