@@ -2,6 +2,7 @@ import asyncio
 import logging
 import traceback
 import zlib
+import re
 from time import time
 from typing import Any, AsyncGenerator, List, Optional, Union
 from collections import Counter
@@ -278,6 +279,24 @@ class AudioProcessor:
         if len(text) < 5: # 너무 짧으면 검사 패스
             return False
 
+        # 0. Short-phrase repetition across consecutive updates (handles tiny segments)
+        normalized = re.sub(r"\s+", " ", text).strip()
+        if not hasattr(self, "_repeat_guard_text"):
+            self._repeat_guard_text = None
+            self._repeat_guard_hits = 0
+        if 3 <= len(normalized) <= 20:
+            if normalized == self._repeat_guard_text:
+                self._repeat_guard_hits += 1
+            else:
+                self._repeat_guard_text = normalized
+                self._repeat_guard_hits = 1
+            if self._repeat_guard_hits >= 3:
+                logger.warning(f"[Repetition Detector] Short phrase repeated consecutively: '{normalized}'")
+                return True
+        else:
+            self._repeat_guard_text = None
+            self._repeat_guard_hits = 0
+
         # 1. [신규] 단순 단어/구절 반복 감지 (예: "나갔습니다 나갔습니다")
         # 공백으로 나누어 단어 리스트 생성
         words = text.split()
@@ -313,6 +332,15 @@ class AudioProcessor:
             pre_suffix = text[-2*length:-length]
             if suffix == pre_suffix:
                 logger.warning(f"[Repetition Detector] Phrase repetition detected: '{suffix}'")
+                return True
+
+        # 4. Tail pattern repetition without spaces (e.g., "되겠다봐요" * N)
+        compact = re.sub(r"\s+", "", text)
+        max_pattern = min(12, len(compact) // 3)
+        for length in range(2, max_pattern + 1):
+            pattern = compact[-length:]
+            if compact.endswith(pattern * 3):
+                logger.warning(f"[Repetition Detector] Tail pattern repeated 3+ times: '{pattern}'")
                 return True
                 
         return False

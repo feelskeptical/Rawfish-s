@@ -141,8 +141,10 @@ class MappingPublisher(STTStreamPublisher):
     async def publish(self, response):
         if hasattr(response, "lines") and response.lines:
             base_time = self.room_ref.base_relative_time or 0.0
+            original_lines = response.lines
+            mapped_lines = []
 
-            for seg in response.lines:
+            for seg in original_lines:
                 text = getattr(seg, "text", None)
                 if not text:
                     continue
@@ -162,6 +164,14 @@ class MappingPublisher(STTStreamPublisher):
                 # relativeTime 적용 (회의 시작 기준 시간으로 변환)
                 seg.start = start + base_time
                 seg.end = end + base_time
+                mapped_lines.append(seg)
+
+            response.lines = mapped_lines
+            try:
+                await super().publish(response)
+            finally:
+                response.lines = original_lines
+            return
 
         await super().publish(response)
 
@@ -259,6 +269,8 @@ class MeetingRoom:
                 mixed_bytes = None
                 wait_sec = chunk_sec
                 max_energy = 0.0
+                dominant_user = None
+                mixed_any = False
 
                 async with self.lock:
                     if not self.audio_buffers:
@@ -271,8 +283,6 @@ class MeetingRoom:
                             wait_sec = 0.01
                         else:
                             mixed_pcm = np.zeros(chunk_samples, dtype=np.int32)
-                            dominant_user = None
-                            mixed_any = False
 
                             for user_id, buf in list(self.audio_buffers.items()):
                                 buf_len = len(buf)
@@ -306,17 +316,18 @@ class MeetingRoom:
                                 del buf[:take]
 
                             if mixed_any:
-                                if dominant_user and max_energy > 1000:
-                                    seg_start = self.current_stream_time
-                                    seg_end = seg_start + chunk_sec
-                                    self.speaker_history.append((seg_start, seg_end, dominant_user))
-
-                                self.current_stream_time += chunk_sec
                                 mixed_pcm = np.clip(mixed_pcm, -32768, 32767).astype(np.int16)
                                 mixed_bytes = mixed_pcm.tobytes()
 
                 # ai-jun_debug 브랜치 개선: 에너지 기반 필터링
                 if mixed_bytes:
+                    seg_start = self.current_stream_time
+                    seg_end = seg_start + chunk_sec
+                    self.current_stream_time = seg_end
+
+                    if mixed_any and dominant_user and max_energy > 1000:
+                        self.speaker_history.append((seg_start, seg_end, dominant_user))
+
                     if max_energy > 1000:
                         await self.processor.process_audio(mixed_bytes)
                     else:

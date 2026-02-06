@@ -22,7 +22,7 @@ class STTStreamPublisher:
     4) Redis Hash   : final 전용 최신 스냅샷
     """
 
-    def __init__(self, redis_client, meeting_id: str, speaker_id: str, maxlen: int = 20000, finalize_after_sec: float = 1.0):
+    def __init__(self, redis_client, meeting_id: str, speaker_id: str, maxlen: int = 20000, finalize_after_sec: float = 0.5):
         self.redis = redis_client
         self.meeting_id = meeting_id
         self.speaker_id = speaker_id
@@ -121,11 +121,22 @@ class STTStreamPublisher:
             return
 
         status = str(getattr(response, "status", ""))
+        lines = list(response.lines)
+        last_text_idx = None
+        skip_last_active = False
+        if lines and not self._is_status_final(status):
+            for i in range(len(lines) - 1, -1, -1):
+                text = (getattr(lines[i], "text", "") or "").strip()
+                if text:
+                    last_text_idx = i
+                    break
+            if last_text_idx is not None and last_text_idx == len(lines) - 1:
+                skip_last_active = True
 
         now = time.time()
 
         # ---- 1) 기존 로직: stream/latest에 insert/update 기록 (partial 포함) ----
-        for seg in response.lines:
+        for idx, seg in enumerate(lines):
             seg_speaker = getattr(seg, "speaker", None)
             if seg_speaker is None or seg_speaker == -1:
                 speaker = self.speaker_id
@@ -152,6 +163,12 @@ class STTStreamPublisher:
                     # 동일 -> 아무 것도 안 함
                     continue
                 event = "update"
+
+            if skip_last_active and idx == last_text_idx:
+                # Track ongoing segment but skip partial logging/storage
+                self._last[key] = (end_cs, text)
+                self._pending_ts[key] = now
+                continue
 
             # Log STT segment (throttled)
             last_log_ts = self._last_log_ts.get(key, 0.0)
@@ -209,7 +226,7 @@ class STTStreamPublisher:
     async def _flush_all_as_final(self, status: str, now: float):
         # 현재 _last에 있는 모든 세그먼트 중, 아직 final로 안 나간 것만 내보냄
         for (speaker, start_cs), (end_cs, text) in list(self._last.items()):
-            await self._emit_final_if_new(speaker, start_cs, end_cs, text, status, now)
+            await self._emit_final_if_new(speaker, start_cs, end_cs, text, status, now, force_flush_tail=True)
 
     async def _flush_debounced_final(self, status: str, now: float):
         for (speaker, start_cs), last_changed_ts in list(self._pending_ts.items()):
@@ -222,12 +239,21 @@ class STTStreamPublisher:
                 self._pending_ts.pop((speaker, start_cs), None)
                 continue
 
-            await self._emit_final_if_new(speaker, start_cs, end_cs, text, status, now)
+            await self._emit_final_if_new(speaker, start_cs, end_cs, text, status, now, force_flush_tail=True)
             # final 확정했으니 pending에서 제거
             self._pending_ts.pop((speaker, start_cs), None)
 
 
-    async def _emit_final_if_new(self, speaker: int, start_cs: int, end_cs: int, text: str, status: str, now: float):
+    async def _emit_final_if_new(
+        self,
+        speaker: int,
+        start_cs: int,
+        end_cs: int,
+        text: str,
+        status: str,
+        now: float,
+        force_flush_tail: bool = False,
+    ):
         key = (speaker, start_cs)
         prev_final = self._finalized.get(key)
 
@@ -258,6 +284,11 @@ class STTStreamPublisher:
 
         chunks, tail = self._split_into_sentence_chunks(merged, max_sentences=2, max_chars=240)
         self._tail_buf[key] = tail  # 미완성 꼬리는 저장
+
+        # Silence/debounce 기준이면 문장부호 없어도 tail을 강제 저장
+        if force_flush_tail and tail:
+            chunks.append(tail)
+            self._tail_buf[key] = ""
 
         # ✅ chunk가 없으면(아직 문장 끝 안 남) 저장만 하고 끝
         if not chunks:
