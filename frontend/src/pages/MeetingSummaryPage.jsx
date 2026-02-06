@@ -468,7 +468,7 @@ const MeetingSummaryPage = () => {
                                   lineHeight: 1.7,
                                 }}
                               >
-                                {agenda.summary}
+                                {agenda.actionItem}
                               </Typography>
                             </CardContent>
                           </Card>
