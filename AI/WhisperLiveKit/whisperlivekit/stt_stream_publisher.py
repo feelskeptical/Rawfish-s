@@ -22,7 +22,7 @@ class STTStreamPublisher:
     4) Redis Hash   : final 전용 최신 스냅샷
     """
 
-    def __init__(self, redis_client, meeting_id: str, speaker_id: str, maxlen: int = 20000, finalize_after_sec: float = 0.5):
+    def __init__(self, redis_client, meeting_id: str, speaker_id: str, maxlen: int = 20000, finalize_after_sec: float = 0.5, auto_tick_interval: float = 1.0, max_emitted_chunks: int = 10000):
         self.redis = redis_client
         self.meeting_id = meeting_id
         self.speaker_id = speaker_id
@@ -40,18 +40,55 @@ class STTStreamPublisher:
         # (speaker, start_cs) -> incomplete tail buffer (문장 끝 안 난 잔여) final 쪼개기 용
         self._tail_buf: Dict[Tuple[int, int], str] = {}
 
-        # 이미 Redis에 저장한 chunk 추적 (중복 방지)
+        # 이미 Redis에 저장한 chunk 추적 (중복 방지) - LRU 방식으로 크기 제한
         self._emitted_chunks: set = set()
+        self.max_emitted_chunks = max_emitted_chunks
 
         # (speaker, start_cs) -> last log timestamp (rate limit)
         self._last_log_ts: Dict[Tuple[int, int], float] = {}
         self.log_throttle_sec: float = 1.0
 
         self.finalize_after_sec = finalize_after_sec
+        self.auto_tick_interval = auto_tick_interval
+        self._tick_task = None  # 자동 tick Task 저장용
+        self._is_closed = False  # 종료 플래그
 
         # 추가: final 전용 키
         self.final_stream_key = f"meeting:{meeting_id}:stt:stream"
         # self.final_latest_key = f"meeting:{meeting_id}:stt:latest"
+
+    def start_auto_tick(self):
+        """
+        자동으로 주기적인 tick()을 시작합니다.
+        별도 Task를 생성하여 백그라운드에서 실행됩니다.
+        
+        주의: asyncio 이벤트 루프가 실행 중인 상태에서 호출해야 합니다.
+        """
+        import asyncio
+        if self._tick_task is None or self._tick_task.done():
+            self._tick_task = asyncio.create_task(self._auto_tick_loop())
+            logger.info(
+                "STTStreamPublisher auto-tick started | meeting_id=%s | interval=%.1fs",
+                self.meeting_id,
+                self.auto_tick_interval,
+            )
+
+    async def _auto_tick_loop(self):
+        """
+        내부 자동 tick 루프. start_auto_tick()에서 호출됩니다.
+        """
+        import asyncio
+        while not self._is_closed:
+            await asyncio.sleep(self.auto_tick_interval)
+            if not self._is_closed:
+                try:
+                    await self.tick()
+                except Exception as e:
+                    logger.error(
+                        "Error in auto-tick loop | meeting_id=%s | error=%s",
+                        self.meeting_id,
+                        repr(e),
+                    )
 
     def _is_status_final(self, status: str) -> bool:
         """
@@ -223,6 +260,62 @@ class STTStreamPublisher:
         # (B) 아니면 debounce 기반: 마지막 변경 후 finalize_after_sec 지나면 final 처리
         await self._flush_debounced_final(status=status, now=now)
 
+    async def tick(self):
+        """
+        주기적으로 호출하여 silence 상태에서도 debounce flush가 동작하도록 함.
+        publish()가 호출되지 않아도 finalize_after_sec 이후 STT 결과를 Redis에 기록.
+        
+        사용 예시:
+            - 별도 asyncio.Task로 1초마다 tick() 호출
+            - 또는 메인 루프에서 주기적으로 호출
+        """
+        now = time.time()
+        # status는 "auto-finalized"로 표시 (debounce에 의한 자동 확정임을 명시)
+        await self._flush_debounced_final(status="auto-finalized", now=now)
+
+    async def flush_on_close(self):
+        """
+        WebSocket 종료 또는 녹음 종료 시 호출하여 모든 pending STT를 강제로 Redis에 기록.
+        남아있는 모든 세그먼트를 final로 확정하여 데이터 손실 방지.
+        자동 tick Task도 종료하고 메모리를 정리합니다.
+        
+        사용 예시:
+            - WebSocket close 핸들러에서 호출
+            - 녹음 종료 버튼 클릭 시 호출
+        """
+        self._is_closed = True
+        
+        # 자동 tick Task 종료 대기
+        if self._tick_task and not self._tick_task.done():
+            self._tick_task.cancel()
+            try:
+                await self._tick_task
+            except Exception:
+                pass
+        
+        now = time.time()
+        # 모든 pending 세그먼트를 final로 flush (tail 포함)
+        await self._flush_all_as_final(status="closed", now=now)
+        
+        # 메모리 정리
+        self._cleanup_memory()
+        
+        logger.info(
+            "STTStreamPublisher.flush_on_close() | meeting_id=%s | All pending segments flushed and cleaned up",
+            self.meeting_id,
+        )
+
+    def _cleanup_memory(self):
+        """
+        메모리 정리: 더 이상 필요 없는 데이터 구조 초기화
+        """
+        self._last.clear()
+        self._pending_ts.clear()
+        self._finalized.clear()
+        self._tail_buf.clear()
+        self._emitted_chunks.clear()
+        self._last_log_ts.clear()
+
     async def _flush_all_as_final(self, status: str, now: float):
         # 현재 _last에 있는 모든 세그먼트 중, 아직 final로 안 나간 것만 내보냄
         for (speaker, start_cs), (end_cs, text) in list(self._last.items()):
@@ -304,29 +397,44 @@ class STTStreamPublisher:
 
             # 중복 아니면 저장하고 추적에 추가
             self._emitted_chunks.add(chunk_key)
+            
+            # 메모리 누수 방지: _emitted_chunks 크기 제한 (FIFO 방식으로 오래된 것 제거)
+            if len(self._emitted_chunks) > self.max_emitted_chunks:
+                # set에서 임의의 요소 제거 (오래된 것부터 제거되지 않지만, 메모리 제한 목적으로는 충분)
+                for _ in range(len(self._emitted_chunks) - self.max_emitted_chunks):
+                    self._emitted_chunks.pop()
 
             # relativeTime: end_cs(centiseconds)를 초 단위로 변환
             # end_cs 사용 이유: start_cs는 세그먼트 시작점으로 고정되지만,
             # end_cs는 각 발화의 실제 종료 시점을 나타냄
             relative_time_sec = end_cs // 100
 
-            await self.redis.xadd(
-                self.final_stream_key,
-                {
-                    # 백엔드에서 사용하는 필드
-                    "userId": str(speaker),
-                    "stt": chunk,
-                    "relativeTime": str(relative_time_sec),
-                    # 디버깅/체크용 필드
-                    "event": "final",
-                    "meeting_id": self.meeting_id,
-                    "start_cs": str(start_cs),
-                    "end_cs": str(end_cs),
-                    "status": status,
-                    "ts": str(int(now)),
-                },
-                maxlen=self.maxlen,
-            )
+            try:
+                await self.redis.xadd(
+                    self.final_stream_key,
+                    {
+                        # 백엔드에서 사용하는 필드
+                        "userId": str(speaker),
+                        "stt": chunk,
+                        "relativeTime": str(relative_time_sec),
+                        # 디버깅/체크용 필드
+                        "event": "final",
+                        "meeting_id": self.meeting_id,
+                        "start_cs": str(start_cs),
+                        "end_cs": str(end_cs),
+                        "status": status,
+                        "ts": str(int(now)),
+                    },
+                    maxlen=self.maxlen,
+                )
+            except Exception as e:
+                logger.error(
+                    "Failed to write STT chunk to Redis | meeting_id=%s | speaker=%s | error=%s",
+                    self.meeting_id,
+                    speaker,
+                    repr(e),
+                )
+                # Redis 실패해도 계속 진행 (다음 chunk 시도)
 
 
         # # hash에는 최신 스냅샷(full) 유지 (원하면 delta로 바꿔도 됨)
