@@ -242,9 +242,7 @@ const MeetingRoomPage = () => {
   const [isTimerDialogOpen, setIsTimerDialogOpen] = useState(false);
   const [isTimerVisible, setIsTimerVisible] = useState(false);
   const [isTimerMinimized, setIsTimerMinimized] = useState(false);
-  const timerCloseRequestedRef = useRef(false);
-  const userMinimizedTimerRef = useRef(false); // 사용자가 직접 최소화했는지 추적
-  const userClosedTimerRef = useRef(false); // 사용자(비호스트)가 타이머를 닫았는지 추적
+  const timerCloseRequestedRef = useRef(false); // 호스트가 X 버튼으로 종료 요청했는지
 
   // Meeting time sync (meetingStartTime from server)
   const meetingStartRef = useRef(null);
@@ -632,27 +630,22 @@ const MeetingRoomPage = () => {
     if (!eventId) return;
 
     if (eventType === MEETING_EVENT.TIMER_START) {
+      // 새 타이머 시작 → 모든 참가자에게 펼침 상태로 표시
       timerCloseRequestedRef.current = false;
-      userMinimizedTimerRef.current = false; // 새 타이머 시작 시 리셋
-      userClosedTimerRef.current = false; // 새 타이머 시작 시 닫힘 상태 리셋
       setIsTimerVisible(true);
       setIsTimerMinimized(false);
     } else if (eventType === MEETING_EVENT.TIMER_SYNC) {
-      // 사용자가 직접 닫은 경우 보이지 않도록 유지
-      if (userClosedTimerRef.current) {
-        return; // 사용자가 닫은 경우 TIMER_SYNC 무시
-      }
-      // 사용자가 직접 최소화한 경우 펼침 상태 유지
+      // 타이머가 활성화되어 있으면 visible 유지 (최소화 상태는 그대로)
       if (durationSeconds > 0 && timer?.active && timer?.remainingSeconds > 0) {
         setIsTimerVisible(true);
         // 주의: isTimerMinimized는 건드리지 않음 - 사용자가 최소화했다면 유지
       }
     } else if (eventType === MEETING_EVENT.TIMER_END) {
+      // 호스트가 X 버튼으로 종료 → 모든 참가자에게서 타이머 사라짐
       setTimerSeconds(0);
-      // 호스트가 타이머를 종료하면 모든 참가자에게 숨김
       setIsTimerVisible(false);
+      setIsTimerMinimized(false);
       timerCloseRequestedRef.current = false;
-      userClosedTimerRef.current = false; // 타이머 종료 시 닫힘 상태 리셋
     }
   }, [
     timer?.eventId,
@@ -662,8 +655,13 @@ const MeetingRoomPage = () => {
     timer?.remainingSeconds,
   ]);
 
-  // 참고: TIMER_END 이벤트가 오면 타이머가 자동으로 숨겨짐 (호스트가 종료한 경우)
-  // 비호스트는 언제든 타이머를 닫을 수 있고, 새 타이머가 시작되면 다시 표시됨
+  // 0초가 되면 자동으로 펼침 (최대화) - 모든 참가자에게 적용
+  useEffect(() => {
+    if (timer?.remainingSeconds === 0 && !timer?.active && isTimerVisible && isTimerMinimized) {
+      // 타이머가 0초에 도달하면 최소화 상태에서 자동으로 펼침
+      setIsTimerMinimized(false);
+    }
+  }, [timer?.remainingSeconds, timer?.active, isTimerVisible, isTimerMinimized]);
 
   /**
    */
@@ -1009,22 +1007,17 @@ const MeetingRoomPage = () => {
     showToast,
   ]);
 
+  // 호스트만 타이머 종료 가능 (X 버튼)
   const handleTimerReset = useCallback(() => {
-    if (isHostUser) {
-      if (!guardMeetingWs()) return;
-      timerCloseRequestedRef.current = true;
-      const ok = timerEnd?.();
-      if (ok === false) {
-        showToast("타이머 종료 신호 전송에 실패했습니다.", "warning");
-      }
-      setIsTimerVisible(false);
-      setTimerSeconds(0);
-    } else {
-      // 비호스트가 타이머를 닫은 경우 - TIMER_SYNC에서 다시 열리지 않도록 표시
-      userClosedTimerRef.current = true;
-      timerCloseRequestedRef.current = true;
-      setIsTimerVisible(false);
+    if (!isHostUser) return; // 비호스트는 종료 불가
+    if (!guardMeetingWs()) return;
+
+    timerCloseRequestedRef.current = true;
+    const ok = timerEnd?.();
+    if (ok === false) {
+      showToast("타이머 종료 신호 전송에 실패했습니다.", "warning");
     }
+    // TIMER_END 이벤트가 오면 모든 참가자에게서 타이머 사라짐
   }, [isHostUser, guardMeetingWs, timerEnd, showToast]);
 
   const formatTime = useCallback((totalSeconds) => {
@@ -1466,10 +1459,7 @@ const MeetingRoomPage = () => {
           onInfoClick={() => setMeetingInfoOpen(true)}
           dockedTimerVisible={isTimerVisible && isTimerMinimized}
           dockedTimerStatus={getTimerStatus()}
-          onUndock={() => {
-            userMinimizedTimerRef.current = false;
-            setIsTimerMinimized(false);
-          }}
+          onUndock={() => setIsTimerMinimized(false)}
           // AgendaPanel props
           agendas={agendasForAgendaPanel}
           isAgendaOpen={isAgendaOpen}
@@ -1528,10 +1518,7 @@ const MeetingRoomPage = () => {
           onInfoClick={() => setMeetingInfoOpen(true)}
           dockedTimerVisible={isTimerVisible && isTimerMinimized}
           dockedTimerStatus={getTimerStatus()}
-          onUndock={() => {
-            userMinimizedTimerRef.current = false;
-            setIsTimerMinimized(false);
-          }}
+          onUndock={() => setIsTimerMinimized(false)}
           // AgendaPanel props
           agendas={agendasForAgendaPanel}
           isAgendaOpen={isAgendaOpen}
@@ -1601,17 +1588,11 @@ const MeetingRoomPage = () => {
         isMinimized={isTimerMinimized}
         seconds={timerSeconds}
         totalSeconds={initialTimerSeconds}
-        onExpand={() => {
-          userMinimizedTimerRef.current = false;
-          setIsTimerMinimized(false);
-        }}
-        onMinimize={() => {
-          userMinimizedTimerRef.current = true;
-          setIsTimerMinimized(true);
-        }}
+        onExpand={() => setIsTimerMinimized(false)}
+        onMinimize={() => setIsTimerMinimized(true)}
         onClose={handleTimerReset}
         canClose={isHostUser}
-        autoExpandOnEnd={isHostUser}
+        autoExpandOnEnd={false} // 0초 되면 useEffect에서 자동으로 펼침
       />
 
       <DeviceSettingsDialog
