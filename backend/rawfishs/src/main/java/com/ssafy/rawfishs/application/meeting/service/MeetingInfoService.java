@@ -197,6 +197,9 @@ public class MeetingInfoService {
         String scriptUrl = fileStorageClient.upload("scripts", file, "meeting" + meetingId);
         meetingSttRepository.deleteMeetingSttHistory(meetingId);
 
+        // ai 서버에 리포트 요청
+        requestAndSaveMeetingReport(meetingId, meeting, agendas);
+
         // redis stream 구독 해제
         sttSubscriptionService.unSubscribe(meetingId);
         offAgendaSubscriptionService.unSubscribe(meetingId);
@@ -205,7 +208,6 @@ public class MeetingInfoService {
 
         meeting.endMeeting(scriptUrl, false, LocalDateTime.now(), participantCount);
 
-        requestAndSaveMeetingReport(meetingId, meeting, agendas);
 
         MeetingDto.Response response = MeetingDto.Response.of(request.eventType(), null);
         pubSubService.publish(MEETING_PUBLIC_CHANNEL + meetingId, jsonConverter.serialize(response));
