@@ -19,7 +19,6 @@ import {
 import { alpha } from "@mui/material/styles";
 import {
   FileText,
-  Download,
   Home,
   Clock,
   Users,
@@ -61,10 +60,7 @@ const MeetingSummaryPage = () => {
     setCurrentTab(newValue);
   };
 
-  const handleDownload = () => {
-    // Mock download functionality
-    alert("다운로드 기능은 추후 구현될 예정입니다.");
-  };
+
 
   const containerVariants = {
     hidden: { opacity: 0 },
@@ -226,21 +222,7 @@ const MeetingSummaryPage = () => {
                   </Box>
                 </Box>
                 <Box sx={{ display: "flex", gap: 2 }}>
-                  <Button
-                    variant="outlined"
-                    startIcon={<Download size={20} />}
-                    onClick={handleDownload}
-                    sx={{
-                      borderColor: theme.palette.border.primary,
-                      color: theme.palette.text.secondary,
-                      "&:hover": {
-                        borderColor: theme.palette.primary.main,
-                        color: theme.palette.primary.main,
-                      },
-                    }}
-                  >
-                    다운로드
-                  </Button>
+
                   <Button
                     variant="contained"
                     startIcon={<Home size={20} />}
