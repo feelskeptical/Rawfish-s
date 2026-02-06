@@ -11,7 +11,7 @@ import {
   Chip,
 } from "@mui/material";
 import { useTheme, alpha } from "@mui/material/styles";
-import { X, Users, Clock, Calendar, Hash } from "lucide-react";
+import { X, Users, Clock, Calendar, Hash, FileText } from "lucide-react";
 
 const MeetingInfoDialog = ({ open, onClose, meetingData }) => {
   const theme = useTheme();
@@ -67,18 +67,26 @@ const MeetingInfoDialog = ({ open, onClose, meetingData }) => {
         <Stack spacing={3}>
           {/* 회의 제목 */}
           <Box>
-            <Typography
-              sx={{
-                fontSize: "13px",
-                fontWeight: 600,
-                color: theme.palette.text.hint,
-                mb: 1,
-                textTransform: "uppercase",
-                letterSpacing: "0.5px",
-              }}
+            <Stack
+              direction="row"
+              spacing={1}
+              alignItems="center"
+              mb={1}
+              mt={3}
             >
-              회의 제목
-            </Typography>
+              <FileText size={16} color={theme.palette.text.hint} />
+              <Typography
+                sx={{
+                  fontSize: "13px",
+                  fontWeight: 600,
+                  color: theme.palette.text.hint,
+                  textTransform: "uppercase",
+                  letterSpacing: "0.5px",
+                }}
+              >
+                회의 제목
+              </Typography>
+            </Stack>
             <Typography
               sx={{
                 fontSize: "16px",
@@ -147,47 +155,17 @@ const MeetingInfoDialog = ({ open, onClose, meetingData }) => {
                 일정
               </Typography>
             </Stack>
-            <Stack spacing={1}>
-              <Stack direction="row" justifyContent="space-between">
-                <Typography
-                  sx={{ fontSize: "14px", color: theme.palette.text.disabled }}
-                >
-                  시작 시간
-                </Typography>
-                <Typography
-                  sx={{ fontSize: "14px", fontWeight: 600, color: "#e5e7eb" }}
-                >
-                  {meetingData.startTime || "2024.01.19 14:00"}
-                </Typography>
-              </Stack>
-              <Stack direction="row" justifyContent="space-between">
-                <Typography
-                  sx={{ fontSize: "14px", color: theme.palette.text.disabled }}
-                >
-                  예상 종료
-                </Typography>
-                <Typography
-                  sx={{ fontSize: "14px", fontWeight: 600, color: "#e5e7eb" }}
-                >
-                  {meetingData.endTime || "2024.01.19 15:30"}
-                </Typography>
-              </Stack>
-              <Stack direction="row" justifyContent="space-between">
-                <Typography
-                  sx={{ fontSize: "14px", color: theme.palette.text.disabled }}
-                >
-                  예상 소요
-                </Typography>
-                <Typography
-                  sx={{
-                    fontSize: "14px",
-                    fontWeight: 600,
-                    color: theme.palette.primary.main,
-                  }}
-                >
-                  {meetingData.duration || "1시간 30분"}
-                </Typography>
-              </Stack>
+            <Stack direction="row" justifyContent="space-between">
+              <Typography
+                sx={{ fontSize: "14px", color: theme.palette.text.disabled }}
+              >
+                시작 시간
+              </Typography>
+              <Typography
+                sx={{ fontSize: "14px", fontWeight: 600, color: "#e5e7eb" }}
+              >
+                {meetingData.startTime || "-"}
+              </Typography>
             </Stack>
           </Box>
 

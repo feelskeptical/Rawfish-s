@@ -1,5 +1,5 @@
 import React from "react";
-import { Box, Stack, IconButton, Typography } from "@mui/material";
+import { Box, Stack, IconButton, Typography, useMediaQuery } from "@mui/material";
 import { useTheme, alpha } from "@mui/material/styles";
 import {
   Mic,
@@ -23,14 +23,17 @@ const ActionButton = ({
   onClick,
   theme,
   disabled,
+  compact = false,
+  hideLabel = false,
+  buttonSize = 56, // 버튼 크기 직접 지정 가능
 }) => (
   <Stack
     alignItems="center"
-    spacing={0.5}
+    spacing={compact ? 0.25 : 0.5}
     onClick={disabled ? undefined : onClick}
     sx={{
       flexShrink: 0,
-      minWidth: 72,
+      minWidth: buttonSize < 50 ? 48 : buttonSize < 54 ? 56 : 72,
       cursor: disabled ? "not-allowed" : "pointer",
       userSelect: "none",
       opacity: disabled ? 0.5 : 1,
@@ -39,8 +42,8 @@ const ActionButton = ({
     <IconButton
       disabled={disabled}
       sx={{
-        width: 56,
-        height: 56,
+        width: buttonSize,
+        height: buttonSize,
         bgcolor: critical
           ? theme.palette.error.light
           : isActive
@@ -73,21 +76,23 @@ const ActionButton = ({
     >
       {icon}
     </IconButton>
-    <Typography
-      sx={{
-        fontSize: "12px",
-        fontWeight: 500,
-        whiteSpace: "nowrap",
-        color: critical
-          ? theme.palette.error.main
-          : isActive
-            ? theme.palette.primary.main
-            : theme.palette.text.disabled,
-        pointerEvents: "none",
-      }}
-    >
-      {label}
-    </Typography>
+    {!hideLabel && (
+      <Typography
+        sx={{
+          fontSize: compact ? "10px" : "12px",
+          fontWeight: 500,
+          whiteSpace: "nowrap",
+          color: critical
+            ? theme.palette.error.main
+            : isActive
+              ? theme.palette.primary.main
+              : theme.palette.text.disabled,
+          pointerEvents: "none",
+        }}
+      >
+        {label}
+      </Typography>
+    )}
   </Stack>
 );
 
@@ -107,10 +112,26 @@ const InteractionArea = ({
   onSettingsClick,
   micDisabled = false,
   cameraDisabled = false,
+  screenShareDisabled = false,
   micDisabledReason = "",
   cameraDisabledReason = "",
+  screenShareDisabledReason = "",
+  compact: compactProp = false, // 외부에서 강제로 컴팩트 모드 지정 가능
 }) => {
   const theme = useTheme();
+
+  // 반응형: 화면 크기에 따라 자동으로 컴팩트 모드 적용
+  const isNarrow = useMediaQuery('(max-width: 900px)');  // 900px 이하: 간격/크기 축소
+  const isVeryNarrow = useMediaQuery('(max-width: 700px)'); // 700px 이하: 라벨 숨김
+
+  // 외부 prop 또는 화면 크기에 따라 컴팩트 결정
+  const compact = compactProp || isVeryNarrow;
+  const reduced = isNarrow && !compact; // 중간 크기: 크기만 줄이고 라벨은 유지
+
+  // 버튼/간격 크기 결정
+  const buttonSize = compact ? 44 : reduced ? 48 : 56;
+  const iconSize = compact ? 20 : reduced ? 22 : 24;
+  const spacing = compact ? 1 : reduced ? 1.5 : 3;
 
   return (
     <Box
@@ -121,12 +142,12 @@ const InteractionArea = ({
         display: "flex",
         alignItems: "center",
         justifyContent: "center",
-        px: 4,
+        px: compact ? 1 : reduced ? 2 : 4,
       }}
     >
       <Stack
         direction="row"
-        spacing={3}
+        spacing={spacing}
         alignItems="center"
         sx={{
           flexWrap: "nowrap",
@@ -136,7 +157,7 @@ const InteractionArea = ({
           justifyContent: "center",
           py: 1,
           "&::-webkit-scrollbar": {
-            height: "6px",
+            height: compact ? "4px" : "6px",
           },
           "&::-webkit-scrollbar-track": {
             background: "transparent",
@@ -148,92 +169,124 @@ const InteractionArea = ({
         }}
       >
         <ActionButton
-          icon={isMicOn ? <Mic size={24} /> : <MicOff size={24} />}
+          icon={isMicOn ? <Mic size={iconSize} /> : <MicOff size={iconSize} />}
           label={micDisabled ? micDisabledReason : (isMicOn ? "음소거" : "음소거 해제")}
           isActive={isMicOn}
           critical={!isMicOn && !micDisabled}
           onClick={onMicToggle}
           theme={theme}
           disabled={micDisabled}
+          compact={compact || reduced}
+          hideLabel={compact}
+          buttonSize={buttonSize}
         />
 
         <ActionButton
-          icon={isCameraOn ? <Video size={24} /> : <VideoOff size={24} />}
+          icon={isCameraOn ? <Video size={iconSize} /> : <VideoOff size={iconSize} />}
           label={cameraDisabled ? cameraDisabledReason : (isCameraOn ? "비디오 끄기" : "비디오 켜기")}
           isActive={isCameraOn}
           critical={!isCameraOn && !cameraDisabled}
           onClick={onCameraToggle}
           theme={theme}
           disabled={cameraDisabled}
+          compact={compact || reduced}
+          hideLabel={compact}
+          buttonSize={buttonSize}
         />
 
-        <ActionButton
-          icon={<MonitorUp size={24} />}
-          label={isScreenSharing ? "공유 중지" : "화면 공유"}
-          isActive={isScreenSharing}
-          onClick={onScreenShareToggle}
-          theme={theme}
-        />
+        {/* 700px 이하에서는 화면 공유 숨김 */}
+        {!compact && (
+          <ActionButton
+            icon={<MonitorUp size={iconSize} />}
+            label={screenShareDisabled ? screenShareDisabledReason : (isScreenSharing ? "공유 중지" : "화면 공유")}
+            isActive={isScreenSharing}
+            onClick={onScreenShareToggle}
+            theme={theme}
+            disabled={screenShareDisabled}
+            compact={reduced}
+            buttonSize={buttonSize}
+          />
+        )}
 
         <ActionButton
-          icon={<Hand size={24} />}
+          icon={<Hand size={iconSize} />}
           label={isHandRaised ? "손 내리기" : "발언 요청"}
           isActive={isHandRaised}
           onClick={onSpeakRequest}
           theme={theme}
+          compact={compact || reduced}
+          hideLabel={compact}
+          buttonSize={buttonSize}
         />
 
-        <Box
-          sx={{
-            width: "2px",
-            height: "48px",
-            bgcolor: theme.palette.border.primary,
-            mx: 1,
-            flexShrink: 0,
-          }}
-        />
+        {/* 구분선 - 700px 이하에서 숨김 */}
+        {!compact && (
+          <Box
+            sx={{
+              width: "2px",
+              height: reduced ? "40px" : "48px",
+              bgcolor: theme.palette.border.primary,
+              mx: reduced ? 0.5 : 1,
+              flexShrink: 0,
+            }}
+          />
+        )}
+
+        {/* 타이머 - 700px 이하에서 숨김 */}
+        {!compact && (
+          <ActionButton
+            icon={<Clock size={iconSize} />}
+            label="타이머"
+            isActive={false}
+            onClick={onTimerClick}
+            disabled={!isHost}
+            theme={theme}
+            compact={reduced}
+            buttonSize={buttonSize}
+          />
+        )}
 
         <ActionButton
-          icon={<Clock size={24} />}
-          label="타이머"
-          isActive={false}
-          onClick={onTimerClick}
-          disabled={!isHost}
-          theme={theme}
-        />
-
-        <ActionButton
-          icon={<Link2 size={24} />}
+          icon={<Link2 size={iconSize} />}
           label="초대"
           isActive={false}
           onClick={onInviteClick}
           theme={theme}
+          compact={compact || reduced}
+          hideLabel={compact}
+          buttonSize={buttonSize}
         />
 
         <ActionButton
-          icon={<Settings size={24} />}
+          icon={<Settings size={iconSize} />}
           label="설정"
           isActive={false}
           onClick={onSettingsClick}
           theme={theme}
+          compact={compact || reduced}
+          hideLabel={compact}
+          buttonSize={buttonSize}
         />
 
-        <Box
-          sx={{
-            width: "2px",
-            height: "48px",
-            bgcolor: theme.palette.border.primary,
-            mx: 1,
-            flexShrink: 0,
-          }}
-        />
+        {/* 구분선 - 700px 이하에서 숨김 */}
+        {!compact && (
+          <Box
+            sx={{
+              width: "2px",
+              height: reduced ? "40px" : "48px",
+              bgcolor: theme.palette.border.primary,
+              mx: reduced ? 0.5 : 1,
+              flexShrink: 0,
+            }}
+          />
+        )}
 
-        <Stack alignItems="center" spacing={0.5} sx={{ flexShrink: 0 }}>
+        <Stack alignItems="center" spacing={compact ? 0.25 : 0.5} sx={{ flexShrink: 0 }}>
           <IconButton
             onClick={onLeave}
             sx={{
-              width: 56,
-              height: 56,
+              width: buttonSize,
+              height: buttonSize,
               bgcolor: theme.palette.error.light,
               border: `2px solid ${theme.palette.error.border}`,
               color: theme.palette.error.main,
@@ -247,17 +300,19 @@ const InteractionArea = ({
               },
             }}
           >
-            <PhoneOff size={24} />
+            <PhoneOff size={iconSize} />
           </IconButton>
-          <Typography
-            sx={{
-              fontSize: "12px",
-              fontWeight: 600,
-              color: theme.palette.error.main,
-            }}
-          >
-            {isHost ? "회의 종료" : "나가기"}
-          </Typography>
+          {!compact && (
+            <Typography
+              sx={{
+                fontSize: reduced ? "11px" : "12px",
+                fontWeight: 600,
+                color: theme.palette.error.main,
+              }}
+            >
+              {isHost ? "회의 종료" : "나가기"}
+            </Typography>
+          )}
         </Stack>
       </Stack>
     </Box>

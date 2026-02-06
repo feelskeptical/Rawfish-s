@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import { Box, Typography, Chip, useTheme, alpha } from '@mui/material';
+import { Box, Typography, Chip, useTheme, useMediaQuery, alpha } from '@mui/material';
 import { Mic, MicOff, VideoOff } from 'lucide-react';
 import { Track } from 'livekit-client';
 import livekitService from '../../services/livekitService';
@@ -15,6 +15,10 @@ const ParticipantVideoCard = ({ participant, compact = false, mirrorEnabled = tr
   const theme = useTheme();
   const videoRef = useRef(null);
   const audioRef = useRef(null);
+
+  // 반응형: 작은 화면에서 아이콘/텍스트 크기 축소
+  const isSmallScreen = useMediaQuery('(max-width: 900px)');
+  const isVerySmall = useMediaQuery('(max-width: 600px)');
 
   // Attach LiveKit or OpenVidu stream to video element
   // ⚠️ Only re-run when participant ID or camera state changes (NOT when isSpeaking changes)
@@ -222,23 +226,25 @@ const ParticipantVideoCard = ({ participant, compact = false, mirrorEnabled = tr
         <audio ref={audioRef} autoPlay playsInline />
       )}
 
-      {/* Camera off placeholder */}
+      {/* Camera off placeholder - 반응형 크기 */}
       {!participant.isCameraOn && (
         <Box
           sx={{
             display: 'flex',
             flexDirection: 'column',
             alignItems: 'center',
-            gap: compact ? 1 : 2,
+            gap: isVerySmall ? 0.5 : compact ? 1 : 2,
           }}
         >
           <VideoOff
-            size={compact ? 32 : 48}
+            size={isVerySmall ? 24 : isSmallScreen ? 32 : compact ? 32 : 48}
             color={theme.palette.text.secondary}
           />
           <Typography
-            variant={compact ? 'caption' : 'body2'}
-            color="text.secondary"
+            sx={{
+              fontSize: isVerySmall ? '10px' : isSmallScreen ? '11px' : compact ? '12px' : '14px',
+              color: theme.palette.text.secondary,
+            }}
           >
             카메라 꺼짐
           </Typography>

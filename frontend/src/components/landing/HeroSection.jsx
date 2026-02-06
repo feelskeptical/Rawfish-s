@@ -80,7 +80,7 @@ const HeroSection = ({
                   WebkitTextFillColor: "transparent",
                 }}
               >
-                <span style={{ whiteSpace: 'nowrap' }}>회의를 흐트러지지</span>
+                <span style={{ whiteSpace: "nowrap" }}>회의를 흐트러지지</span>
                 <br />
                 않게
               </Typography>
@@ -118,7 +118,7 @@ const HeroSection = ({
                     "&:hover": {
                       bgcolor: theme.palette.primary.dark,
                       transform: "translateY(-2px)",
-                      boxShadow: `0 12px 32px ${alpha(theme.palette.primary.main, 0.35)}`,
+                      boxShadow: `0 12px 32px ${alpha(theme.palette.primary.dark, 0.35)}`,
                     },
                     transition: "all 0.3s ease",
                   }}

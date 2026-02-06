@@ -14,6 +14,7 @@ const ViewingArea = ({
   dockedTime,
   dockedTimerStatus = "normal", // 'normal' | 'warning' | 'ended'
   onUndock,
+  compact = false, // 모바일용 컴팩트 모드
 }) => {
   const theme = useTheme();
 
@@ -84,6 +85,126 @@ const ViewingArea = ({
 
   const focusConfig = getFocusConfig(focusStatus);
 
+  // 컴팩트 모드 (모바일)
+  if (compact) {
+    return (
+      <Box
+        sx={{
+          height: "100%",
+          bgcolor: theme.palette.background.paper,
+          borderBottom: `1px solid ${theme.palette.border.primary}`,
+          display: "flex",
+          alignItems: "center",
+          px: 1.5,
+          gap: 1,
+        }}
+      >
+        <IconButton
+          onClick={onInfoClick}
+          size="small"
+          sx={{
+            width: 32,
+            height: 32,
+            bgcolor: alpha(theme.palette.text.disabled, 0.1),
+            color: theme.palette.text.disabled,
+            flexShrink: 0,
+          }}
+        >
+          <Info size={16} />
+        </IconButton>
+
+        <Typography
+          sx={{
+            fontSize: "14px",
+            fontWeight: 600,
+            color: "white",
+            overflow: "hidden",
+            textOverflow: "ellipsis",
+            whiteSpace: "nowrap",
+            flex: 1,
+            minWidth: 0,
+          }}
+        >
+          {currentAgenda}
+        </Typography>
+
+        <Chip
+          icon={<Clock size={14} color={theme.palette.primary.main} />}
+          label={meetingTimeLabel}
+          size="small"
+          sx={{
+            bgcolor: alpha(theme.palette.primary.main, 0.12),
+            color: theme.palette.primary.main,
+            fontWeight: 700,
+            height: "26px",
+            flexShrink: 0,
+            "& .MuiChip-label": { px: 0.75 },
+          }}
+        />
+
+        <Chip
+          icon={<span style={{ fontSize: "12px" }}>{focusConfig.icon}</span>}
+          label={focusConfig.text}
+          size="small"
+          sx={{
+            bgcolor: focusConfig.bgColor,
+            color: focusConfig.color,
+            fontWeight: 600,
+            height: "26px",
+            flexShrink: 0,
+            "& .MuiChip-label": { px: 0.5 },
+          }}
+        />
+
+        <Chip
+          icon={<Users size={14} color={theme.palette.text.disabled} />}
+          label={participantCount}
+          size="small"
+          sx={{
+            bgcolor: alpha(theme.palette.text.disabled, 0.1),
+            color: theme.palette.text.disabled,
+            height: "26px",
+            flexShrink: 0,
+            "& .MuiChip-label": { px: 0.5 },
+          }}
+        />
+
+        {/* 모바일 docked timer */}
+        {dockedTimerVisible && (
+          <Chip
+            icon={<Clock size={14} color={dockedStyle.color} />}
+            label={dockedTime}
+            onClick={onUndock}
+            size="small"
+            sx={{
+              ...dockedStyle,
+              fontWeight: 700,
+              fontSize: "12px",
+              height: "26px",
+              cursor: "pointer",
+              flexShrink: 0,
+              animation:
+                dockedTimerStatus === "ended"
+                  ? "pulse-docked 2s infinite"
+                  : "fadeIn 0.3s ease",
+              "@keyframes fadeIn": {
+                from: { opacity: 0, transform: "scale(0.9)" },
+                to: { opacity: 1, transform: "scale(1)" },
+              },
+              "@keyframes pulse-docked": {
+                "0%": { boxShadow: `0 0 0 0 ${dockedStyle.color}40` },
+                "70%": { boxShadow: `0 0 0 4px ${dockedStyle.color}00` },
+                "100%": { boxShadow: `0 0 0 0 ${dockedStyle.color}00` },
+              },
+              "& .MuiChip-label": { px: 0.5 },
+            }}
+          />
+        )}
+      </Box>
+    );
+  }
+
+  // 일반 모드 (데스크톱)
   return (
     <Box
       sx={{
@@ -113,7 +234,7 @@ const ViewingArea = ({
         <Info size={20} />
       </IconButton>
 
-      <Stack direction="row" spacing={1.5} alignItems="center" flex={2}>
+      <Stack direction="row" spacing={1.5} alignItems="center" sx={{ flex: 1, minWidth: 0 }}>
         <Typography
           sx={{
             fontSize: "13px",
@@ -121,6 +242,7 @@ const ViewingArea = ({
             color: theme.palette.text.hint,
             textTransform: "uppercase",
             letterSpacing: "0.5px",
+            flexShrink: 0,
           }}
         >
           현재 안건
@@ -130,28 +252,14 @@ const ViewingArea = ({
             fontSize: "18px",
             fontWeight: 700,
             color: "white",
+            overflow: "hidden",
+            textOverflow: "ellipsis",
+            whiteSpace: "nowrap",
+            minWidth: 0,
           }}
         >
           {currentAgenda}
         </Typography>
-
-        <Chip
-          icon={<Clock size={16} color={theme.palette.primary.main} />}
-          label={meetingTimeLabel}
-          size="small"
-          sx={{
-            ml: 1,
-            bgcolor: alpha(theme.palette.primary.main, 0.12),
-            border: `1px solid ${alpha(theme.palette.primary.main, 0.35)}`,
-            color: theme.palette.primary.main,
-            fontWeight: 700,
-            fontVariantNumeric: "tabular-nums",
-            height: "32px",
-            "& .MuiChip-label": {
-              px: 1.25,
-            },
-          }}
-        />
       </Stack>
 
       {dockedTimerVisible && (
@@ -166,6 +274,7 @@ const ViewingArea = ({
             height: "36px",
             cursor: "pointer",
             px: 1,
+            flexShrink: 0,
             animation:
               dockedTimerStatus === "ended"
                 ? "pulse-docked 2s infinite"
@@ -186,7 +295,7 @@ const ViewingArea = ({
         />
       )}
 
-      <Box>
+      <Box sx={{ flexShrink: 0 }}>
         <Chip
           icon={<span style={{ fontSize: "16px" }}>{focusConfig.icon}</span>}
           label={focusConfig.text}
@@ -202,7 +311,7 @@ const ViewingArea = ({
         />
       </Box>
 
-      <Stack direction="row" spacing={2} alignItems="center">
+      <Stack direction="row" spacing={2} alignItems="center" sx={{ flexShrink: 0 }}>
         <Box
           sx={{
             width: "1px",
@@ -246,6 +355,7 @@ const ViewingArea = ({
           bgcolor: alpha(theme.palette.text.disabled, 0.1),
           color: theme.palette.text.disabled,
           fontWeight: 500,
+          flexShrink: 0,
         }}
       />
     </Box>
