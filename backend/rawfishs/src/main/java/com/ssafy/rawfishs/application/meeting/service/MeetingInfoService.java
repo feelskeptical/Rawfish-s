@@ -114,13 +114,24 @@ public class MeetingInfoService {
 
         MeetingLeaveDto.Response payload = MeetingLeaveDto.Response.of(meetingParticipants, meetingQueueUsers);
         MeetingDto.Response response = MeetingDto.Response.of(request.eventType(), payload);
-        pubSubService.publish(MEETING_PUBLIC_CHANNEL + meetingId, jsonConverter.serialize(response));
+        
+        try {
+            pubSubService.publish(MEETING_PUBLIC_CHANNEL + meetingId, jsonConverter.serialize(response));
+        } catch (Exception e) {
+            log.warn("회의 나가기 이벤트 발행 실패. meetingId={}, userId={}, message={}", 
+                    meetingId, userId, e.getMessage());
+        }
     }
 
     public void endMeeting(Long meetingId, MeetingDto.Request request) {
         // 즉시 응답 전송
         MeetingDto.Response response = MeetingDto.Response.of(request.eventType(), null);
-        pubSubService.publish(MEETING_PUBLIC_CHANNEL + meetingId, jsonConverter.serialize(response));
+        
+        try {
+            pubSubService.publish(MEETING_PUBLIC_CHANNEL + meetingId, jsonConverter.serialize(response));
+        } catch (Exception e) {
+            log.warn("회의 종료 이벤트 발행 실패. meetingId={}, message={}", meetingId, e.getMessage());
+        }
 
         // 나머지 작업은 비동기로 처리 (별도 서비스 호출로 프록시를 거침)
         meetingEndService.processEndMeetingAsync(meetingId);

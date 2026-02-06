@@ -65,6 +65,13 @@ public class WebSocketEventListener {
 
     private void handleDisconnect(Long userId) {
         Long meetingId = meetingParticipantStateRepository.getUserCurrentMeetingId(userId);
+        
+        // 회의가 이미 종료되었으면 처리하지 않음
+        if (meetingId == null) {
+            log.info("[info] 회의가 이미 종료되어 연결 해제 처리를 건너뜁니다. userId={}", userId);
+            return;
+        }
+        
         String participantType = meetingParticipantStateRepository.getMeetingParticipantInfo(meetingId, userId, "participantType");
 
         // 미팅 호스트인 경우
