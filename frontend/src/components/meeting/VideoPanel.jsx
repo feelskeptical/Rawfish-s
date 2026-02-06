@@ -345,12 +345,9 @@ const VideoPanel = ({
           sx={{
             display: "grid",
             gridTemplateColumns: `repeat(${gridColumns}, 1fr)`,
-            gridAutoRows: rows <= 2 ? "1fr" : "minmax(180px, 1fr)",
             gap: { xs: 1, sm: 1.5, md: 2 },
             width: "100%",
-            height: rows <= 2 ? "100%" : "auto",
             maxWidth: count === 1 ? "800px" : count === 2 ? "1200px" : "none",
-            alignContent: rows <= 2 ? "stretch" : "start",
             margin: "auto", // 컨텐츠가 작을 때 중앙 배치
           }}
         >
@@ -359,8 +356,7 @@ const VideoPanel = ({
               key={participant.id}
               sx={{
                 aspectRatio: "16 / 9",
-                minHeight: isXs ? "120px" : "140px",
-                maxHeight: rows <= 2 ? "none" : "280px",
+                minHeight: isXs ? "100px" : "120px", // 작게 줄여서 3열도 들어가게
               }}
             >
               <ParticipantVideoCard
