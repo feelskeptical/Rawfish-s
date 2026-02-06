@@ -33,6 +33,7 @@ public enum MeetingEventType {
     // timer
     TIMER_SYNC("타이머 조회"),
     TIMER_START("타이머 시작"),
+    TIMER_STOP("타이머 중단"),
     TIMER_END("타이머 종료"),
     ;
 
