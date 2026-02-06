@@ -633,7 +633,7 @@ class LiveKitService {
         try {
           // LiveKit 2.x: Use setScreenShareEnabled method
           const tracks = await this.room.localParticipant.setScreenShareEnabled(true, {
-            audio: false, // 화면 오디오는 필요시 true로 변경
+            audio: true, // 화면 오디오도 공유 (브라우저 탭/시스템 소리)
             resolution: VideoPresets.h1080.resolution, // 1080p 화면 공유
           });
 

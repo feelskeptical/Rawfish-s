@@ -27,20 +27,21 @@ const VideoPanel = ({
   const isMd = useMediaQuery(theme.breakpoints.between('md', 'lg')); // 900~1200px
   const isLgUp = useMediaQuery(theme.breakpoints.up('lg'));      // 1200px~
   const screenVideoRef = useRef(null);
+  const screenAudioRef = useRef(null); // 화면 공유 오디오용
 
   // 화면 공유 중인 참가자
   const screenSharer = participants.find((p) => p.id === screenSharerId);
   // 나머지 참가자들
   const otherParticipants = participants.filter((p) => p.id !== screenSharerId);
 
-  // 화면 공유 비디오 attach
+  // 화면 공유 비디오/오디오 attach
   useEffect(() => {
     if (!screenVideoRef.current || !screenSharerId) return;
 
     const livekitParticipant = livekitService.getParticipantBySid(screenSharerId);
     if (!livekitParticipant) return;
 
-    // Find screen share track
+    // Find screen share video track
     if (livekitParticipant.videoTrackPublications) {
       livekitParticipant.videoTrackPublications.forEach(publication => {
         if (publication.source === 'screen_share' && publication.track) {
@@ -58,10 +59,23 @@ const VideoPanel = ({
       });
     }
 
+    // Find screen share audio track
+    if (livekitParticipant.audioTrackPublications && screenAudioRef.current) {
+      livekitParticipant.audioTrackPublications.forEach(publication => {
+        if (publication.source === 'screen_share_audio' && publication.track) {
+          publication.track.attach(screenAudioRef.current);
+          console.log('✅ Screen share audio attached');
+        }
+      });
+    }
+
     return () => {
       if (screenVideoRef.current && screenVideoRef.current.srcObject) {
         // track.stop()을 호출하지 않고 단순히 detach만 수행
         screenVideoRef.current.srcObject = null;
+      }
+      if (screenAudioRef.current && screenAudioRef.current.srcObject) {
+        screenAudioRef.current.srcObject = null;
       }
     };
   }, [screenSharerId]);
@@ -179,6 +193,8 @@ const VideoPanel = ({
               objectFit: "contain",
             }}
           />
+          {/* 화면 공유 오디오 (시스템/탭 소리) */}
+          <audio ref={screenAudioRef} autoPlay playsInline />
 
           {/* 공유자 정보 */}
           <Box
@@ -318,7 +334,7 @@ const VideoPanel = ({
         sx={{
           flex: 1,
           display: "flex",
-          alignItems: "center",
+          alignItems: rows <= 2 ? "center" : "flex-start",
           justifyContent: "center",
           p: { xs: 1, sm: 1.5, md: 2 },
           overflow: "auto",
