@@ -1,17 +1,23 @@
 import asyncio
+import logging
 import os
 import time
 from contextlib import asynccontextmanager
 
+import redis.asyncio as redis
 from dotenv import load_dotenv
 from fastapi import FastAPI
-from redis.asyncio import Redis
+from redis.asyncio.retry import Retry
+from redis.backoff import ExponentialBackoff
 
 from drift_check_worker import DriftCheckWorker
 from meeting_minutes import create_minutes_router
 from rollup_5m_bucket_worker2 import Rollup5mBucketWorker
 
 load_dotenv()
+
+logger = logging.getLogger(__name__)
+logging.basicConfig(level=logging.INFO)
 
 # -----------------------------
 # Redis keys / conventions
@@ -22,6 +28,90 @@ ACTIVE_KEY = "meeting:active"
 # STT stream key convention (너희가 말한 형태)
 STT_STREAM_KEY = lambda mid: f"meeting:{mid}:stt:stream"
 ROLLUP_STREAM_KEY = lambda mid: f"meeting:{mid}:mem:rollup_5m"
+
+
+class RedisManager:
+    """Redis 연결 관리 및 자동 재연결 처리"""
+
+    def __init__(self):
+        self.client = None
+        self.is_connected = False
+        self._reconnect_task = None
+
+    async def connect(self, url: str = None, max_retries: int = 5):
+        """Redis 연결 (재시도 로직 포함)"""
+        retry = Retry(ExponentialBackoff(cap=10, base=1), max_retries)
+
+        if url:
+            self.client = redis.from_url(
+                url,
+                decode_responses=True,
+                retry=retry,
+                retry_on_timeout=True,
+                socket_timeout=5.0,
+                socket_connect_timeout=5.0,
+                health_check_interval=30,  # 30초마다 헬스체크
+            )
+        else:
+            host = os.getenv("REDIS_HOST", "localhost")
+            port = int(os.getenv("REDIS_PORT", "6379"))
+            self.client = redis.Redis(
+                host=host,
+                port=port,
+                decode_responses=True,
+                retry=retry,
+                retry_on_timeout=True,
+                socket_timeout=5.0,
+                socket_connect_timeout=5.0,
+                health_check_interval=30,
+            )
+
+        # 초기 연결 확인
+        for attempt in range(max_retries):
+            try:
+                await self.client.ping()
+                self.is_connected = True
+                logger.info("✅ Redis connection successful")
+                return True
+            except Exception as e:
+                wait_time = min(2**attempt, 30)
+                logger.warning(
+                    f"⚠️ Redis connection attempt {attempt + 1}/{max_retries} failed: {e}, "
+                    f"retrying in {wait_time}s"
+                )
+                await asyncio.sleep(wait_time)
+
+        logger.error("❌ Redis connection failed after all retries")
+        return False
+
+    async def ensure_connected(self):
+        """연결 상태 확인 및 재연결"""
+        if not self.is_connected or not self.client:
+            return False
+
+        try:
+            await self.client.ping()
+            return True
+        except Exception as e:
+            logger.warning(f"⚠️ Redis health check failed: {e}")
+            self.is_connected = False
+            # 백그라운드 재연결 시작
+            if not self._reconnect_task or self._reconnect_task.done():
+                self._reconnect_task = asyncio.create_task(self._reconnect())
+            return False
+
+    async def _reconnect(self):
+        """백그라운드 재연결"""
+        logger.info("🔄 Starting Redis reconnection...")
+        redis_url = os.getenv("REDIS_URL")
+        await self.connect(redis_url)
+
+    async def close(self):
+        """연결 종료"""
+        if self.client:
+            await self.client.aclose()
+            self.is_connected = False
+            logger.info("🛑 Redis connection closed")
 
 
 class MeetingWorkerManager:
@@ -38,7 +128,7 @@ class MeetingWorkerManager:
       (프로세스는 계속 떠 있고, meeting별 워커만 증감)
     """
 
-    def __init__(self, redis: Redis):
+    def __init__(self, redis: redis):
         self.redis = redis
 
         # meeting_id -> {"rollup": Task, "drift": Task}
@@ -123,7 +213,7 @@ class MeetingWorkerManager:
         await asyncio.gather(*task_map.values(), return_exceptions=True)
 
 
-redis_client: Redis | None = None
+redis_manager: RedisManager | None = None
 manager_task: asyncio.Task | None = None
 manager: MeetingWorkerManager | None = None
 
@@ -131,32 +221,33 @@ manager: MeetingWorkerManager | None = None
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     """FastAPI 서버 시작/종료 시 실행되는 lifespan 이벤트 핸들러"""
-    global redis_client, manager_task, manager
+    global redis_manager, manager_task, manager
 
-    print("🚀 Starting FastAPI server with meeting worker manager...")
+    logger.info("🚀 Starting FastAPI server with meeting worker manager...")
 
-    # Redis 연결
-    # redis_host = os.getenv("REDIS_HOST", "localhost")
-    # redis_port = int(os.getenv("REDIS_PORT", 6379))
+    # Redis 연결 (재연결 로직 포함)
+    redis_manager = RedisManager()
+    redis_url = os.getenv("REDIS_URL")
+    connected = await redis_manager.connect(redis_url)
 
-    # redis_client = Redis(host=redis_host, port=redis_port, decode_responses=True)
-    # 외부 Redis 연결을 쓰면 아래로 교체
-    redis_client = Redis.from_url(os.environ["REDIS_URL"], decode_responses=True)
+    if not connected:
+        logger.error("❌ Failed to connect to Redis, some features may not work")
+        # Redis 없이도 서버는 실행되지만, 워커는 동작하지 않음
+        app.state.redis = redis_manager
+        yield
+        return
 
-    try:
-        pong = await redis_client.ping()
-        print("[REDIS CHECK] ping =", pong)
-    except Exception as e:
-        print("[REDIS CHECK] 연결 실패:", e)
+    # FastAPI app state에 저장
+    app.state.redis = redis_manager
 
     # meeting worker manager 시작
-    manager = MeetingWorkerManager(redis_client)
+    manager = MeetingWorkerManager(redis_manager.client)
     manager_task = asyncio.create_task(manager.run())
 
     try:
         yield
     finally:
-        print("🛑 Shutting down meeting worker manager...")
+        logger.info("🛑 Shutting down meeting worker manager...")
 
         if manager is not None:
             await manager.stop()
@@ -165,16 +256,16 @@ async def lifespan(app: FastAPI):
             manager_task.cancel()
             await asyncio.gather(manager_task, return_exceptions=True)
 
-        if redis_client is not None:
-            await redis_client.aclose()
+        if redis_manager is not None:
+            await redis_manager.close()
 
-        print("✅ Server shutdown complete")
+        logger.info("✅ Server shutdown complete")
 
 
 app = FastAPI(lifespan=lifespan)
 
 # meeting_minutes 라우터 추가
-app.include_router(create_minutes_router(lambda: redis_client), prefix="")
+app.include_router(create_minutes_router(lambda: redis_manager.client if redis_manager else None), prefix="")
 
 
 @app.get("/")
@@ -190,11 +281,18 @@ def root():
 @app.get("/health")
 async def health_check():
     """헬스 체크 엔드포인트"""
-    active = await redis_client.smembers(ACTIVE_KEY) if redis_client else []
+    redis_status = "disconnected"
+    active = []
+
+    if redis_manager and await redis_manager.ensure_connected():
+        redis_status = "connected"
+        active = await redis_manager.client.smembers(ACTIVE_KEY)
+
     running_meetings = list(manager.tasks.keys()) if manager else []
 
     return {
-        "status": "healthy",
+        "status": "healthy" if redis_status == "connected" else "degraded",
+        "redis_status": redis_status,
         "active_meeting_count": len(active),
         "worker_meeting_count": len(running_meetings),
         "active_meetings": list(active)[:10],
@@ -226,9 +324,16 @@ async def workers_status():
 
 @app.get("/redis-check")
 async def redis_check():
-    pong = await redis_client.ping()
-    keys = await redis_client.keys("*")
+    if not redis_manager or not await redis_manager.ensure_connected():
+        return {
+            "status": "disconnected",
+            "error": "Redis connection not available",
+        }
+
+    pong = await redis_manager.client.ping()
+    keys = await redis_manager.client.keys("*")
     return {
+        "status": "connected",
         "ping": pong,
         "key_count": len(keys),
         "sample_keys": keys[:10],
@@ -243,10 +348,16 @@ async def debug_redis(meeting_id: str):
     호출 예:
     - /debug/redis?meeting_id=999_test
     """
+    if not redis_manager or not await redis_manager.ensure_connected():
+        return {
+            "error": "Redis connection not available",
+            "meeting_id": meeting_id,
+        }
+
     stt_key = STT_STREAM_KEY(meeting_id)
     rollup_key = ROLLUP_STREAM_KEY(meeting_id)
 
-    items = await redis_client.xrevrange(stt_key, max="+", min="-", count=1)
+    items = await redis_manager.client.xrevrange(stt_key, max="+", min="-", count=1)
     if items:
         _id, fields = items[0]
         start_cs = int(fields.get("start_cs", 0))
@@ -256,10 +367,10 @@ async def debug_redis(meeting_id: str):
         latest_audio_sec = 0
 
     return {
-        "ping": await redis_client.ping(),
+        "ping": await redis_manager.client.ping(),
         "meeting_id": meeting_id,
-        "stt_stream_len": await redis_client.xlen(stt_key),
-        "rollup_stream_len": await redis_client.xlen(rollup_key),
+        "stt_stream_len": await redis_manager.client.xlen(stt_key),
+        "rollup_stream_len": await redis_manager.client.xlen(rollup_key),
         "latest_audio_sec": latest_audio_sec,
         "stt_key": stt_key,
         "rollup_key": rollup_key,

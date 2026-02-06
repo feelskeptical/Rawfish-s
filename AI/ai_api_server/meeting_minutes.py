@@ -35,6 +35,12 @@ from redis.asyncio import Redis
 # -----------------------------
 # Output schema
 # -----------------------------
+class AgendaSummary(BaseModel):
+    agenda_id: int
+    agenda_title: str
+    summary: str
+
+
 class ActionItem(BaseModel):
     agenda_id: int
     action_item: str
@@ -43,13 +49,13 @@ class ActionItem(BaseModel):
 class MeetingMinutes(BaseModel):
     summary: str
     key_decisions: str
+    agenda_summaries: List[AgendaSummary]
     action_items: List[ActionItem]
 
 
 # -----------------------------
 # Redis key helpers
 # -----------------------------
-NOW_AGENDA_KEY = lambda mid: f"meeting:{mid}:now_agenda"
 AGENDA_STREAM_KEY = lambda mid: f"meeting:{mid}:current-agenda"
 STT_STREAM_KEY = lambda mid: f"meeting:{mid}:stt:stream"
 ROLLUP_5M_KEY = lambda mid: f"meeting:{mid}:mem:rollup_5m"
@@ -76,18 +82,26 @@ async def _read_rollup_5m(redis: Redis, meeting_id: str, limit: int = 2000) -> L
     return out
 
 
-async def _read_recent_stt(redis: Redis, meeting_id: str, count: int = 200) -> List[str]:
+async def _read_stt(redis: Redis, meeting_id: str, count: int = None) -> List[str]:
     """
-    meeting:{id}:stt:stream (Stream) 에서 마지막 N개를 시간순으로 모음
-    - 회의록은 통상 rollup_5m 기반이 더 안정적이지만,
-      rollup이 비어있을 때 최소한의 fallback 재료가 되도록 제공.
+    meeting:{id}:stt:stream (Stream) 에서 STT 데이터를 시간순으로 모음
+    - count=None이면 전체 읽기 (rollup이 없을 때 사용)
+    - count 지정 시 마지막 N개만 읽기
     """
     key = STT_STREAM_KEY(meeting_id)
-    items = await redis.xrevrange(key, max="+", min="-", count=count)
+    if count is None:
+        # 전체 읽기
+        items = await redis.xrange(key, min="-", max="+")
+    else:
+        # 최근 N개만
+        items = await redis.xrevrange(key, max="+", min="-", count=count)
+        items = list(reversed(items))
+    
     if not items:
         return []
+    
     lines: List[str] = []
-    for _id, fields in reversed(items):
+    for _id, fields in items:
         t = (fields.get("stt") or "").strip()
         if t:
             lines.append(t)
@@ -118,15 +132,7 @@ async def _read_agenda_list(redis: Redis, meeting_id: str, limit: int = 2000) ->
         seen.add(a)
         agenda_list.append(a)
 
-    if agenda_list:
-        return agenda_list
-
-    # fallback: now_agenda 하나라도 있으면 그걸로
-    now_agenda = (await redis.get(NOW_AGENDA_KEY(meeting_id)) or "").strip()
-    if now_agenda:
-        return [now_agenda]
-
-    return []
+    return agenda_list
 
 
 def _build_minutes_prompt(
@@ -150,15 +156,19 @@ def _build_minutes_prompt(
         "{\n"
         '  "summary": "string",\n'
         '  "key_decisions": "string",\n'
+        '  "agenda_summaries": [\n'
+        '    {"agenda_id": 1, "agenda_title": "string", "summary": "string"}\n'
+        "  ],\n"
         '  "action_items": [\n'
         '    {"agenda_id": 1, "action_item": "string"}\n'
         "  ]\n"
         "}\n\n"
         "규칙:\n"
-        "1) summary: 1~2문장.\n"
+        "1) summary: 전체 회의 요약 1~2문장.\n"
         "2) key_decisions: 여러 문장을 하나의 문자열로, 반드시 번호 형식 '1) ... 2) ... 3) ...'로 구분.\n"
-        "3) action_items: agenda_id별로 0~여러개 가능. agenda_id는 제공된 안건 번호만 사용.\n"
-        "4) 근거가 부족하면 과장하지 말고, 가능한 범위에서만 적는다.\n"
+        "3) agenda_summaries: 각 안건별로 요약 작성. agenda_id는 제공된 안건 번호, agenda_title은 안건 제목, summary는 해당 안건의 논의 내용 요약(2~3문장).\n"
+        "4) action_items: agenda_id별로 0~여러개 가능. agenda_id는 제공된 안건 번호만 사용.\n"
+        "5) 근거가 부족하면 과장하지 말고, 가능한 범위에서만 적는다.\n"
     )
 
     user_prompt = (
@@ -226,15 +236,20 @@ def create_minutes_router(get_redis_client: Callable[[], Redis]) -> APIRouter:
 
         agendas = await _read_agenda_list(redis_client, meeting_id)
         rollups = await _read_rollup_5m(redis_client, meeting_id)
-        recent_stt = await _read_recent_stt(redis_client, meeting_id, count=200)
+        
+        # rollup이 있으면 최근 STT 일부만, 없으면 전체 STT 사용
+        if rollups:
+            stt_data = await _read_stt(redis_client, meeting_id, count=200)
+        else:
+            stt_data = await _read_stt(redis_client, meeting_id, count=None)
 
-        if not rollups and not recent_stt:
+        if not rollups and not stt_data:
             raise HTTPException(
                 status_code=404,
                 detail="No data found: rollup_5m and stt stream are empty",
             )
 
-        system_prompt, user_prompt = _build_minutes_prompt(agendas, rollups, recent_stt)
+        system_prompt, user_prompt = _build_minutes_prompt(agendas, rollups, stt_data)
         parsed = await _call_llm_minutes(system_prompt, user_prompt)
 
         try:
