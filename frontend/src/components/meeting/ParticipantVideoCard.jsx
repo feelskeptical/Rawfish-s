@@ -176,6 +176,9 @@ const ParticipantVideoCard = ({ participant, compact = false, mirrorEnabled = tr
     }
   }, [participant?.id, participant?.isCameraOn, participant?.isLocal]); // ✅ Only re-run when these specific props change
 
+  // 마이크가 켜져 있고 발화 중일 때만 테두리 표시
+  const showSpeakingIndicator = participant.isMicOn && participant.isSpeaking;
+
   return (
     <Box
       sx={{
@@ -183,10 +186,10 @@ const ParticipantVideoCard = ({ participant, compact = false, mirrorEnabled = tr
         bgcolor: theme.palette.background.card,
         borderRadius: compact ? '12px' : '16px',
         overflow: 'hidden',
-        border: participant.isSpeaking
+        border: showSpeakingIndicator
           ? `3px solid ${theme.palette.primary.main}`
           : '2px solid transparent',
-        boxShadow: participant.isSpeaking
+        boxShadow: showSpeakingIndicator
           ? `0 0 32px ${alpha(theme.palette.primary.main, 0.4)}`
           : '0 2px 8px rgba(0, 0, 0, 0.3)',
         transition: 'all 0.3s ease',

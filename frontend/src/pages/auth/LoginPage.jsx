@@ -89,9 +89,9 @@ const LoginPage = () => {
     } catch (error) {
       const status = error.response?.status;
       if (status === 401) {
-        setServerError(`아이디 또는 비밀번호가 올바르지 않습니다. (${status})`);
+        setServerError("아이디 또는 비밀번호가 올바르지 않습니다.");
       } else {
-        setServerError(error.message || "로그인에 실패했습니다");
+        setServerError("로그인에 실패했습니다. 잠시 후 다시 시도해주세요.");
       }
     } finally {
       setLoading(false);
