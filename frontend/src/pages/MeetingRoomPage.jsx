@@ -228,7 +228,7 @@ const MeetingRoomPage = () => {
   const lastToastMessageRef = useRef({ message: "", at: 0 });
   const TOAST_DURATION_MS = 7000;
   const TOAST_MAX_VISIBLE = 4;
-  const OFF_AGENDA_GLOW_MS = 6000;
+  const OFF_AGENDA_GLOW_MS = 12000;
 
   const [offAgendaActive, setOffAgendaActive] = useState(false);
   const offAgendaTimerRef = useRef(null);
@@ -280,7 +280,11 @@ const MeetingRoomPage = () => {
   }, [sessionState.isConnected, mediaDevice.audioEnabled]);
 
   // ✅ AI 전사 Hook 사용 (speaker_id + meeting_id 전달)
-  const { isConnected: isAiConnected, error: aiError, getProcessor } = useAiTranscription({
+  const {
+    isConnected: isAiConnected,
+    error: aiError,
+    getProcessor,
+  } = useAiTranscription({
     aiServerUrl: import.meta.env.VITE_AI_SERVER_URL,
     speakerId: userId || localUserId,
     meetingId: effectiveMeetingId,
@@ -542,15 +546,17 @@ const MeetingRoomPage = () => {
 
       // 디버그 로그 (처음 감지 시에만)
       if (isCalibrating && !isMicCalibrating) {
-        console.log('[MeetingRoom] 🎤 Calibration started, disabling mic button');
+        console.log(
+          "[MeetingRoom] 🎤 Calibration started, disabling mic button",
+        );
         // 디버그용 토스트 - 확인 후 제거
-        showToast('🎤 마이크 감도 보정 중...', 'info');
+        showToast("🎤 마이크 감도 보정 중...", "info");
       } else if (!isCalibrating && isMicCalibrating) {
-        console.log('[MeetingRoom] 🎤 Calibration ended, enabling mic button');
+        console.log("[MeetingRoom] 🎤 Calibration ended, enabling mic button");
         const newThreshold = processor?.getVadThreshold?.() ?? 30;
         // 비디오 테두리 임계값도 VAD와 동기화
         setSpeakingThreshold?.(newThreshold);
-        showToast(`✅ 마이크 보정 완료 (임계값: ${newThreshold})`, 'success');
+        showToast(`✅ 마이크 보정 완료 (임계값: ${newThreshold})`, "success");
       }
 
       setIsMicCalibrating(isCalibrating);
@@ -563,7 +569,13 @@ const MeetingRoomPage = () => {
     const interval = setInterval(checkCalibration, 50);
 
     return () => clearInterval(interval);
-  }, [mediaDevice.audioEnabled, getProcessor, isMicCalibrating, showToast, setSpeakingThreshold]);
+  }, [
+    mediaDevice.audioEnabled,
+    getProcessor,
+    isMicCalibrating,
+    showToast,
+    setSpeakingThreshold,
+  ]);
 
   useEffect(() => {
     if (!meetingWsError) return;
@@ -921,33 +933,51 @@ const MeetingRoomPage = () => {
     if (!sessionState.isConnected) return;
 
     const handleDeviceDisconnected = async (deviceType, deviceId) => {
-      console.log(`[MeetingRoom] Device disconnected: ${deviceType} (${deviceId})`);
+      console.log(
+        `[MeetingRoom] Device disconnected: ${deviceType} (${deviceId})`,
+      );
 
-      if (deviceType === 'audio') {
-        showToast('마이크 연결이 해제되었습니다. 다른 장치를 선택해주세요.', 'warning');
+      if (deviceType === "audio") {
+        showToast(
+          "마이크 연결이 해제되었습니다. 다른 장치를 선택해주세요.",
+          "warning",
+        );
         // 다른 사용 가능한 오디오 장치로 전환 시도
         try {
           const devices = await getDevices();
-          const availableAudio = devices.audioDevices?.find(d => d.deviceId !== deviceId);
+          const availableAudio = devices.audioDevices?.find(
+            (d) => d.deviceId !== deviceId,
+          );
           if (availableAudio) {
             await switchAudioDevice(availableAudio.deviceId);
-            showToast(`오디오가 "${availableAudio.label || '기본 마이크'}"로 전환되었습니다.`, 'info');
+            showToast(
+              `오디오가 "${availableAudio.label || "기본 마이크"}"로 전환되었습니다.`,
+              "info",
+            );
           }
         } catch (error) {
-          console.error('[MeetingRoom] Failed to switch audio device:', error);
+          console.error("[MeetingRoom] Failed to switch audio device:", error);
         }
-      } else if (deviceType === 'video') {
-        showToast('카메라 연결이 해제되었습니다. 다른 장치를 선택해주세요.', 'warning');
+      } else if (deviceType === "video") {
+        showToast(
+          "카메라 연결이 해제되었습니다. 다른 장치를 선택해주세요.",
+          "warning",
+        );
         // 다른 사용 가능한 비디오 장치로 전환 시도
         try {
           const devices = await getDevices();
-          const availableVideo = devices.videoDevices?.find(d => d.deviceId !== deviceId);
+          const availableVideo = devices.videoDevices?.find(
+            (d) => d.deviceId !== deviceId,
+          );
           if (availableVideo) {
             await switchVideoDevice(availableVideo.deviceId);
-            showToast(`카메라가 "${availableVideo.label || '기본 카메라'}"로 전환되었습니다.`, 'info');
+            showToast(
+              `카메라가 "${availableVideo.label || "기본 카메라"}"로 전환되었습니다.`,
+              "info",
+            );
           }
         } catch (error) {
-          console.error('[MeetingRoom] Failed to switch video device:', error);
+          console.error("[MeetingRoom] Failed to switch video device:", error);
         }
       }
 
@@ -962,7 +992,13 @@ const MeetingRoomPage = () => {
     return () => {
       livekitService.clearDeviceDisconnectedCallback();
     };
-  }, [sessionState.isConnected, getDevices, switchAudioDevice, switchVideoDevice, showToast]);
+  }, [
+    sessionState.isConnected,
+    getDevices,
+    switchAudioDevice,
+    switchVideoDevice,
+    showToast,
+  ]);
 
   const handleTimerReset = useCallback(() => {
     if (isHostUser) {
@@ -1045,7 +1081,8 @@ const MeetingRoomPage = () => {
     return list.map((participant, index) => ({
       id: participant.userId ?? `${participant.nickname || "user"}-${index}`,
       name: participant.nickname || "참가자",
-      role: participant.participantType || participant.userType || "PARTICIPANT",
+      role:
+        participant.participantType || participant.userType || "PARTICIPANT",
       isMicOn: true,
     }));
   }, [meetingInfo]);
@@ -1060,9 +1097,9 @@ const MeetingRoomPage = () => {
         "참가자",
       role: participant.isLocal ? "ME" : "PARTICIPANT",
       isMicOn:
-        participant.isMicOn ??
+        (participant.isMicOn ??
         participant.audioEnabled ??
-        participant.audioEnabled === false
+        participant.audioEnabled === false)
           ? participant.audioEnabled
           : true,
     }));
@@ -1249,11 +1286,17 @@ const MeetingRoomPage = () => {
     try {
       await livekitService.toggleBackgroundBlur(enabled);
       setBlurEnabled(enabled);
-      showToast(enabled ? "배경 흐림이 적용되었습니다." : "배경 흐림이 해제되었습니다.", "success");
+      showToast(
+        enabled ? "배경 흐림이 적용되었습니다." : "배경 흐림이 해제되었습니다.",
+        "success",
+      );
     } catch (error) {
       console.error("Failed to toggle background blur:", error);
       setBlurSupported(false);
-      showToast("배경 흐림 기능을 사용할 수 없습니다. 브라우저가 지원하지 않을 수 있습니다.", "warning");
+      showToast(
+        "배경 흐림 기능을 사용할 수 없습니다. 브라우저가 지원하지 않을 수 있습니다.",
+        "warning",
+      );
     }
   };
 
@@ -1545,7 +1588,7 @@ const MeetingRoomPage = () => {
           const processor = getProcessor?.();
           if (processor?.recalibrate) {
             processor.recalibrate();
-            showToast('🎤 마이크 감도 재보정을 시작합니다.', 'info');
+            showToast("🎤 마이크 감도 재보정을 시작합니다.", "info");
           }
         }}
         isCalibrating={isMicCalibrating}
@@ -1657,7 +1700,6 @@ const MeetingRoomPage = () => {
           })}
         </Box>
       </Portal>
-
     </Box>
   );
 };
