@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useCallback, useEffect, useRef } from "react";
 import {
   Box,
   Stack,
@@ -32,6 +32,35 @@ const SidePanel = ({
   onToggle,
 }) => {
   const theme = useTheme();
+  const scrollRef = useRef(null);
+  const autoScrollEnabledRef = useRef(true);
+
+  const updateAutoScrollState = useCallback(() => {
+    if (activeTab !== "transcript") return;
+    const node = scrollRef.current;
+    if (!node) return;
+    const threshold = 8;
+    const isAtBottom =
+      node.scrollHeight - node.scrollTop - node.clientHeight <= threshold;
+    autoScrollEnabledRef.current = isAtBottom;
+  }, [activeTab]);
+
+  useEffect(() => {
+    if (!isOpen || activeTab !== "transcript") return;
+    if (!autoScrollEnabledRef.current) return;
+    const node = scrollRef.current;
+    if (!node) return;
+    requestAnimationFrame(() => {
+      if (scrollRef.current) {
+        scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
+      }
+    });
+  }, [transcript, activeTab, isOpen]);
+
+  useEffect(() => {
+    if (!isOpen || activeTab !== "transcript") return;
+    updateAutoScrollState();
+  }, [activeTab, isOpen, updateAutoScrollState]);
 
   if (!isOpen) {
     return (
@@ -210,6 +239,8 @@ const SidePanel = ({
       </Box>
 
       <Box
+        ref={scrollRef}
+        onScroll={updateAutoScrollState}
         sx={{
           flex: 1,
           overflow: "auto",
