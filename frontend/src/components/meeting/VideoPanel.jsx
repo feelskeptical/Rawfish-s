@@ -337,20 +337,19 @@ const VideoPanel = ({
           alignItems: "flex-start",
           justifyContent: "center",
           p: { xs: 1, sm: 1.5, md: 2 },
-          overflow: "auto",
+          overflowX: "hidden", // 가로 스크롤 절대 금지
+          overflowY: "auto",   // 세로 스크롤만 허용
           ...scrollbarStyles,
         }}
       >
         <Box
           sx={{
             display: "grid",
-            gridTemplateColumns: `repeat(${gridColumns}, 1fr)`,
-            gridAutoRows: rows <= 2 ? "1fr" : "minmax(180px, 1fr)",
+            // minmax(0, 1fr): 컨테이너가 좁아지면 열도 줄어듦 (가로 스크롤 방지)
+            gridTemplateColumns: `repeat(${gridColumns}, minmax(0, 1fr))`,
             gap: { xs: 1, sm: 1.5, md: 2 },
             width: "100%",
-            height: rows <= 2 ? "100%" : "auto",
             maxWidth: count === 1 ? "800px" : count === 2 ? "1200px" : "none",
-            alignContent: rows <= 2 ? "stretch" : "start",
             margin: "auto", // 컨텐츠가 작을 때 중앙 배치
           }}
         >
@@ -359,8 +358,7 @@ const VideoPanel = ({
               key={participant.id}
               sx={{
                 aspectRatio: "16 / 9",
-                minHeight: isXs ? "120px" : "140px",
-                maxHeight: rows <= 2 ? "none" : "280px",
+                minHeight: 0, // 최소 높이 제한 없음 (컨테이너에 맞춰 줄어듦)
               }}
             >
               <ParticipantVideoCard

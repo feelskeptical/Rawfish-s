@@ -163,21 +163,22 @@ export const useMeetingSocket = ({
         : 0;
 
       timerEventIdRef.current += 1;
-      const shouldAutoEnd =
+      // 0초 도달 시 자동으로 TIMER_END로 변환하지 않음
+      // TIMER_END는 호스트가 X 버튼으로 종료할 때만 발생
+      // 0초가 되면 active=false, remainingSeconds=0이 되고, UI에서 펼침 처리
+      const isTimerExpired =
         active &&
         effectiveDurationSeconds > 0 &&
         nextServerStartAtMs != null &&
         remainingSeconds === 0;
-      const nextActive = shouldAutoEnd ? false : active;
-      const nextEventType = shouldAutoEnd
-        ? MEETING_EVENT.TIMER_END
-        : eventType;
+      const nextActive = isTimerExpired ? false : active;
+      // eventType은 원래대로 유지 (TIMER_END로 변환하지 않음)
       return {
-        eventType: nextEventType,
+        eventType: eventType,
         eventId: timerEventIdRef.current,
         active: nextActive,
         durationSeconds: effectiveDurationSeconds,
-        remainingSeconds: shouldAutoEnd ? 0 : remainingSeconds,
+        remainingSeconds: isTimerExpired ? 0 : remainingSeconds,
         serverNow: nextServerNowMs,
         serverStartAt: nextServerStartAtMs,
       };

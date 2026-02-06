@@ -635,10 +635,10 @@ const MeetingRoomPage = () => {
       setIsTimerVisible(true);
       setIsTimerMinimized(false);
     } else if (eventType === MEETING_EVENT.TIMER_SYNC) {
-      // 타이머가 활성화되어 있으면 visible 유지 (최소화 상태는 그대로)
-      if (durationSeconds > 0 && timer?.active && timer?.remainingSeconds > 0) {
+      // 타이머가 존재하면 visible 유지 (0초 포함)
+      // 최소화 상태는 건드리지 않음
+      if (durationSeconds > 0) {
         setIsTimerVisible(true);
-        // 주의: isTimerMinimized는 건드리지 않음 - 사용자가 최소화했다면 유지
       }
     } else if (eventType === MEETING_EVENT.TIMER_END) {
       // 호스트가 X 버튼으로 종료 → 모든 참가자에게서 타이머 사라짐
