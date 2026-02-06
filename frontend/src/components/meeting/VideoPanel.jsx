@@ -334,7 +334,7 @@ const VideoPanel = ({
         sx={{
           flex: 1,
           display: "flex",
-          alignItems: rows <= 2 ? "center" : "flex-start",
+          alignItems: "flex-start",
           justifyContent: "center",
           p: { xs: 1, sm: 1.5, md: 2 },
           overflow: "auto",
@@ -351,6 +351,7 @@ const VideoPanel = ({
             height: rows <= 2 ? "100%" : "auto",
             maxWidth: count === 1 ? "800px" : count === 2 ? "1200px" : "none",
             alignContent: rows <= 2 ? "stretch" : "start",
+            margin: "auto", // 컨텐츠가 작을 때 중앙 배치
           }}
         >
           {participants.map((participant) => (
