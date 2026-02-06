@@ -1,5 +1,6 @@
 package com.ssafy.rawfishs.presentation.websocket.meeting.handler;
 
+import com.ssafy.rawfishs.application.meeting.service.MeetingEndService;
 import com.ssafy.rawfishs.application.meeting.service.MeetingInfoService;
 import com.ssafy.rawfishs.presentation.websocket.meeting.dto.MeetingDto;
 import com.ssafy.rawfishs.presentation.websocket.meeting.dto.MeetingEventType;
@@ -14,7 +15,7 @@ import static com.ssafy.rawfishs.presentation.websocket.meeting.dto.MeetingEvent
 @RequiredArgsConstructor
 @Component
 public class MeetingEndHandler implements MeetingEventHandler{
-    private final MeetingInfoService meetingInfoService;
+    private final MeetingEndService meetingEndService;
 
     @Override
     public MeetingEventType getEventType() {
@@ -23,6 +24,6 @@ public class MeetingEndHandler implements MeetingEventHandler{
 
     @Override
     public void handle(MeetingDto.Request request, Long meetingId, Principal principal) {
-        meetingInfoService.endMeeting(meetingId, request);
+        meetingEndService.processEndMeetingAsync(meetingId);
     }
 }

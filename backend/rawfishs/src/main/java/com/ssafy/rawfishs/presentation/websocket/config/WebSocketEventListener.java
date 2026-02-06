@@ -1,5 +1,6 @@
 package com.ssafy.rawfishs.presentation.websocket.config;
 
+import com.ssafy.rawfishs.application.meeting.service.MeetingEndService;
 import com.ssafy.rawfishs.application.meeting.service.MeetingInfoService;
 import com.ssafy.rawfishs.common.auth.security.userdetails.CustomUserDetails;
 import com.ssafy.rawfishs.domain.meetingparticipant.repository.MeetingParticipantStateRepository;
@@ -25,6 +26,7 @@ import static com.ssafy.rawfishs.presentation.websocket.meeting.dto.MeetingEvent
 public class WebSocketEventListener {
     private final MeetingParticipantStateRepository meetingParticipantStateRepository;
     private final MeetingInfoService meetingInfoService;
+    private final MeetingEndService meetingEndService;
     private final DisconnectionGracePeriodManager gracePeriodManager;
 
     @EventListener
@@ -67,9 +69,8 @@ public class WebSocketEventListener {
 
         // 미팅 호스트인 경우
         if (HOST.name().equals(participantType)) {
-            meetingInfoService.endMeeting(
-                    meetingId,
-                    MeetingDto.Request.of(MEETING_END, null)
+            meetingEndService.processEndMeetingAsync(
+                    meetingId
             );
         }
         else{ // 게스트인 경우
