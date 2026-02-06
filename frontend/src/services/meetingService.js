@@ -250,6 +250,12 @@ export const meetingService = {
           : '0분',
         participants: data.participantCount || 0,
         agendas: data.actionItems || [],
+        // API scripts 필드를 프론트엔드 transcript 형식으로 변환
+        transcript: (data.scripts || []).map(script => ({
+          speaker: script.nickname || '알 수 없음',
+          text: script.stt || '',
+          time: script.spokenAt || '',
+        })),
       };
     } catch (error) {
       console.warn('회의 리포트 API 실패, 목업 데이터 사용:', error.message);
