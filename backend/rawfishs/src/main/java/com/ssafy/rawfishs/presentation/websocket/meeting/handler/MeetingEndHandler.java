@@ -15,7 +15,7 @@ import static com.ssafy.rawfishs.presentation.websocket.meeting.dto.MeetingEvent
 @RequiredArgsConstructor
 @Component
 public class MeetingEndHandler implements MeetingEventHandler{
-    private final MeetingEndService meetingEndService;
+    private final MeetingInfoService meetingInfoService;
 
     @Override
     public MeetingEventType getEventType() {
@@ -24,6 +24,6 @@ public class MeetingEndHandler implements MeetingEventHandler{
 
     @Override
     public void handle(MeetingDto.Request request, Long meetingId, Principal principal) {
-        meetingEndService.processEndMeetingAsync(meetingId);
+        meetingInfoService.endMeeting(meetingId,request);
     }
 }

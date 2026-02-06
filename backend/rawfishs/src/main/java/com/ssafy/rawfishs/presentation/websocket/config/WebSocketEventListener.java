@@ -76,8 +76,9 @@ public class WebSocketEventListener {
 
         // 미팅 호스트인 경우
         if (HOST.name().equals(participantType)) {
-            meetingEndService.processEndMeetingAsync(
-                    meetingId
+            meetingInfoService.endMeeting(
+                    meetingId,
+                    MeetingDto.Request.of(MEETING_END, null)
             );
         }
         else{ // 게스트인 경우
