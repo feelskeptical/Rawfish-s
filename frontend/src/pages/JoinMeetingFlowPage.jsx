@@ -323,7 +323,31 @@ const JoinMeetingFlowPage = () => {
       });
     } catch (err) {
       console.error("Join meeting error:", err);
-      setError(err.message || "회의 참가에 실패했습니다. 다시 시도해주세요.");
+
+      // 백엔드 응답에서 에러 메시지 추출
+      const backendMessage = err.response?.data?.message;
+
+      // 404 에러 처리 - 회의가 존재하지 않거나 종료됨
+      if (err.response?.status === 404) {
+        setError(backendMessage || "회의를 찾을 수 없습니다. 회의가 종료되었거나 잘못된 코드입니다.");
+        // 회의 정보 초기화
+        setMeetingInfo(null);
+        setCurrentStep(1);
+        // sessionStorage 정리
+        sessionStorage.removeItem("meetingToken");
+        sessionStorage.removeItem("meetingId");
+        sessionStorage.removeItem("meetingCode");
+        sessionStorage.removeItem("participantType");
+      } else if (err.response?.status === 401 || err.response?.status === 403) {
+        setError(backendMessage || "회의에 참가할 권한이 없습니다.");
+      } else if (err.response?.status === 410) {
+        // 410 Gone - 회의가 종료됨
+        setError(backendMessage || "이 회의는 이미 종료되었습니다.");
+        setMeetingInfo(null);
+        setCurrentStep(1);
+      } else {
+        setError(backendMessage || err.message || "회의 참가에 실패했습니다. 다시 시도해주세요.");
+      }
     } finally {
       setLoading(false);
     }

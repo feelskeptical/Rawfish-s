@@ -30,6 +30,8 @@ const SidePanel = ({
   participants,
   isOpen,
   onToggle,
+  embedded = false, // 바텀시트/모달 내장 모드 (외부 컨테이너 제거)
+  hideTitle = false, // 내부 타이틀 숨김 (바텀시트에서 헤더가 이미 있을 때)
 }) => {
   const theme = useTheme();
   const scrollRef = useRef(null);
@@ -61,6 +63,17 @@ const SidePanel = ({
     if (!isOpen || activeTab !== "transcript") return;
     updateAutoScrollState();
   }, [activeTab, isOpen, updateAutoScrollState]);
+
+  // 내장 모드 (바텀시트/모달용) - 탭 컨텐츠만 직접 표시 (스크롤은 외부 컨테이너가 담당)
+  if (embedded) {
+    return (
+      <>
+        {activeTab === "transcript" && <TranscriptTab transcript={transcript} hideTitle={hideTitle} />}
+        {activeTab === "queue" && <QueueTab speakQueue={speakQueue} hideTitle={hideTitle} />}
+        {activeTab === "participants" && <ParticipantsTab participants={participants} hideTitle={hideTitle} />}
+      </>
+    );
+  }
 
   if (!isOpen) {
     return (
@@ -332,55 +345,57 @@ const TabIcon = ({ icon, label, isActive, onClick, badge, theme }) => (
   </Tooltip>
 );
 
-const TranscriptTab = ({ transcript }) => {
+const TranscriptTab = ({ transcript, hideTitle = false }) => {
   const theme = useTheme();
   return (
     <Box sx={{ p: 2 }}>
-      <Stack
-        direction="row"
-        justifyContent="space-between"
-        alignItems="center"
-        mb={2}
-      >
-        <Typography sx={{ fontSize: "15px", fontWeight: 600, color: "white" }}>
-          실시간 스크립트
-        </Typography>
-        <Box
-          sx={{
-            px: 1.5,
-            py: 0.5,
-            bgcolor: alpha(theme.palette.error.main, 0.1),
-            border: `1px solid ${alpha(theme.palette.error.main, 0.3)}`,
-            borderRadius: "12px",
-            display: "flex",
-            alignItems: "center",
-            gap: 0.75,
-          }}
+      {!hideTitle && (
+        <Stack
+          direction="row"
+          justifyContent="space-between"
+          alignItems="center"
+          mb={2}
         >
+          <Typography sx={{ fontSize: "15px", fontWeight: 600, color: "white" }}>
+            실시간 스크립트
+          </Typography>
           <Box
             sx={{
-              width: 6,
-              height: 6,
-              borderRadius: "50%",
-              bgcolor: theme.palette.error.main,
-              animation: "pulse 2s ease-in-out infinite",
-              "@keyframes pulse": {
-                "0%, 100%": { opacity: 1 },
-                "50%": { opacity: 0.3 },
-              },
-            }}
-          />
-          <Typography
-            sx={{
-              fontSize: "11px",
-              fontWeight: 700,
-              color: theme.palette.error.main,
+              px: 1.5,
+              py: 0.5,
+              bgcolor: alpha(theme.palette.error.main, 0.1),
+              border: `1px solid ${alpha(theme.palette.error.main, 0.3)}`,
+              borderRadius: "12px",
+              display: "flex",
+              alignItems: "center",
+              gap: 0.75,
             }}
           >
-            LIVE
-          </Typography>
-        </Box>
-      </Stack>
+            <Box
+              sx={{
+                width: 6,
+                height: 6,
+                borderRadius: "50%",
+                bgcolor: theme.palette.error.main,
+                animation: "pulse 2s ease-in-out infinite",
+                "@keyframes pulse": {
+                  "0%, 100%": { opacity: 1 },
+                  "50%": { opacity: 0.3 },
+                },
+              }}
+            />
+            <Typography
+              sx={{
+                fontSize: "11px",
+                fontWeight: 700,
+                color: theme.palette.error.main,
+              }}
+            >
+              LIVE
+            </Typography>
+          </Box>
+        </Stack>
+      )}
 
       <Stack spacing={2}>
         {transcript.map((item, index) => (
@@ -430,15 +445,17 @@ const TranscriptTab = ({ transcript }) => {
   );
 };
 
-const QueueTab = ({ speakQueue }) => {
+const QueueTab = ({ speakQueue, hideTitle = false }) => {
   const theme = useTheme();
   return (
     <Box sx={{ p: 2 }}>
-      <Typography
-        sx={{ fontSize: "15px", fontWeight: 600, color: "white", mb: 2 }}
-      >
-        발언 대기열
-      </Typography>
+      {!hideTitle && (
+        <Typography
+          sx={{ fontSize: "15px", fontWeight: 600, color: "white", mb: 2 }}
+        >
+          발언 대기열
+        </Typography>
+      )}
 
       <Box
         sx={{
@@ -530,20 +547,22 @@ const QueueTab = ({ speakQueue }) => {
   );
 };
 
-const ParticipantsTab = ({ participants }) => {
+const ParticipantsTab = ({ participants, hideTitle = false }) => {
   const theme = useTheme();
   return (
     <Box sx={{ p: 2 }}>
-      <Stack
-        direction="row"
-        justifyContent="space-between"
-        alignItems="center"
-        mb={2}
-      >
-        <Typography sx={{ fontSize: "15px", fontWeight: 600, color: "white" }}>
-          참가자 목록 ({participants.length})
-        </Typography>
-      </Stack>
+      {!hideTitle && (
+        <Stack
+          direction="row"
+          justifyContent="space-between"
+          alignItems="center"
+          mb={2}
+        >
+          <Typography sx={{ fontSize: "15px", fontWeight: 600, color: "white" }}>
+            참가자 목록 ({participants.length})
+          </Typography>
+        </Stack>
+      )}
 
       <Stack spacing={1}>
         {participants.map((participant) => (
