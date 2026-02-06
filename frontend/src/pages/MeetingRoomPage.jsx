@@ -242,8 +242,7 @@ const MeetingRoomPage = () => {
   const [isTimerDialogOpen, setIsTimerDialogOpen] = useState(false);
   const [isTimerVisible, setIsTimerVisible] = useState(false);
   const [isTimerMinimized, setIsTimerMinimized] = useState(false);
-  const timerCloseRequestedRef = useRef(false);
-  const userMinimizedTimerRef = useRef(false); // 사용자가 직접 최소화했는지 추적
+  const timerCloseRequestedRef = useRef(false); // 호스트가 X 버튼으로 종료 요청했는지
 
   // Meeting time sync (meetingStartTime from server)
   const meetingStartRef = useRef(null);
@@ -631,26 +630,21 @@ const MeetingRoomPage = () => {
     if (!eventId) return;
 
     if (eventType === MEETING_EVENT.TIMER_START) {
+      // 새 타이머 시작 → 모든 참가자에게 펼침 상태로 표시
       timerCloseRequestedRef.current = false;
-      userMinimizedTimerRef.current = false; // 새 타이머 시작 시 리셋
       setIsTimerVisible(true);
       setIsTimerMinimized(false);
     } else if (eventType === MEETING_EVENT.TIMER_SYNC) {
-      // 사용자가 직접 최소화한 경우 펼침 상태 유지
+      // 타이머가 활성화되어 있으면 visible 유지 (최소화 상태는 그대로)
       if (durationSeconds > 0 && timer?.active && timer?.remainingSeconds > 0) {
         setIsTimerVisible(true);
         // 주의: isTimerMinimized는 건드리지 않음 - 사용자가 최소화했다면 유지
       }
     } else if (eventType === MEETING_EVENT.TIMER_END) {
+      // 호스트가 X 버튼으로 종료 → 모든 참가자에게서 타이머 사라짐
       setTimerSeconds(0);
-      // 호스트가 명시적으로 종료(X 버튼)한 경우에만 숨김
-      if (timerCloseRequestedRef.current) {
-        setIsTimerVisible(false);
-      } else {
-        // 시간이 자연스럽게 종료된 경우 - 타이머는 유지하고 펼침 (사용자 최소화 해제)
-        userMinimizedTimerRef.current = false;
-        setIsTimerMinimized(false);
-      }
+      setIsTimerVisible(false);
+      setIsTimerMinimized(false);
       timerCloseRequestedRef.current = false;
     }
   }, [
@@ -661,16 +655,13 @@ const MeetingRoomPage = () => {
     timer?.remainingSeconds,
   ]);
 
-  // 0초가 되어도 타이머를 숨기지 않음 - 호스트가 X 버튼으로 직접 종료해야 함
-  // 대신 최소화 상태에서 0초가 되면 자동으로 펼침 (단, 사용자가 직접 최소화한 경우는 유지)
+  // 0초가 되면 자동으로 펼침 (최대화) - 모든 참가자에게 적용
   useEffect(() => {
-    if (timer?.remainingSeconds === 0 && !timer?.active && isTimerMinimized) {
-      // 최소화 상태에서 0초가 되면 펼침 (사용자가 직접 최소화한 경우는 제외)
-      if (!userMinimizedTimerRef.current) {
-        setIsTimerMinimized(false);
-      }
+    if (timer?.remainingSeconds === 0 && !timer?.active && isTimerVisible && isTimerMinimized) {
+      // 타이머가 0초에 도달하면 최소화 상태에서 자동으로 펼침
+      setIsTimerMinimized(false);
     }
-  }, [timer?.remainingSeconds, timer?.active, isTimerMinimized]);
+  }, [timer?.remainingSeconds, timer?.active, isTimerVisible, isTimerMinimized]);
 
   /**
    */
@@ -1016,20 +1007,17 @@ const MeetingRoomPage = () => {
     showToast,
   ]);
 
+  // 호스트만 타이머 종료 가능 (X 버튼)
   const handleTimerReset = useCallback(() => {
-    if (isHostUser) {
-      if (!guardMeetingWs()) return;
-      timerCloseRequestedRef.current = true;
-      const ok = timerEnd?.();
-      if (ok === false) {
-        showToast("타이머 종료 신호 전송에 실패했습니다.", "warning");
-      }
-      setIsTimerVisible(false);
-      setTimerSeconds(0);
-    } else {
-      timerCloseRequestedRef.current = true;
-      setIsTimerVisible(false);
+    if (!isHostUser) return; // 비호스트는 종료 불가
+    if (!guardMeetingWs()) return;
+
+    timerCloseRequestedRef.current = true;
+    const ok = timerEnd?.();
+    if (ok === false) {
+      showToast("타이머 종료 신호 전송에 실패했습니다.", "warning");
     }
+    // TIMER_END 이벤트가 오면 모든 참가자에게서 타이머 사라짐
   }, [isHostUser, guardMeetingWs, timerEnd, showToast]);
 
   const formatTime = useCallback((totalSeconds) => {
@@ -1420,10 +1408,8 @@ const MeetingRoomPage = () => {
   const scheduleDuration = formatScheduleTime(
     meetingInfo?.schedule?.estimatedDuration,
   );
-  const participantsForDialog =
-    meetingInfoParticipants.length > 0
-      ? meetingInfoParticipants
-      : liveParticipantsForInfo;
+  // 실시간 참가자 목록(LiveKit) 우선 사용 - 참가자 입/퇴장 시 자동 갱신됨
+  const participantsForDialog = liveParticipantsForInfo;
 
   const meetingDataForDialog = {
     title: meetingTitle,
@@ -1473,10 +1459,7 @@ const MeetingRoomPage = () => {
           onInfoClick={() => setMeetingInfoOpen(true)}
           dockedTimerVisible={isTimerVisible && isTimerMinimized}
           dockedTimerStatus={getTimerStatus()}
-          onUndock={() => {
-            userMinimizedTimerRef.current = false;
-            setIsTimerMinimized(false);
-          }}
+          onUndock={() => setIsTimerMinimized(false)}
           // AgendaPanel props
           agendas={agendasForAgendaPanel}
           isAgendaOpen={isAgendaOpen}
@@ -1517,8 +1500,8 @@ const MeetingRoomPage = () => {
           micDisabledReason={!sessionState.isConnected ? "연결 중..." : "보정 중..."}
           cameraDisabled={!sessionState.isConnected}
           cameraDisabledReason="연결 중..."
-          screenShareDisabled={!sessionState.isConnected}
-          screenShareDisabledReason="연결 중..."
+          screenShareDisabled={!sessionState.isConnected || (isScreenSharing && screenSharerId !== localParticipantId)}
+          screenShareDisabledReason={!sessionState.isConnected ? "연결 중..." : "공유 중"}
           // Off-agenda glow effect
           offAgendaActive={offAgendaActive}
           offAgendaGlowShadow={offAgendaGlowShadow}
@@ -1535,10 +1518,7 @@ const MeetingRoomPage = () => {
           onInfoClick={() => setMeetingInfoOpen(true)}
           dockedTimerVisible={isTimerVisible && isTimerMinimized}
           dockedTimerStatus={getTimerStatus()}
-          onUndock={() => {
-            userMinimizedTimerRef.current = false;
-            setIsTimerMinimized(false);
-          }}
+          onUndock={() => setIsTimerMinimized(false)}
           // AgendaPanel props
           agendas={agendasForAgendaPanel}
           isAgendaOpen={isAgendaOpen}
@@ -1579,8 +1559,8 @@ const MeetingRoomPage = () => {
           micDisabledReason={!sessionState.isConnected ? "연결 중..." : "보정 중..."}
           cameraDisabled={!sessionState.isConnected}
           cameraDisabledReason="연결 중..."
-          screenShareDisabled={!sessionState.isConnected}
-          screenShareDisabledReason="연결 중..."
+          screenShareDisabled={!sessionState.isConnected || (isScreenSharing && screenSharerId !== localParticipantId)}
+          screenShareDisabledReason={!sessionState.isConnected ? "연결 중..." : "공유 중"}
           // Off-agenda glow effect
           offAgendaActive={offAgendaActive}
           offAgendaGlowShadow={offAgendaGlowShadow}
@@ -1608,17 +1588,11 @@ const MeetingRoomPage = () => {
         isMinimized={isTimerMinimized}
         seconds={timerSeconds}
         totalSeconds={initialTimerSeconds}
-        onExpand={() => {
-          userMinimizedTimerRef.current = false;
-          setIsTimerMinimized(false);
-        }}
-        onMinimize={() => {
-          userMinimizedTimerRef.current = true;
-          setIsTimerMinimized(true);
-        }}
+        onExpand={() => setIsTimerMinimized(false)}
+        onMinimize={() => setIsTimerMinimized(true)}
         onClose={handleTimerReset}
         canClose={isHostUser}
-        autoExpandOnEnd={isHostUser}
+        autoExpandOnEnd={false} // 0초 되면 useEffect에서 자동으로 펼침
       />
 
       <DeviceSettingsDialog

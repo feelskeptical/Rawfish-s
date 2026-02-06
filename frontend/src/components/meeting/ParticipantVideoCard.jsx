@@ -187,6 +187,8 @@ const ParticipantVideoCard = ({ participant, compact = false, mirrorEnabled = tr
     <Box
       sx={{
         position: 'relative',
+        width: '100%',
+        height: '100%',
         bgcolor: theme.palette.background.card,
         borderRadius: compact ? '12px' : '16px',
         overflow: 'hidden',
@@ -197,7 +199,6 @@ const ParticipantVideoCard = ({ participant, compact = false, mirrorEnabled = tr
           ? `0 0 32px ${alpha(theme.palette.primary.main, 0.4)}`
           : '0 2px 8px rgba(0, 0, 0, 0.3)',
         transition: 'all 0.3s ease',
-        aspectRatio: compact ? '16 / 9' : '4 / 3',
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'center',

@@ -27,20 +27,21 @@ const VideoPanel = ({
   const isMd = useMediaQuery(theme.breakpoints.between('md', 'lg')); // 900~1200px
   const isLgUp = useMediaQuery(theme.breakpoints.up('lg'));      // 1200px~
   const screenVideoRef = useRef(null);
+  const screenAudioRef = useRef(null); // 화면 공유 오디오용
 
   // 화면 공유 중인 참가자
   const screenSharer = participants.find((p) => p.id === screenSharerId);
   // 나머지 참가자들
   const otherParticipants = participants.filter((p) => p.id !== screenSharerId);
 
-  // 화면 공유 비디오 attach
+  // 화면 공유 비디오/오디오 attach
   useEffect(() => {
     if (!screenVideoRef.current || !screenSharerId) return;
 
     const livekitParticipant = livekitService.getParticipantBySid(screenSharerId);
     if (!livekitParticipant) return;
 
-    // Find screen share track
+    // Find screen share video track
     if (livekitParticipant.videoTrackPublications) {
       livekitParticipant.videoTrackPublications.forEach(publication => {
         if (publication.source === 'screen_share' && publication.track) {
@@ -58,10 +59,23 @@ const VideoPanel = ({
       });
     }
 
+    // Find screen share audio track
+    if (livekitParticipant.audioTrackPublications && screenAudioRef.current) {
+      livekitParticipant.audioTrackPublications.forEach(publication => {
+        if (publication.source === 'screen_share_audio' && publication.track) {
+          publication.track.attach(screenAudioRef.current);
+          console.log('✅ Screen share audio attached');
+        }
+      });
+    }
+
     return () => {
       if (screenVideoRef.current && screenVideoRef.current.srcObject) {
         // track.stop()을 호출하지 않고 단순히 detach만 수행
         screenVideoRef.current.srcObject = null;
+      }
+      if (screenAudioRef.current && screenAudioRef.current.srcObject) {
+        screenAudioRef.current.srcObject = null;
       }
     };
   }, [screenSharerId]);
@@ -179,6 +193,8 @@ const VideoPanel = ({
               objectFit: "contain",
             }}
           />
+          {/* 화면 공유 오디오 (시스템/탭 소리) */}
+          <audio ref={screenAudioRef} autoPlay playsInline />
 
           {/* 공유자 정보 */}
           <Box
@@ -271,17 +287,36 @@ const VideoPanel = ({
     if (count === 1) return 1;
     if (count === 2) return 2;
     if (count <= 4) return 2;
+    if (count <= 6) return 3;
     if (count <= 9) return 3;
+    if (count <= 12) return 4;
     return 4;
   };
 
   const gridColumns = getGridColumns();
+  const count = participants.length;
+  const rows = Math.ceil(count / gridColumns);
 
-  // 그리드 행 최소 높이 (반응형)
-  const getGridRowHeight = () => {
-    if (isXs) return "minmax(180px, auto)";
-    if (isSm) return "minmax(160px, auto)";
-    return "minmax(200px, auto)";
+  // 커스텀 스크롤바 스타일
+  const scrollbarStyles = {
+    "&::-webkit-scrollbar": {
+      width: "8px",
+      height: "8px",
+    },
+    "&::-webkit-scrollbar-track": {
+      background: "transparent",
+      borderRadius: "4px",
+    },
+    "&::-webkit-scrollbar-thumb": {
+      background: alpha(theme.palette.text.primary, 0.2),
+      borderRadius: "4px",
+      "&:hover": {
+        background: alpha(theme.palette.text.primary, 0.3),
+      },
+    },
+    // Firefox
+    scrollbarWidth: "thin",
+    scrollbarColor: `${alpha(theme.palette.text.primary, 0.2)} transparent`,
   };
 
   return (
@@ -299,28 +334,40 @@ const VideoPanel = ({
         sx={{
           flex: 1,
           display: "flex",
-          alignItems: "center",
+          alignItems: "flex-start",
           justifyContent: "center",
           p: { xs: 1, sm: 1.5, md: 2 },
           overflow: "auto",
+          ...scrollbarStyles,
         }}
       >
         <Box
           sx={{
             display: "grid",
             gridTemplateColumns: `repeat(${gridColumns}, 1fr)`,
-            gridAutoRows: getGridRowHeight(),
+            gridAutoRows: rows <= 2 ? "1fr" : "minmax(180px, 1fr)",
             gap: { xs: 1, sm: 1.5, md: 2 },
-            width: participants.length === 1 ? "min(600px, 90%)" : "100%",
-            maxWidth: participants.length === 1 ? "600px" : "none",
+            width: "100%",
+            height: rows <= 2 ? "100%" : "auto",
+            maxWidth: count === 1 ? "800px" : count === 2 ? "1200px" : "none",
+            alignContent: rows <= 2 ? "stretch" : "start",
+            margin: "auto", // 컨텐츠가 작을 때 중앙 배치
           }}
         >
           {participants.map((participant) => (
-            <ParticipantVideoCard
+            <Box
               key={participant.id}
-              participant={participant}
-              mirrorEnabled={mirrorEnabled}
-            />
+              sx={{
+                aspectRatio: "16 / 9",
+                minHeight: isXs ? "120px" : "140px",
+                maxHeight: rows <= 2 ? "none" : "280px",
+              }}
+            >
+              <ParticipantVideoCard
+                participant={participant}
+                mirrorEnabled={mirrorEnabled}
+              />
+            </Box>
           ))}
         </Box>
       </Box>
