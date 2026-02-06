@@ -99,6 +99,12 @@ public class MeetingEndService {
                 .forEach((agendaState) -> agendaStateRepository.deleteAgendas(meetingId, agendaState.id()));
         agendaStateRepository.deleteAgendasInBatch(meetingId);
 
+        // 7. stt 저장 및 삭제
+        List<SttMessagesDto.SttMessageDto> meetingSttHistory = meetingSttRepository.getMeetingSttHistory(meetingId);
+        byte[] file = jsonMapper.writeValueAsBytes(meetingSttHistory);
+        String scriptUrl = fileStorageClient.upload("scripts", file, "meeting" + meetingId);
+        meetingSttRepository.deleteMeetingSttHistory(meetingId);
+
         // 6. 참석자 저장 및 삭제
         List<MeetingInfoDto.ParticipantInfo> meetingParticipantsState = meetingParticipantStateRepository.getMeetingParticipants(meetingId);
         List<MeetingParticipant> meetingParticipants = meetingParticipantsState.stream()
@@ -119,11 +125,6 @@ public class MeetingEndService {
         int participantCount = meetingParticipantStateRepository.getMeetingParticipantCount(meetingId);
         meetingParticipantStateRepository.deleteMeetingParticipantsInBatch(meetingId);
 
-        // 7. stt 저장 및 삭제
-        List<SttMessagesDto.SttMessageDto> meetingSttHistory = meetingSttRepository.getMeetingSttHistory(meetingId);
-        byte[] file = jsonMapper.writeValueAsBytes(meetingSttHistory);
-        String scriptUrl = fileStorageClient.upload("scripts", file, "meeting" + meetingId);
-        meetingSttRepository.deleteMeetingSttHistory(meetingId);
 
         // 8. redis stream 구독 해제
         sttSubscriptionService.unSubscribe(meetingId);
