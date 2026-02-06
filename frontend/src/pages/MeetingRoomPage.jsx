@@ -10,15 +10,14 @@ import {
   IconButton,
   Typography,
   Portal,
+  useMediaQuery,
 } from "@mui/material";
 import { useTheme, alpha } from "@mui/material/styles";
 import { AlertTriangle, CheckCircle2, Info, X, XCircle } from "lucide-react";
-import ViewingArea from "../components/meeting/ViewingArea";
-import AgendaPanel from "../components/meeting/AgendaPanel";
-import VideoPanel from "../components/meeting/VideoPanel";
-import SidePanel from "../components/meeting/SidePanel";
-import InteractionArea from "../components/meeting/InteractionArea";
+import { motion, AnimatePresence } from "framer-motion";
 import MeetingInfoDialog from "../components/meeting/MeetingInfoDialog";
+import DesktopMeetingLayout from "../components/meeting/layouts/DesktopMeetingLayout";
+import MobileMeetingLayout from "../components/meeting/layouts/MobileMeetingLayout";
 import TimerDialog from "../components/meeting/TimerDialog";
 import FloatingTimer from "../components/meeting/FloatingTimer";
 import InviteCodeModal from "../components/create/InviteCodeModal";
@@ -36,6 +35,8 @@ const wsBaseUrl = import.meta.env.VITE_WS_BASE_URL;
 
 const MeetingRoomPage = () => {
   const theme = useTheme();
+  // 반응형 브레이크포인트 (600px 이하를 모바일로 취급)
+  const isMobile = useMediaQuery(theme.breakpoints.down('sm'));
   const location = useLocation();
   const navigate = useNavigate();
   const { roomId: meetingCode } = useParams();
@@ -226,7 +227,7 @@ const MeetingRoomPage = () => {
   const [toasts, setToasts] = useState([]);
   const toastTimersRef = useRef(new Map());
   const lastToastMessageRef = useRef({ message: "", at: 0 });
-  const TOAST_DURATION_MS = 7000;
+  const TOAST_DURATION_MS = 3000;
   const TOAST_MAX_VISIBLE = 4;
   const OFF_AGENDA_GLOW_MS = 12000;
 
@@ -242,6 +243,7 @@ const MeetingRoomPage = () => {
   const [isTimerVisible, setIsTimerVisible] = useState(false);
   const [isTimerMinimized, setIsTimerMinimized] = useState(false);
   const timerCloseRequestedRef = useRef(false);
+  const userMinimizedTimerRef = useRef(false); // 사용자가 직접 최소화했는지 추적
 
   // Meeting time sync (meetingStartTime from server)
   const meetingStartRef = useRef(null);
@@ -630,16 +632,25 @@ const MeetingRoomPage = () => {
 
     if (eventType === MEETING_EVENT.TIMER_START) {
       timerCloseRequestedRef.current = false;
+      userMinimizedTimerRef.current = false; // 새 타이머 시작 시 리셋
       setIsTimerVisible(true);
       setIsTimerMinimized(false);
     } else if (eventType === MEETING_EVENT.TIMER_SYNC) {
-      timerCloseRequestedRef.current = false;
+      // 사용자가 직접 최소화한 경우 펼침 상태 유지
       if (durationSeconds > 0 && timer?.active && timer?.remainingSeconds > 0) {
         setIsTimerVisible(true);
+        // 주의: isTimerMinimized는 건드리지 않음 - 사용자가 최소화했다면 유지
       }
     } else if (eventType === MEETING_EVENT.TIMER_END) {
       setTimerSeconds(0);
-      setIsTimerVisible(false);
+      // 호스트가 명시적으로 종료(X 버튼)한 경우에만 숨김
+      if (timerCloseRequestedRef.current) {
+        setIsTimerVisible(false);
+      } else {
+        // 시간이 자연스럽게 종료된 경우 - 타이머는 유지하고 펼침 (사용자 최소화 해제)
+        userMinimizedTimerRef.current = false;
+        setIsTimerMinimized(false);
+      }
       timerCloseRequestedRef.current = false;
     }
   }, [
@@ -650,11 +661,16 @@ const MeetingRoomPage = () => {
     timer?.remainingSeconds,
   ]);
 
+  // 0초가 되어도 타이머를 숨기지 않음 - 호스트가 X 버튼으로 직접 종료해야 함
+  // 대신 최소화 상태에서 0초가 되면 자동으로 펼침 (단, 사용자가 직접 최소화한 경우는 유지)
   useEffect(() => {
-    if (timer?.remainingSeconds === 0 && !timer?.active) {
-      setIsTimerVisible(false);
+    if (timer?.remainingSeconds === 0 && !timer?.active && isTimerMinimized) {
+      // 최소화 상태에서 0초가 되면 펼침 (사용자가 직접 최소화한 경우는 제외)
+      if (!userMinimizedTimerRef.current) {
+        setIsTimerMinimized(false);
+      }
     }
-  }, [timer?.remainingSeconds, timer?.active]);
+  }, [timer?.remainingSeconds, timer?.active, isTimerMinimized]);
 
   /**
    */
@@ -1445,87 +1461,48 @@ const MeetingRoomPage = () => {
         bottom: 0,
       }}
     >
-      <Box
-        aria-hidden="true"
-        sx={{
-          position: "fixed",
-          inset: 0,
-          pointerEvents: "none",
-          zIndex: 1200,
-          opacity: offAgendaActive ? 1 : 0,
-          transition: "opacity 220ms ease",
-          boxShadow: offAgendaGlowShadow,
-          animation: offAgendaActive
-            ? "offAgendaPulse 2.6s ease-in-out infinite"
-            : "none",
-          "@keyframes offAgendaPulse": {
-            "0%": { boxShadow: offAgendaGlowShadow },
-            "50%": { boxShadow: offAgendaGlowShadowStrong },
-            "100%": { boxShadow: offAgendaGlowShadow },
-          },
-        }}
-      />
-      {/* Viewing Area - 상단 정보 영역 */}
-      <Box sx={{ height: "80px", flexShrink: 0 }}>
-        <ViewingArea
-          currentAgenda={currentAgendaTitle}
+      {/* 반응형 레이아웃 - 모바일/데스크톱 분기 */}
+      {isMobile ? (
+        <MobileMeetingLayout
+          // ViewingArea props
+          currentAgendaTitle={currentAgendaTitle}
           focusStatus={focusStatus}
-          timer={formatTime(timerSeconds)}
-          totalTime={formatTime(meetingElapsedSeconds)}
+          formattedTimer={formatTime(timerSeconds)}
+          formattedTotalTime={formatTime(meetingElapsedSeconds)}
           participantCount={participants.length}
           onInfoClick={() => setMeetingInfoOpen(true)}
           dockedTimerVisible={isTimerVisible && isTimerMinimized}
-          dockedTime={formatTime(timerSeconds)}
           dockedTimerStatus={getTimerStatus()}
-          onUndock={() => setIsTimerMinimized(false)}
-        />
-      </Box>
-
-      <Box
-        sx={{
-          flex: 1,
-          display: "flex",
-          minHeight: 0,
-          overflow: "hidden",
-        }}
-      >
-        <AgendaPanel
+          onUndock={() => {
+            userMinimizedTimerRef.current = false;
+            setIsTimerMinimized(false);
+          }}
+          // AgendaPanel props
           agendas={agendasForAgendaPanel}
-          isOpen={isAgendaOpen}
-          onToggle={() => setIsAgendaOpen(!isAgendaOpen)}
+          isAgendaOpen={isAgendaOpen}
+          onAgendaToggle={() => setIsAgendaOpen(!isAgendaOpen)}
           onAgendaAdd={handleAgendaAdd}
           onAgendaEdit={handleAgendaEdit}
-          /**
-           */
           onAgendaCheck={handleAgendaToggleCheck}
           onAgendaRemove={handleAgendaRemove}
           onAgendaReorder={handleAgendaReorder}
-          canManage={isHostUser}
-        />
-
-        <VideoPanel
+          canManageAgenda={isHostUser}
+          // VideoPanel props
           participants={participants}
           isScreenSharing={isScreenSharing}
           screenSharerId={screenSharerId}
           mirrorEnabled={mirrorEnabled}
-        />
-
-        <SidePanel
-          activeTab={activeRightTab}
-          onTabChange={setActiveRightTab}
-          isOpen={isSidePanelOpen}
-          onToggle={() => setIsSidePanelOpen(!isSidePanelOpen)}
-          transcript={transcriptItems}
+          isVideoLoading={!sessionState.isConnected}
+          // SidePanel props
+          activeRightTab={activeRightTab}
+          onRightTabChange={setActiveRightTab}
+          isSidePanelOpen={isSidePanelOpen}
+          onSidePanelToggle={() => setIsSidePanelOpen(!isSidePanelOpen)}
+          transcriptItems={transcriptItems}
           speakQueue={speakQueueForSidePanel}
-          participants={participants}
-        />
-      </Box>
-
-      <Box sx={{ height: "88px", flexShrink: 0 }}>
-        <InteractionArea
+          // InteractionArea props
           isMicOn={mediaDevice.audioEnabled}
           isCameraOn={mediaDevice.videoEnabled}
-          isScreenSharing={isScreenSharing}
           isHandRaised={isQueueRequested}
           isHost={isHostUser}
           onMicToggle={handleMicToggle}
@@ -1536,10 +1513,80 @@ const MeetingRoomPage = () => {
           onTimerClick={handleTimerOpen}
           onInviteClick={handleInviteClick}
           onSettingsClick={() => setDeviceSettingsOpen(true)}
-          micDisabled={isMicCalibrating}
-          micDisabledReason="보정 중..."
+          micDisabled={!sessionState.isConnected || isMicCalibrating}
+          micDisabledReason={!sessionState.isConnected ? "연결 중..." : "보정 중..."}
+          cameraDisabled={!sessionState.isConnected}
+          cameraDisabledReason="연결 중..."
+          screenShareDisabled={!sessionState.isConnected}
+          screenShareDisabledReason="연결 중..."
+          // Off-agenda glow effect
+          offAgendaActive={offAgendaActive}
+          offAgendaGlowShadow={offAgendaGlowShadow}
+          offAgendaGlowShadowStrong={offAgendaGlowShadowStrong}
         />
-      </Box>
+      ) : (
+        <DesktopMeetingLayout
+          // ViewingArea props
+          currentAgendaTitle={currentAgendaTitle}
+          focusStatus={focusStatus}
+          formattedTimer={formatTime(timerSeconds)}
+          formattedTotalTime={formatTime(meetingElapsedSeconds)}
+          participantCount={participants.length}
+          onInfoClick={() => setMeetingInfoOpen(true)}
+          dockedTimerVisible={isTimerVisible && isTimerMinimized}
+          dockedTimerStatus={getTimerStatus()}
+          onUndock={() => {
+            userMinimizedTimerRef.current = false;
+            setIsTimerMinimized(false);
+          }}
+          // AgendaPanel props
+          agendas={agendasForAgendaPanel}
+          isAgendaOpen={isAgendaOpen}
+          onAgendaToggle={() => setIsAgendaOpen(!isAgendaOpen)}
+          onAgendaAdd={handleAgendaAdd}
+          onAgendaEdit={handleAgendaEdit}
+          onAgendaCheck={handleAgendaToggleCheck}
+          onAgendaRemove={handleAgendaRemove}
+          onAgendaReorder={handleAgendaReorder}
+          canManageAgenda={isHostUser}
+          // VideoPanel props
+          participants={participants}
+          isScreenSharing={isScreenSharing}
+          screenSharerId={screenSharerId}
+          mirrorEnabled={mirrorEnabled}
+          isVideoLoading={!sessionState.isConnected}
+          // SidePanel props
+          activeRightTab={activeRightTab}
+          onRightTabChange={setActiveRightTab}
+          isSidePanelOpen={isSidePanelOpen}
+          onSidePanelToggle={() => setIsSidePanelOpen(!isSidePanelOpen)}
+          transcriptItems={transcriptItems}
+          speakQueue={speakQueueForSidePanel}
+          // InteractionArea props
+          isMicOn={mediaDevice.audioEnabled}
+          isCameraOn={mediaDevice.videoEnabled}
+          isHandRaised={isQueueRequested}
+          isHost={isHostUser}
+          onMicToggle={handleMicToggle}
+          onCameraToggle={handleCameraToggle}
+          onScreenShareToggle={handleScreenShareToggle}
+          onSpeakRequest={handleSpeakRequest}
+          onLeave={handleLeaveClick}
+          onTimerClick={handleTimerOpen}
+          onInviteClick={handleInviteClick}
+          onSettingsClick={() => setDeviceSettingsOpen(true)}
+          micDisabled={!sessionState.isConnected || isMicCalibrating}
+          micDisabledReason={!sessionState.isConnected ? "연결 중..." : "보정 중..."}
+          cameraDisabled={!sessionState.isConnected}
+          cameraDisabledReason="연결 중..."
+          screenShareDisabled={!sessionState.isConnected}
+          screenShareDisabledReason="연결 중..."
+          // Off-agenda glow effect
+          offAgendaActive={offAgendaActive}
+          offAgendaGlowShadow={offAgendaGlowShadow}
+          offAgendaGlowShadowStrong={offAgendaGlowShadowStrong}
+        />
+      )}
 
       <MeetingInfoDialog
         open={meetingInfoOpen}
@@ -1561,8 +1608,14 @@ const MeetingRoomPage = () => {
         isMinimized={isTimerMinimized}
         seconds={timerSeconds}
         totalSeconds={initialTimerSeconds}
-        onExpand={() => setIsTimerMinimized(false)}
-        onMinimize={() => setIsTimerMinimized(true)}
+        onExpand={() => {
+          userMinimizedTimerRef.current = false;
+          setIsTimerMinimized(false);
+        }}
+        onMinimize={() => {
+          userMinimizedTimerRef.current = true;
+          setIsTimerMinimized(true);
+        }}
         onClose={handleTimerReset}
         canClose={isHostUser}
         autoExpandOnEnd={isHostUser}
@@ -1617,87 +1670,97 @@ const MeetingRoomPage = () => {
             zIndex: 2000,
           }}
         >
-          {toasts.map((toast) => {
-            const meta =
-              toast.severity === "success"
-                ? {
-                    label: "성공",
-                    color: theme.palette.success.main,
-                    icon: <CheckCircle2 size={18} />,
-                  }
-                : toast.severity === "error"
+          <AnimatePresence mode="popLayout">
+            {toasts.map((toast) => {
+              const meta =
+                toast.severity === "success"
                   ? {
-                      label: "오류",
-                      color: theme.palette.error.main,
-                      icon: <XCircle size={18} />,
+                      label: "성공",
+                      color: theme.palette.success.main,
+                      icon: <CheckCircle2 size={18} />,
                     }
-                  : toast.severity === "warning"
+                  : toast.severity === "error"
                     ? {
-                        label: "주의",
-                        color: theme.palette.warning.main,
-                        icon: <AlertTriangle size={18} />,
+                        label: "오류",
+                        color: theme.palette.error.main,
+                        icon: <XCircle size={18} />,
                       }
-                    : {
-                        label: "알림",
-                        color: theme.palette.info.main,
-                        icon: <Info size={18} />,
-                      };
+                    : toast.severity === "warning"
+                      ? {
+                          label: "주의",
+                          color: theme.palette.warning.main,
+                          icon: <AlertTriangle size={18} />,
+                        }
+                      : {
+                          label: "알림",
+                          color: theme.palette.info.main,
+                          icon: <Info size={18} />,
+                        };
 
-            return (
-              <Box
-                key={toast.id}
-                role="status"
-                aria-live="polite"
-                sx={{
-                  display: "flex",
-                  alignItems: "flex-start",
-                  gap: 1.5,
-                  px: 2,
-                  py: 1.5,
-                  borderRadius: 2,
-                  border: `1px solid ${alpha(meta.color, 0.35)}`,
-                  bgcolor: theme.palette.background.paper,
-                  boxShadow: `0 10px 28px ${alpha(theme.palette.common.black, 0.28)}`,
-                  borderLeft: `4px solid ${meta.color}`,
-                }}
-              >
-                <Box sx={{ color: meta.color, mt: 0.2 }}>{meta.icon}</Box>
-                <Box sx={{ flex: 1, minWidth: 0 }}>
-                  <Typography
-                    sx={{
-                      fontSize: "12px",
-                      fontWeight: 700,
-                      color: meta.color,
-                      letterSpacing: "0.3px",
-                      mb: 0.25,
-                    }}
-                  >
-                    {meta.label}
-                  </Typography>
-                  <Typography
-                    sx={{
-                      fontSize: "14px",
-                      lineHeight: 1.4,
-                      color: theme.palette.text.primary,
-                      wordBreak: "break-word",
-                    }}
-                  >
-                    {toast.message}
-                  </Typography>
-                </Box>
-                <IconButton
-                  size="small"
-                  onClick={() => removeToast(toast.id)}
-                  sx={{
-                    color: theme.palette.text.secondary,
-                    mt: -0.5,
-                  }}
+              return (
+                <motion.div
+                  key={toast.id}
+                  initial={{ opacity: 0, x: 50, scale: 0.95 }}
+                  animate={{ opacity: 1, x: 0, scale: 1 }}
+                  exit={{ opacity: 0, x: 50, scale: 0.95 }}
+                  transition={{ duration: 0.2, ease: "easeOut" }}
+                  layout
                 >
-                  <X size={16} />
-                </IconButton>
-              </Box>
-            );
-          })}
+                  <Box
+                    role="status"
+                    aria-live="polite"
+                    sx={{
+                      display: "flex",
+                      alignItems: "flex-start",
+                      gap: 1.5,
+                      px: 2,
+                      py: 1.5,
+                      borderRadius: 2,
+                      border: `1px solid ${alpha(meta.color, 0.35)}`,
+                      bgcolor: theme.palette.background.paper,
+                      boxShadow: `0 10px 28px ${alpha(theme.palette.common.black, 0.28)}`,
+                      borderLeft: `4px solid ${meta.color}`,
+                    }}
+                  >
+                    <Box sx={{ color: meta.color, mt: 0.2 }}>{meta.icon}</Box>
+                    <Box sx={{ flex: 1, minWidth: 0 }}>
+                      <Typography
+                        sx={{
+                          fontSize: "12px",
+                          fontWeight: 700,
+                          color: meta.color,
+                          letterSpacing: "0.3px",
+                          mb: 0.25,
+                        }}
+                      >
+                        {meta.label}
+                      </Typography>
+                      <Typography
+                        sx={{
+                          fontSize: "14px",
+                          lineHeight: 1.4,
+                          color: theme.palette.text.primary,
+                          wordBreak: "break-word",
+                        }}
+                      >
+                        {toast.message}
+                      </Typography>
+                    </Box>
+                    <IconButton
+                      size="small"
+                      onClick={() => removeToast(toast.id)}
+                      sx={{
+                        color: theme.palette.text.secondary,
+                        mt: -0.5,
+                      }}
+                    >
+                      <X size={16} />
+                    </IconButton>
+                  </Box>
+                </motion.div>
+              );
+            })}
+          </AnimatePresence>
         </Box>
       </Portal>
     </Box>

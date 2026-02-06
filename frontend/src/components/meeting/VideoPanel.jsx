@@ -4,9 +4,11 @@ import {
   Stack,
   Typography,
   Chip,
+  CircularProgress,
+  useMediaQuery,
 } from "@mui/material";
 import { useTheme, alpha } from "@mui/material/styles";
-import { MonitorUp } from "lucide-react";
+import { MonitorUp, Video } from "lucide-react";
 import ParticipantVideoCard from "./ParticipantVideoCard";
 import livekitService from "../../services/livekitService";
 
@@ -15,8 +17,15 @@ const VideoPanel = ({
   isScreenSharing = false,
   screenSharerId = null,
   mirrorEnabled = true,
+  isLoading = false, // 연결 중 로딩 상태
 }) => {
   const theme = useTheme();
+
+  // 반응형 breakpoints (One UI 원칙: 화면 크기에 따른 최적화)
+  const isXs = useMediaQuery(theme.breakpoints.down('sm'));      // ~600px
+  const isSm = useMediaQuery(theme.breakpoints.between('sm', 'md')); // 600~900px
+  const isMd = useMediaQuery(theme.breakpoints.between('md', 'lg')); // 900~1200px
+  const isLgUp = useMediaQuery(theme.breakpoints.up('lg'));      // 1200px~
   const screenVideoRef = useRef(null);
 
   // 화면 공유 중인 참가자
@@ -57,16 +66,88 @@ const VideoPanel = ({
     };
   }, [screenSharerId]);
 
-  // 화면 공유 모드
-  if (isScreenSharing && screenSharer) {
+  // 로딩 상태 (연결 중)
+  if (isLoading) {
     return (
       <Box
         sx={{
           flex: 1,
           bgcolor: theme.palette.background.default,
           display: "flex",
-          gap: 2,
-          p: 2,
+          flexDirection: "column",
+          alignItems: "center",
+          justifyContent: "center",
+          gap: 3,
+          minWidth: 0,
+        }}
+      >
+        <Box
+          sx={{
+            position: "relative",
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+          }}
+        >
+          <CircularProgress
+            size={64}
+            thickness={2}
+            sx={{
+              color: theme.palette.primary.main,
+            }}
+          />
+          <Box
+            sx={{
+              position: "absolute",
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "center",
+              width: 40,
+              height: 40,
+              borderRadius: "50%",
+              bgcolor: alpha(theme.palette.primary.main, 0.1),
+            }}
+          >
+            <Video size={20} color={theme.palette.primary.main} />
+          </Box>
+        </Box>
+        <Stack spacing={0.5} alignItems="center">
+          <Typography
+            sx={{
+              fontSize: "16px",
+              fontWeight: 600,
+              color: theme.palette.text.primary,
+            }}
+          >
+            회의에 연결하는 중...
+          </Typography>
+          <Typography
+            sx={{
+              fontSize: "13px",
+              color: theme.palette.text.secondary,
+            }}
+          >
+            카메라와 마이크를 준비하고 있습니다
+          </Typography>
+        </Stack>
+      </Box>
+    );
+  }
+
+  // 화면 공유 모드
+  if (isScreenSharing && screenSharer) {
+    // 작은 화면에서는 세로 레이아웃 (One UI: 한 손 조작 최적화)
+    const isSmallScreen = isXs || isSm;
+
+    return (
+      <Box
+        sx={{
+          flex: 1,
+          bgcolor: theme.palette.background.default,
+          display: "flex",
+          flexDirection: isSmallScreen ? "column" : "row",
+          gap: { xs: 1, sm: 1.5, md: 2 },
+          p: { xs: 1, sm: 1.5, md: 2 },
           overflow: "hidden",
           minWidth: 0,
         }}
@@ -76,7 +157,7 @@ const VideoPanel = ({
           sx={{
             flex: 1,
             bgcolor: "#000000",
-            borderRadius: "16px",
+            borderRadius: { xs: "12px", md: "16px" },
             overflow: "hidden",
             border: `2px solid ${theme.palette.primary.main}`,
             boxShadow: `0 0 32px ${alpha(theme.palette.primary.main, 0.3)}`,
@@ -84,6 +165,7 @@ const VideoPanel = ({
             display: "flex",
             alignItems: "center",
             justifyContent: "center",
+            minHeight: isSmallScreen ? "50%" : "auto",
           }}
         >
           {/* 실제 화면 공유 비디오 */}
@@ -102,36 +184,39 @@ const VideoPanel = ({
           <Box
             sx={{
               position: "absolute",
-              top: 16,
-              left: 16,
+              top: { xs: 8, md: 16 },
+              left: { xs: 8, md: 16 },
             }}
           >
             <Chip
-              icon={<MonitorUp size={16} />}
-              label={`${screenSharer.name} - 화면 공유 중`}
+              icon={<MonitorUp size={isXs ? 14 : 16} />}
+              label={isXs ? screenSharer.name : `${screenSharer.name} - 화면 공유 중`}
               sx={{
                 bgcolor: alpha(theme.palette.primary.main, 0.95),
                 color: "white",
                 fontWeight: 600,
-                fontSize: "14px",
-                height: "36px",
-                px: 1,
+                fontSize: { xs: "12px", md: "14px" },
+                height: { xs: "28px", md: "36px" },
+                px: { xs: 0.5, md: 1 },
                 backdropFilter: "blur(8px)",
               }}
             />
           </Box>
         </Box>
 
-        {/* 참가자 썸네일 사이드바 */}
+        {/* 참가자 썸네일 - 작은 화면에서는 가로 스크롤, 큰 화면에서는 세로 사이드바 */}
         <Box
           sx={{
-            width: "240px",
+            width: isSmallScreen ? "100%" : "240px",
+            height: isSmallScreen ? "120px" : "auto",
             display: "flex",
-            flexDirection: "column",
+            flexDirection: isSmallScreen ? "row" : "column",
             gap: 1.5,
             overflow: "auto",
+            flexShrink: 0,
             "&::-webkit-scrollbar": {
-              width: "6px",
+              width: isSmallScreen ? "0" : "6px",
+              height: isSmallScreen ? "6px" : "0",
             },
             "&::-webkit-scrollbar-track": {
               background: "transparent",
@@ -143,12 +228,19 @@ const VideoPanel = ({
           }}
         >
           {participants.map((participant) => (
-            <ParticipantVideoCard
+            <Box
               key={participant.id}
-              participant={participant}
-              compact
-              mirrorEnabled={mirrorEnabled}
-            />
+              sx={{
+                minWidth: isSmallScreen ? "140px" : "auto",
+                flexShrink: 0,
+              }}
+            >
+              <ParticipantVideoCard
+                participant={participant}
+                compact
+                mirrorEnabled={mirrorEnabled}
+              />
+            </Box>
           ))}
         </Box>
       </Box>
@@ -156,16 +248,41 @@ const VideoPanel = ({
   }
 
   // 일반 그리드 모드
-  // 참가자 수에 따라 그리드 열 개수 결정
+  // 화면 크기 + 참가자 수에 따라 그리드 열 개수 결정 (One UI 반응형)
   const getGridColumns = () => {
-    if (participants.length === 1) return 1;
-    if (participants.length === 2) return 2;
-    if (participants.length <= 4) return 2;
-    if (participants.length <= 9) return 3;
+    const count = participants.length;
+
+    // 모바일 (xs): 항상 1열
+    if (isXs) {
+      return 1;
+    }
+
+    // 태블릿 세로 (sm): 최대 2열
+    if (isSm) {
+      return count === 1 ? 1 : 2;
+    }
+
+    // 태블릿 가로 (md): 최대 2열
+    if (isMd) {
+      return count === 1 ? 1 : 2;
+    }
+
+    // 데스크톱 (lg+): 참가자 수에 따라 결정
+    if (count === 1) return 1;
+    if (count === 2) return 2;
+    if (count <= 4) return 2;
+    if (count <= 9) return 3;
     return 4;
   };
 
   const gridColumns = getGridColumns();
+
+  // 그리드 행 최소 높이 (반응형)
+  const getGridRowHeight = () => {
+    if (isXs) return "minmax(180px, auto)";
+    if (isSm) return "minmax(160px, auto)";
+    return "minmax(200px, auto)";
+  };
 
   return (
     <Box
@@ -184,7 +301,7 @@ const VideoPanel = ({
           display: "flex",
           alignItems: "center",
           justifyContent: "center",
-          p: 2,
+          p: { xs: 1, sm: 1.5, md: 2 },
           overflow: "auto",
         }}
       >
@@ -192,8 +309,8 @@ const VideoPanel = ({
           sx={{
             display: "grid",
             gridTemplateColumns: `repeat(${gridColumns}, 1fr)`,
-            gridAutoRows: "minmax(200px, auto)",
-            gap: 2,
+            gridAutoRows: getGridRowHeight(),
+            gap: { xs: 1, sm: 1.5, md: 2 },
             width: participants.length === 1 ? "min(600px, 90%)" : "100%",
             maxWidth: participants.length === 1 ? "600px" : "none",
           }}
