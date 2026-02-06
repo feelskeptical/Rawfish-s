@@ -399,7 +399,7 @@ const MeetingEndPage = () => {
                   <Button
                     variant="contained"
                     startIcon={<FileText size={20} />}
-                    onClick={() => navigate(`/summary`)}
+                    onClick={() => navigate(`/summary/${roomId}`)}
                     fullWidth
                     sx={{
                       py: 1.5,
