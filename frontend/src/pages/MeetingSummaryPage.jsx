@@ -357,11 +357,7 @@ const MeetingSummaryPage = () => {
                           gap: 2,
                         }}
                       >
-                        {[
-                          "AI 요약 기능 및 안건 관리 시스템 우선 개발",
-                          "발언 대기열 기능은 다음 스프린트로 연기",
-                          "실시간 요약과 회의 종료 후 요약 기능 모두 구현",
-                        ].map((item, index) => (
+                        {(summary?.keyDecisions || []).map((item, index) => (
                           <Box
                             key={index}
                             sx={{
