@@ -19,7 +19,6 @@ import {
 import { alpha } from "@mui/material/styles";
 import {
   FileText,
-  Download,
   Home,
   Clock,
   Users,
@@ -61,10 +60,7 @@ const MeetingSummaryPage = () => {
     setCurrentTab(newValue);
   };
 
-  const handleDownload = () => {
-    // Mock download functionality
-    alert("다운로드 기능은 추후 구현될 예정입니다.");
-  };
+
 
   const containerVariants = {
     hidden: { opacity: 0 },
@@ -226,21 +222,7 @@ const MeetingSummaryPage = () => {
                   </Box>
                 </Box>
                 <Box sx={{ display: "flex", gap: 2 }}>
-                  <Button
-                    variant="outlined"
-                    startIcon={<Download size={20} />}
-                    onClick={handleDownload}
-                    sx={{
-                      borderColor: theme.palette.border.primary,
-                      color: theme.palette.text.secondary,
-                      "&:hover": {
-                        borderColor: theme.palette.primary.main,
-                        color: theme.palette.primary.main,
-                      },
-                    }}
-                  >
-                    다운로드
-                  </Button>
+
                   <Button
                     variant="contained"
                     startIcon={<Home size={20} />}
@@ -357,11 +339,7 @@ const MeetingSummaryPage = () => {
                           gap: 2,
                         }}
                       >
-                        {[
-                          "AI 요약 기능 및 안건 관리 시스템 우선 개발",
-                          "발언 대기열 기능은 다음 스프린트로 연기",
-                          "실시간 요약과 회의 종료 후 요약 기능 모두 구현",
-                        ].map((item, index) => (
+                        {(summary?.keyDecisions || []).map((item, index) => (
                           <Box
                             key={index}
                             sx={{
@@ -468,7 +446,7 @@ const MeetingSummaryPage = () => {
                                   lineHeight: 1.7,
                                 }}
                               >
-                                {agenda.summary}
+                                {agenda.actionItem}
                               </Typography>
                             </CardContent>
                           </Card>

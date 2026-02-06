@@ -256,6 +256,10 @@ export const meetingService = {
           text: script.stt || '',
           time: script.spokenAt || '',
         })),
+        // keyDecisions 문자열을 배열로 파싱 (줄바꿈 또는 쉼표 구분)
+        keyDecisions: data.keyDecisions 
+          ? data.keyDecisions.split(/[\n,]/).map(s => s.trim()).filter(Boolean)
+          : [],
       };
     } catch (error) {
       console.warn('회의 리포트 API 실패, 목업 데이터 사용:', error.message);
