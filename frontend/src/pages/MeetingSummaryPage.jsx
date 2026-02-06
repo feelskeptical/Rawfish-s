@@ -339,35 +339,44 @@ const MeetingSummaryPage = () => {
                           gap: 2,
                         }}
                       >
-                        {(summary?.keyDecisions || []).map((item, index) => (
-                          <Box
-                            key={index}
-                            sx={{
-                              display: "flex",
-                              alignItems: "flex-start",
-                              gap: 2,
-                              p: 2,
-                              borderRadius: 2,
-                              bgcolor: alpha(theme.palette.success.main, 0.05),
-                              border: `1px solid ${alpha(
-                                theme.palette.success.main,
-                                0.2,
-                              )}`,
-                            }}
-                          >
-                            <CheckCircle2
-                              size={20}
-                              color={theme.palette.success.main}
-                              style={{ flexShrink: 0, marginTop: 2 }}
-                            />
-                            <Typography
-                              variant="body1"
-                              sx={{ color: theme.palette.text.primary }}
+                        {(summary?.keyDecisions || []).length > 0 ? (
+                          (summary?.keyDecisions || []).map((item, index) => (
+                            <Box
+                              key={index}
+                              sx={{
+                                display: "flex",
+                                alignItems: "flex-start",
+                                gap: 2,
+                                p: 2,
+                                borderRadius: 2,
+                                bgcolor: alpha(theme.palette.success.main, 0.05),
+                                border: `1px solid ${alpha(
+                                  theme.palette.success.main,
+                                  0.2,
+                                )}`,
+                              }}
                             >
-                              {item}
-                            </Typography>
-                          </Box>
-                        ))}
+                              <CheckCircle2
+                                size={20}
+                                color={theme.palette.success.main}
+                                style={{ flexShrink: 0, marginTop: 2 }}
+                              />
+                              <Typography
+                                variant="body1"
+                                sx={{ color: theme.palette.text.primary }}
+                              >
+                                {item}
+                              </Typography>
+                            </Box>
+                          ))
+                        ) : (
+                          <Typography
+                            variant="body2"
+                            sx={{ color: theme.palette.text.secondary, fontStyle: "italic" }}
+                          >
+                            결정된 사항이 없습니다.
+                          </Typography>
+                        )}
                       </Box>
                     </Box>
                   </motion.div>
@@ -446,7 +455,7 @@ const MeetingSummaryPage = () => {
                                   lineHeight: 1.7,
                                 }}
                               >
-                                {agenda.actionItem}
+                                {agenda.actionItem || "결정된 사항이 없습니다."}
                               </Typography>
                             </CardContent>
                           </Card>

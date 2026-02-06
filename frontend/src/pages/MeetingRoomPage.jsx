@@ -415,15 +415,9 @@ const MeetingRoomPage = () => {
     if (!isHostUser) {
       await new Promise((resolve) => setTimeout(resolve, 600));
     }
-    if (isHostUser) {
-      navigate(`/meeting/${meetingCode}/end`, {
-        state: { endInfo },
-      });
-    } else {
-      navigate("/summary", {
-        state: { roomId: meetingId || meetingCode },
-      });
-    }
+    navigate(`/meeting/${meetingCode}/end`, {
+      state: { endInfo },
+    });
   }, [
     cleanupMeetingData,
     finalizeLeaveSession,
