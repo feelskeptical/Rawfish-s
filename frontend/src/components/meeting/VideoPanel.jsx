@@ -271,17 +271,36 @@ const VideoPanel = ({
     if (count === 1) return 1;
     if (count === 2) return 2;
     if (count <= 4) return 2;
+    if (count <= 6) return 3;
     if (count <= 9) return 3;
+    if (count <= 12) return 4;
     return 4;
   };
 
   const gridColumns = getGridColumns();
+  const count = participants.length;
+  const rows = Math.ceil(count / gridColumns);
 
-  // 그리드 행 최소 높이 (반응형)
-  const getGridRowHeight = () => {
-    if (isXs) return "minmax(180px, auto)";
-    if (isSm) return "minmax(160px, auto)";
-    return "minmax(200px, auto)";
+  // 커스텀 스크롤바 스타일
+  const scrollbarStyles = {
+    "&::-webkit-scrollbar": {
+      width: "8px",
+      height: "8px",
+    },
+    "&::-webkit-scrollbar-track": {
+      background: "transparent",
+      borderRadius: "4px",
+    },
+    "&::-webkit-scrollbar-thumb": {
+      background: alpha(theme.palette.text.primary, 0.2),
+      borderRadius: "4px",
+      "&:hover": {
+        background: alpha(theme.palette.text.primary, 0.3),
+      },
+    },
+    // Firefox
+    scrollbarWidth: "thin",
+    scrollbarColor: `${alpha(theme.palette.text.primary, 0.2)} transparent`,
   };
 
   return (
@@ -303,24 +322,35 @@ const VideoPanel = ({
           justifyContent: "center",
           p: { xs: 1, sm: 1.5, md: 2 },
           overflow: "auto",
+          ...scrollbarStyles,
         }}
       >
         <Box
           sx={{
             display: "grid",
             gridTemplateColumns: `repeat(${gridColumns}, 1fr)`,
-            gridAutoRows: getGridRowHeight(),
+            gridAutoRows: rows <= 2 ? "1fr" : "minmax(180px, 1fr)",
             gap: { xs: 1, sm: 1.5, md: 2 },
-            width: participants.length === 1 ? "min(600px, 90%)" : "100%",
-            maxWidth: participants.length === 1 ? "600px" : "none",
+            width: "100%",
+            height: rows <= 2 ? "100%" : "auto",
+            maxWidth: count === 1 ? "800px" : count === 2 ? "1200px" : "none",
+            alignContent: rows <= 2 ? "stretch" : "start",
           }}
         >
           {participants.map((participant) => (
-            <ParticipantVideoCard
+            <Box
               key={participant.id}
-              participant={participant}
-              mirrorEnabled={mirrorEnabled}
-            />
+              sx={{
+                aspectRatio: "16 / 9",
+                minHeight: isXs ? "120px" : "140px",
+                maxHeight: rows <= 2 ? "none" : "280px",
+              }}
+            >
+              <ParticipantVideoCard
+                participant={participant}
+                mirrorEnabled={mirrorEnabled}
+              />
+            </Box>
           ))}
         </Box>
       </Box>

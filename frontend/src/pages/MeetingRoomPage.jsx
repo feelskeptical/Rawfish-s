@@ -1518,7 +1518,7 @@ const MeetingRoomPage = () => {
           cameraDisabled={!sessionState.isConnected}
           cameraDisabledReason="연결 중..."
           screenShareDisabled={!sessionState.isConnected || (isScreenSharing && screenSharerId !== localParticipantId)}
-          screenShareDisabledReason={!sessionState.isConnected ? "연결 중..." : "다른 참가자가 화면 공유 중"}
+          screenShareDisabledReason={!sessionState.isConnected ? "연결 중..." : "공유 중"}
           // Off-agenda glow effect
           offAgendaActive={offAgendaActive}
           offAgendaGlowShadow={offAgendaGlowShadow}
@@ -1580,7 +1580,7 @@ const MeetingRoomPage = () => {
           cameraDisabled={!sessionState.isConnected}
           cameraDisabledReason="연결 중..."
           screenShareDisabled={!sessionState.isConnected || (isScreenSharing && screenSharerId !== localParticipantId)}
-          screenShareDisabledReason={!sessionState.isConnected ? "연결 중..." : "다른 참가자가 화면 공유 중"}
+          screenShareDisabledReason={!sessionState.isConnected ? "연결 중..." : "공유 중"}
           // Off-agenda glow effect
           offAgendaActive={offAgendaActive}
           offAgendaGlowShadow={offAgendaGlowShadow}
