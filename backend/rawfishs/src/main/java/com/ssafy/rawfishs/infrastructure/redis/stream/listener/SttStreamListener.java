@@ -37,7 +37,7 @@ public class SttStreamListener implements StreamListener<String, MapRecord<Strin
         String spokenAt = getSpokenAt(Long.parseLong(meetingSttDto.relativeTime()));
 
         Long parsedUserId = null;
-        if (meetingSttDto.userId() != null && meetingSttDto.userId().matches("\\d+")) {
+        if (meetingSttDto.userId() != null && meetingSttDto.userId().matches("-?\\d+")) {
             parsedUserId = Long.parseLong(meetingSttDto.userId());
         }
 

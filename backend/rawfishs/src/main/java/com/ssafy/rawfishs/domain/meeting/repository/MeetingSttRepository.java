@@ -39,7 +39,7 @@ public class MeetingSttRepository {
 
                     // 위 데이터로부터 필요한 추가 데이터
                     Long parsedUserId = null;
-                    if (userId != null && userId.matches("\\d+")) {
+                    if (userId != null && userId.matches("-?\\d+")) {
                         parsedUserId = Long.parseLong(userId);
                     }
 
