@@ -95,16 +95,19 @@ public class TimerService {
     public void stopTimer(MeetingDto.Request request, Long meetingId, Long userId) {
         validateMeetingHost(meetingId, userId);
         TimerState state = activeTimerStates.remove(meetingId);
+        String stopNow = ZonedDateTime.now(KST_ZONE).format(KST_FORMATTER);
+        String stopStartAt = state == null ? stopNow : toKstIsoString(state.startedAt());
+        long durationSeconds = state == null ? 0 : state.durationSeconds();
+        TimerDto.SyncPayload stopPayload = TimerDto.SyncPayload.of(durationSeconds, stopNow, stopStartAt, false);
+        MeetingDto.Response stopResponse = MeetingDto.Response.of(request.eventType(), stopPayload);
+        pubSubService.publish(MEETING_PUBLIC_CHANNEL + meetingId, jsonConverter.serialize(stopResponse));
+
         if (state == null) {
+            log.info("[info] timer stop received after end meetingId={}", meetingId);
             return;
         }
 
         cancelTimer(meetingId);
-        String stopNow = ZonedDateTime.now(KST_ZONE).format(KST_FORMATTER);
-        String stopStartAt = toKstIsoString(state.startedAt());
-        TimerDto.SyncPayload stopPayload = TimerDto.SyncPayload.of(state.durationSeconds(), stopNow, stopStartAt, false);
-        MeetingDto.Response stopResponse = MeetingDto.Response.of(request.eventType(), stopPayload);
-        pubSubService.publish(MEETING_PUBLIC_CHANNEL + meetingId, jsonConverter.serialize(stopResponse));
         deleteTimerState(meetingId);
         log.info("[info] timer stopped meetingId={}, durationSeconds={}", meetingId, state.durationSeconds());
     }
