@@ -82,9 +82,23 @@ class TokenBuffer:
                     self.text += decoded_partial
                     self.pending_token_ids = [all_tokens[-1]]
                 else:
-                    self.pending_token_ids = all_tokens
+                    # pending이 너무 쌓이면 (4토큰 이상) 강제 flush하여 데이터 유실 방지
+                    if len(all_tokens) >= 4:
+                        safe_decoded = decoded.replace(replacement_char, "")
+                        if safe_decoded.strip():
+                            self.text += safe_decoded
+                        self.pending_token_ids = []
+                    else:
+                        self.pending_token_ids = all_tokens
             else:
-                self.pending_token_ids = all_tokens
+                # 단일 토큰인데 깨져있으면 pending에 보관하되 2회 연속이면 버림
+                if len(self.pending_token_ids) >= 2:
+                    safe_decoded = decoded.replace(replacement_char, "")
+                    if safe_decoded.strip():
+                        self.text += safe_decoded
+                    self.pending_token_ids = []
+                else:
+                    self.pending_token_ids = all_tokens
         else:
             self.text += decoded
             self.pending_token_ids = []
