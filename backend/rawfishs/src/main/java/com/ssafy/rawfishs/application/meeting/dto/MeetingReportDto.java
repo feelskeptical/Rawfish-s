@@ -20,19 +20,28 @@ public class MeetingReportDto {
             String title,
             Integer sortOrder,
             int estimatedMinutes,
-            String actionItem
+            String actionItem,
+            String agendaSummary
     ) {
     }
 
     public record AiResponse(
             String summary,
             String keyDecisions,
+            List<AiAgendaSummary> agendaSummaries,
             List<AiActionItem> actionItems
     ) {
     }
 
+    public record AiAgendaSummary(
+            Long agendaKey,
+            String agendaTitle,
+            String summary
+    ) {
+    }
+
     public record AiActionItem(
-            Long agendaId,
+            Long agendaKey,
             String actionItem
     ) {
     }
