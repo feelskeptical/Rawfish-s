@@ -159,7 +159,7 @@ class MappingPublisher(STTStreamPublisher):
                 # 화자 감지 (내부 시간 기준)
                 user_id = self.room_ref.seg_speaker_cache.get(seg_start_cs)
                 if user_id is None:
-                    user_id = self.room_ref.get_speaker_at(start, end, pad_sec=0.5, fallback_sec=2.0)
+                    user_id = self.room_ref.get_speaker_at(start, end, pad_sec=1.0, fallback_sec=3.0)
                     if user_id is not None:
                         self.room_ref.seg_speaker_cache[seg_start_cs] = user_id
                         while len(self.room_ref.seg_speaker_cache) > self._speaker_cache_max:
@@ -228,6 +228,15 @@ class MeetingRoom:
 
         # wall-clock 기반 시간 추적용
         self._mixing_wall_clock_start: Optional[float] = None
+
+        # 화자 안정화: 에너지 누적 윈도우 (지수 감쇠)
+        self._energy_accum: Dict[str, float] = {}
+        self._energy_decay: float = 0.6  # 이전 에너지의 60% 유지
+
+        # 화자 전환 히스테리시스: 연속 N회 dominant여야 전환
+        self._current_dominant: Optional[str] = None
+        self._switch_counter: int = 0
+        self._switch_threshold: int = 3  # 0.3초 (0.1s * 3) 연속 dominant 필요
 
     async def start(self):
         generator = await self.processor.create_tasks()
@@ -305,9 +314,15 @@ class MeetingRoom:
                     else:
                         max_len = max(len(b) for b in self.audio_buffers.values())
                         if max_len < chunk_bytes:
-                            wait_sec = 0.01
+                            # 버퍼 부족 시에도 무음을 보내 Whisper 타임라인 유지 (drift 방지)
+                            mixed_bytes = silence_bytes
+                            max_energy = 0.0
                         else:
                             mixed_pcm = np.zeros(chunk_samples, dtype=np.int32)
+
+                            # 에너지 감쇠: 이전 프레임 에너지를 decay
+                            for uid in self._energy_accum:
+                                self._energy_accum[uid] *= self._energy_decay
 
                             for user_id, buf in list(self.audio_buffers.items()):
                                 buf_len = len(buf)
@@ -333,12 +348,17 @@ class MeetingRoom:
 
                                 mixed_any = True
                                 energy = float(np.sum(np.abs(pcm_data)))
+                                # 누적 에너지에 현재 에너지 추가
+                                self._energy_accum[user_id] = self._energy_accum.get(user_id, 0.0) + energy
                                 if energy > max_energy:
                                     max_energy = energy
-                                    dominant_user = user_id
 
                                 mixed_pcm[:pcm_data.size] += pcm_data
                                 del buf[:take]
+
+                            # 누적 에너지 기준으로 dominant user 결정
+                            if self._energy_accum:
+                                dominant_user = max(self._energy_accum, key=self._energy_accum.get)
 
                             if mixed_any:
                                 mixed_pcm = np.clip(mixed_pcm, -32768, 32767).astype(np.int16)
@@ -352,7 +372,17 @@ class MeetingRoom:
                     seg_end = self.current_stream_time
 
                     if mixed_any and dominant_user and max_energy > self.energy_threshold:
-                        self.speaker_history.append((seg_start, seg_end, dominant_user))
+                        # 화자 전환 히스테리시스: 연속 dominant 횟수로 안정화
+                        if dominant_user != self._current_dominant:
+                            self._switch_counter += 1
+                            if self._switch_counter >= self._switch_threshold:
+                                self._current_dominant = dominant_user
+                                self._switch_counter = 0
+                        else:
+                            self._switch_counter = 0
+
+                        stable_speaker = self._current_dominant or dominant_user
+                        self.speaker_history.append((seg_start, seg_end, stable_speaker))
 
                     if max_energy > self.energy_threshold:
                         await self.processor.process_audio(mixed_bytes)
@@ -400,7 +430,17 @@ class MeetingRoom:
                     nearest_user = user
 
         if candidates:
-            return max(candidates, key=candidates.get)
+            sorted_cands = sorted(candidates.items(), key=lambda x: x[1], reverse=True)
+            best_user, best_overlap = sorted_cands[0]
+            # 2명 이상일 때: 1위가 전체 overlap의 55% 이상이어야 확정
+            total_overlap = sum(v for _, v in sorted_cands)
+            if total_overlap > 0 and len(sorted_cands) > 1:
+                if best_overlap / total_overlap >= 0.55:
+                    return best_user
+                # 우위가 불명확하면 직전 화자 유지 (flickering 방지)
+                if fallback_sec > 0 and nearest_user is not None:
+                    return nearest_user
+            return best_user
 
         if fallback_sec > 0 and nearest_dist is not None and nearest_dist <= fallback_sec:
             return nearest_user

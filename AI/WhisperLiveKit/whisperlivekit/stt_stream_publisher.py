@@ -48,6 +48,17 @@ class STTStreamPublisher:
         self.max_emitted_chunks = max_emitted_chunks
         self._stream_key_ttl_set = False
 
+        # 크로스 세그먼트 중복 방지: (speaker, chunk_text) -> last_relative_time
+        # Whisper가 context trimming 후 같은 텍스트를 다른 start_cs로 재생성하는 패턴 차단
+        self._cross_segment_dedup: OrderedDict = OrderedDict()
+        self._cross_dedup_window_sec: int = 30  # 같은 텍스트가 30초 이내 재등장 시 스킵
+
+        # 후보정 차단: 이미 emit한 시간대의 새 세그먼트를 거부
+        self._finalized_frontier_cs: int = 0  # emit된 최대 end_cs
+
+        # 시간 단조 증가: Redis에 쓰는 relativeTime이 절대 역전되지 않도록
+        self._last_emitted_relative_time: int = 0
+
         # (speaker, start_cs) -> last log timestamp (rate limit)
         self._last_log_ts: Dict[Tuple[int, int], float] = {}
         self.log_throttle_sec: float = 1.0
@@ -206,10 +217,19 @@ class STTStreamPublisher:
             #     continue
             if not text:
                 continue
-            
-            # Redis 저장과 무관하게 STT 결과를 즉시 로그로 출력
+
+            # 후보정 차단: 이미 finalize된 시간대의 새 세그먼트는 거부
+            # 기존 세그먼트의 업데이트(같은 start_cs)는 허용, 새 세그먼트만 차단
             key = (speaker, start_cs)
             prev = self._last.get(key)
+            if prev is None and self._finalized_frontier_cs > 0:
+                # 새 세그먼트인데 시간대가 이미 emit된 구간 안에 있으면 스킵
+                if end_cs <= self._finalized_frontier_cs - 100:  # 1초 tolerance
+                    logger.debug(
+                        "Skipping back-correction segment: speaker=%s start_cs=%s end_cs=%s frontier=%s text=%s...",
+                        speaker, start_cs, end_cs, self._finalized_frontier_cs, text[:30]
+                    )
+                    continue
 
             if prev is None:
                 event = "insert"
@@ -333,7 +353,10 @@ class STTStreamPublisher:
         self._finalized.clear()
         self._tail_buf.clear()
         self._emitted_chunks.clear()
+        self._cross_segment_dedup.clear()
         self._last_log_ts.clear()
+        self._finalized_frontier_cs = 0
+        self._last_emitted_relative_time = 0
 
     async def _flush_all_as_final(self, status: str, now: float):
         # 현재 _last에 있는 모든 세그먼트 중, 아직 final로 안 나간 것만 내보냄
@@ -435,10 +458,26 @@ class STTStreamPublisher:
                 chunk_end_cs = end_cs
             chunk_relative_time = chunk_end_cs // 100
 
-            # Dedup: end_cs 제외하여 Whisper 반복(할루시네이션) 패턴 차단
+            # Dedup Layer 1: 같은 세그먼트 내 중복 (speaker + start_cs + text)
             chunk_key = (str(speaker), int(start_cs), chunk)
             if chunk_key in self._emitted_chunks:
-                logger.debug("Skipping duplicate chunk: speaker=%s, chunk=%s...", speaker, chunk[:30])
+                logger.debug("Skipping duplicate chunk (same segment): speaker=%s, chunk=%s...", speaker, chunk[:30])
+                continue
+
+            # Dedup Layer 2: 크로스 세그먼트 중복 (speaker + text, 시간 윈도우 내)
+            cross_key = (str(speaker), chunk)
+            prev_time = self._cross_segment_dedup.get(cross_key)
+            if prev_time is not None and abs(chunk_relative_time - prev_time) <= self._cross_dedup_window_sec:
+                logger.debug("Skipping cross-segment duplicate: speaker=%s, time_diff=%ds, chunk=%s...",
+                             speaker, abs(chunk_relative_time - prev_time), chunk[:30])
+                continue
+
+            # 시간 단조 증가: relativeTime이 이전에 emit한 것보다 뒤로 가면 스킵
+            if chunk_relative_time < self._last_emitted_relative_time:
+                logger.debug(
+                    "Skipping time-reversed chunk: relTime=%d < frontier=%d, chunk=%s...",
+                    chunk_relative_time, self._last_emitted_relative_time, chunk[:30]
+                )
                 continue
 
             self._emitted_chunks[chunk_key] = True
@@ -464,9 +503,16 @@ class STTStreamPublisher:
                         maxlen=self.maxlen,
                     )
                     xadd_success = True
+                    # 크로스 세그먼트 dedup 기록
+                    self._cross_segment_dedup[cross_key] = chunk_relative_time
+                    while len(self._cross_segment_dedup) > self.max_emitted_chunks:
+                        self._cross_segment_dedup.popitem(last=False)
+                    # frontier 업데이트 (후보정 차단 + 시간 단조 증가)
+                    self._finalized_frontier_cs = max(self._finalized_frontier_cs, chunk_end_cs)
+                    self._last_emitted_relative_time = max(self._last_emitted_relative_time, chunk_relative_time)
                     logger.info(
-                        "[DIAG] xadd OK | key=%s | speaker=%s | chunk=%s",
-                        self.final_stream_key, speaker, chunk[:40]
+                        "[DIAG] xadd OK | key=%s | speaker=%s | relTime=%d | chunk=%s",
+                        self.final_stream_key, speaker, chunk_relative_time, chunk[:40]
                     )
                     # 첫 xadd 성공 시 stream key에 TTL 설정 (24시간)
                     if not self._stream_key_ttl_set:
