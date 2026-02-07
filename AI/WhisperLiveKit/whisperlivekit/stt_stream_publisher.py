@@ -23,7 +23,7 @@ class STTStreamPublisher:
     4) Redis Hash   : final 전용 최신 스냅샷
     """
 
-    def __init__(self, redis_client, meeting_id: str, speaker_id: str, maxlen: int = 20000, finalize_after_sec: float = 5.0, auto_tick_interval: float = 0.3, max_emitted_chunks: int = 10000):
+    def __init__(self, redis_client, meeting_id: str, speaker_id: str, maxlen: int = 20000, finalize_after_sec: float = 3.0, auto_tick_interval: float = 0.3, max_emitted_chunks: int = 10000):
         # redis_client가 RedisManager일 경우 property로 최신 client 조회
         self._redis_manager = redis_client if hasattr(redis_client, 'client') else None
         self._redis_direct = redis_client if not hasattr(redis_client, 'client') else None
@@ -117,6 +117,33 @@ class STTStreamPublisher:
                         self.meeting_id,
                         repr(e),
                     )
+
+    @staticmethod
+    def _is_hallucination(text: str) -> bool:
+        """Whisper 할루시네이션 감지: 짧은 구절이 반복되면 True"""
+        if not text or len(text) < 15:
+            return False
+        # 5~30자 패턴이 3회 이상 반복되는지 검사
+        for plen in range(5, min(31, len(text) // 3 + 1)):
+            pattern = text[:plen]
+            count = 0
+            pos = 0
+            while pos <= len(text) - plen:
+                if text[pos:pos + plen] == pattern:
+                    count += 1
+                    pos += plen
+                else:
+                    pos += 1
+            if count >= 3:
+                return True
+        # 단어 빈도 체크: 동일 단어가 전체의 60% 이상
+        words = text.split()
+        if len(words) >= 6:
+            from collections import Counter
+            most_common_word, freq = Counter(words).most_common(1)[0]
+            if freq / len(words) >= 0.6:
+                return True
+        return False
 
     def _is_status_final(self, status: str) -> bool:
         """
@@ -506,6 +533,11 @@ class STTStreamPublisher:
             # UTF-8 깨진 문자(U+FFFD) 제거 — 한글 3바이트 토큰 경계 깨짐 방지
             chunk = chunk.replace("\ufffd", "").strip()
             if not chunk:
+                continue
+
+            # 할루시네이션 감지 (마지막 방어선): 짧은 구절이 3회 이상 반복되면 스킵
+            if self._is_hallucination(chunk):
+                logger.warning("Hallucination blocked at publisher: speaker=%s, chunk=%s...", speaker, chunk[:50])
                 continue
 
             self._emitted_chunks[chunk_key] = True
