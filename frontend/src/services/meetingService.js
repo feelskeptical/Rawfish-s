@@ -197,48 +197,15 @@ export const meetingService = {
   },
 
   getMeetingSummary: async (roomId) => {
-    // 목업 회의 데이터 (fallback용)
-    const mockMeetings = {
-      room_1: { title: 'MVP 기능 확정 회의', duration: '1시간 15분', participants: 5 },
-      room_2: { title: 'UI/UX 디자인 검토', duration: '45분', participants: 3 },
-      room_3: { title: '스프린트 계획 회의', duration: '2시간', participants: 7 },
-      room_4: { title: '백엔드 API 설계 논의', duration: '1시간 30분', participants: 4 },
-      room_5: { title: '프론트엔드 코드 리뷰', duration: '50분', participants: 3 },
-      room_6: { title: '데이터베이스 스키마 검토', duration: '1시간', participants: 5 },
-      room_7: { title: '보안 취약점 분석', duration: '1시간 45분', participants: 6 },
-      room_8: { title: '배포 파이프라인 구축', duration: '2시간 30분', participants: 4 },
-      room_9: { title: '사용자 피드백 분석', duration: '55분', participants: 8 },
-      room_10: { title: '성능 최적화 논의', duration: '1시간 20분', participants: 5 },
-    };
-
-    const getMockData = (id) => {
-      const meetingInfo = mockMeetings[id] || { title: '알 수 없는 회의', duration: '0분', participants: 0 };
-      return {
-        roomId: id,
-        title: meetingInfo.title,
-        duration: meetingInfo.duration,
-        participants: meetingInfo.participants,
-        summary: `${meetingInfo.title}에서 논의된 주요 안건들을 정리했습니다. 팀원들의 의견을 수렴하여 다음 스프린트 계획에 반영할 예정입니다.`,
-        agendas: [
-          { id: 1, title: '안건 1: 주요 논의 사항', duration: '20분', summary: '팀원들이 제안한 아이디어를 검토하고 우선순위를 정했습니다.' },
-          { id: 2, title: '안건 2: 일정 및 마일스톤', duration: '15분', summary: '다음 주까지 완료해야 할 작업 목록을 확정했습니다.' },
-          { id: 3, title: '안건 3: 후속 조치', duration: '10분', summary: '각자의 담당 업무를 분배하고 다음 회의 일정을 잡았습니다.' },
-        ],
-        transcript: [
-          { speaker: '김개발', time: '00:05', text: '안녕하세요, 오늘 회의를 시작하겠습니다.' },
-          { speaker: '이디자인', time: '00:10', text: '먼저 지난 회의에서 논의된 사항부터 확인해볼까요?' },
-          { speaker: '박기획', time: '00:15', text: '네, 지난번에 결정된 사항들 중 진행 상황을 공유해주세요.' },
-          { speaker: '김개발', time: '00:20', text: '제가 담당한 부분은 80% 정도 완료되었습니다.' },
-          { speaker: '이디자인', time: '00:25', text: '디자인 작업도 거의 마무리 단계입니다.' },
-          { speaker: '박기획', time: '00:30', text: '좋습니다. 그럼 오늘의 주요 안건으로 넘어가겠습니다.' },
-        ],
-      };
-    };
-
     try {
       // 실제 API 호출 (명세: GET /api/v1/meetings/historys/{meetingId}/report)
       const response = await apiClient.get(`/meetings/historys/${roomId}/report`);
       const data = response.data?.data || response.data;
+
+      // participantCount가 0이면 아직 데이터가 생성되지 않은 상태
+      if (!data.participantCount) {
+        throw new Error('회의 요약이 아직 생성되지 않았습니다.');
+      }
 
       // API 응답 필드를 컴포넌트가 기대하는 형식으로 변환
       return {
@@ -262,12 +229,12 @@ export const meetingService = {
         })),
         // keyDecisions 문자열을 배열로 파싱 (줄바꿈 또는 쉼표 구분)
         keyDecisions: data.keyDecisions
-          ? data.keyDecisions.split(/[\n,]/).map(s => s.trim()).filter(Boolean)
+          ? data.keyDecisions.split(/\s*\d+\)\s*/).flatMap(s => s.split(/\n/)).map(s => s.trim()).filter(Boolean)
           : [],
       };
     } catch (error) {
-      console.warn('회의 리포트 API 실패, 목업 데이터 사용:', error.message);
-      return getMockData(roomId);
+      console.warn('회의 리포트 API 호출 실패:', error.message);
+      throw error;
     }
   },
 

@@ -1,5 +1,5 @@
 import { motion } from "framer-motion";
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef, useCallback } from "react";
 import { useNavigate, useParams, useLocation } from "react-router-dom";
 import {
   Box,
@@ -18,6 +18,7 @@ import {
 } from "@mui/material";
 import { alpha } from "@mui/material/styles";
 import {
+  ArrowLeft,
   FileText,
   Home,
   Clock,
@@ -25,6 +26,9 @@ import {
   CheckCircle2,
 } from "lucide-react";
 import { meetingService } from "../services/meetingService";
+
+const POLL_INTERVAL = 5000;
+const POLL_TIMEOUT = 120000;
 
 const MeetingSummaryPage = () => {
   const theme = useTheme();
@@ -36,25 +40,72 @@ const MeetingSummaryPage = () => {
   const [error, setError] = useState("");
   const [summary, setSummary] = useState(null);
   const [currentTab, setCurrentTab] = useState(0);
+  const [preparing, setPreparing] = useState(false);
+  const pollIntervalRef = useRef(null);
+  const pollTimeoutRef = useRef(null);
+
+  const clearPolling = useCallback(() => {
+    if (pollIntervalRef.current) {
+      clearInterval(pollIntervalRef.current);
+      pollIntervalRef.current = null;
+    }
+    if (pollTimeoutRef.current) {
+      clearTimeout(pollTimeoutRef.current);
+      pollTimeoutRef.current = null;
+    }
+  }, []);
 
   useEffect(() => {
+    let mounted = true;
+
     const fetchSummary = async () => {
       try {
-        setLoading(true);
         if (!resolvedRoomId) {
           throw new Error("회의 정보를 확인할 수 없습니다.");
         }
         const data = await meetingService.getMeetingSummary(resolvedRoomId);
+        if (!mounted) return true;
         setSummary(data);
-      } catch (err) {
-        setError(err.message || "회의 요약을 불러오는데 실패했습니다.");
-      } finally {
+        setPreparing(false);
         setLoading(false);
+        setError("");
+        clearPolling();
+        return true;
+      } catch {
+        return false;
       }
     };
 
-    fetchSummary();
-  }, [resolvedRoomId]);
+    const init = async () => {
+      setLoading(true);
+      setError("");
+      const success = await fetchSummary();
+      if (!mounted) return;
+      if (success) return;
+
+      // 첫 시도 실패 - 폴링 시작
+      setLoading(false);
+      setPreparing(true);
+
+      pollIntervalRef.current = setInterval(async () => {
+        await fetchSummary();
+      }, POLL_INTERVAL);
+
+      pollTimeoutRef.current = setTimeout(() => {
+        if (!mounted) return;
+        clearPolling();
+        setPreparing(false);
+        setError("회의 요약 생성에 시간이 걸리고 있습니다. 나중에 다시 시도해주세요.");
+      }, POLL_TIMEOUT);
+    };
+
+    init();
+
+    return () => {
+      mounted = false;
+      clearPolling();
+    };
+  }, [resolvedRoomId, clearPolling]);
 
   const handleTabChange = (event, newValue) => {
     setCurrentTab(newValue);
@@ -83,7 +134,7 @@ const MeetingSummaryPage = () => {
     },
   };
 
-  if (loading) {
+  if (loading || preparing) {
     return (
       <Box
         sx={{
@@ -99,9 +150,14 @@ const MeetingSummaryPage = () => {
             size={60}
             sx={{ color: theme.palette.primary.main, mb: 2 }}
           />
-          <Typography variant="h6" sx={{ color: theme.palette.text.secondary }}>
-            회의 요약을 불러오는 중...
+          <Typography variant="h6" sx={{ color: theme.palette.text.primary, mb: 1 }}>
+            {preparing ? "회의 요약을 생성하고 있습니다..." : "회의 요약을 불러오는 중..."}
           </Typography>
+          {preparing && (
+            <Typography variant="body2" sx={{ color: theme.palette.text.secondary }}>
+              잠시만 기다려주세요. 자동으로 업데이트됩니다.
+            </Typography>
+          )}
         </Box>
       </Box>
     );
@@ -125,23 +181,47 @@ const MeetingSummaryPage = () => {
             sx={{
               bgcolor: theme.palette.error.light,
               border: `1px solid ${theme.palette.error.border}`,
+              mb: 3,
             }}
           >
             {error}
           </Alert>
-          <Box sx={{ textAlign: "center", mt: 3 }}>
+          <Box sx={{ display: "flex", gap: 2, justifyContent: "center" }}>
+            <Button
+              variant="outlined"
+              size="large"
+              startIcon={<ArrowLeft size={18} />}
+              onClick={() => navigate(-1)}
+              sx={{
+                borderColor: theme.palette.border.primary,
+                color: theme.palette.text.primary,
+                px: 3,
+                py: 1.25,
+                fontWeight: 600,
+                "&:hover": {
+                  borderColor: theme.palette.primary.main,
+                  bgcolor: alpha(theme.palette.primary.main, 0.08),
+                },
+              }}
+            >
+              이전으로
+            </Button>
             <Button
               variant="contained"
+              size="large"
               startIcon={<Home size={20} />}
               onClick={() => navigate("/")}
               sx={{
                 bgcolor: theme.palette.primary.main,
+                px: 3,
+                py: 1.25,
+                fontWeight: 600,
                 "&:hover": {
                   bgcolor: theme.palette.primary.dark,
                 },
               }}
             >
-              홈으로 돌아가기
+              홈으로
             </Button>
           </Box>
         </Container>
@@ -167,6 +247,25 @@ const MeetingSummaryPage = () => {
           {/* Header */}
           <motion.div variants={itemVariants}>
             <Box sx={{ mb: 2 }}>
+              {/* Navigation */}
+              <Box sx={{ mb: 2 }}>
+                <Button
+                  variant="text"
+                  startIcon={<ArrowLeft size={18} />}
+                  onClick={() => navigate(-1)}
+                  sx={{
+                    color: theme.palette.text.secondary,
+                    fontWeight: 500,
+                    "&:hover": {
+                      bgcolor: alpha(theme.palette.primary.main, 0.08),
+                      color: theme.palette.primary.main,
+                    },
+                  }}
+                >
+                  이전으로
+                </Button>
+              </Box>
+
               <Box
                 sx={{
                   display: "flex",
@@ -221,22 +320,26 @@ const MeetingSummaryPage = () => {
                     />
                   </Box>
                 </Box>
-                <Box sx={{ display: "flex", gap: 2 }}>
-
-                  <Button
-                    variant="contained"
-                    startIcon={<Home size={20} />}
-                    onClick={() => navigate("/")}
-                    sx={{
-                      bgcolor: theme.palette.primary.main,
-                      "&:hover": {
-                        bgcolor: theme.palette.primary.dark,
-                      },
-                    }}
-                  >
-                    홈으로
-                  </Button>
-                </Box>
+                <Button
+                  variant="outlined"
+                  size="large"
+                  startIcon={<Home size={20} />}
+                  onClick={() => navigate("/")}
+                  sx={{
+                    borderColor: theme.palette.border.primary,
+                    color: theme.palette.text.primary,
+                    px: 3,
+                    py: 1.25,
+                    fontWeight: 600,
+                    fontSize: "0.95rem",
+                    "&:hover": {
+                      borderColor: theme.palette.primary.main,
+                      bgcolor: alpha(theme.palette.primary.main, 0.08),
+                    },
+                  }}
+                >
+                  홈으로
+                </Button>
               </Box>
             </Box>
           </motion.div>
