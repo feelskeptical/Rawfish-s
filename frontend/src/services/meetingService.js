@@ -239,17 +239,21 @@ export const meetingService = {
       // 실제 API 호출 (명세: GET /api/v1/meetings/historys/{meetingId}/report)
       const response = await apiClient.get(`/meetings/historys/${roomId}/report`);
       const data = response.data?.data || response.data;
-      
+
       // API 응답 필드를 컴포넌트가 기대하는 형식으로 변환
       return {
         ...data,
         roomId: roomId,
         title: data.meetingTitle || '알 수 없는 회의',
-        duration: data.meetingDurationMinutes 
+        duration: data.meetingDurationMinutes
           ? `${Math.floor(data.meetingDurationMinutes / 60)}시간 ${data.meetingDurationMinutes % 60}분`.replace('0시간 ', '').replace(' 0분', '')
           : '0분',
         participants: data.participantCount || 0,
-        agendas: data.actionItems || [],
+        // API actionItems에 summary(안건별 요약) 필드 추가
+        agendas: (data.actionItems || []).map(item => ({
+          ...item,
+          summary: item.agendaSummary || '',
+        })),
         // API scripts 필드를 프론트엔드 transcript 형식으로 변환
         transcript: (data.scripts || []).map(script => ({
           speaker: script.nickname || '알 수 없음',
@@ -257,7 +261,7 @@ export const meetingService = {
           time: script.spokenAt || '',
         })),
         // keyDecisions 문자열을 배열로 파싱 (줄바꿈 또는 쉼표 구분)
-        keyDecisions: data.keyDecisions 
+        keyDecisions: data.keyDecisions
           ? data.keyDecisions.split(/[\n,]/).map(s => s.trim()).filter(Boolean)
           : [],
       };
@@ -334,13 +338,13 @@ export const meetingService = {
     try {
       const response = await apiClient.get('/meetings/historys');
       const data = response.data?.data || [];
-      
+
       // API 응답 필드를 컴포넌트가 기대하는 형식으로 변환
       return data.map(meeting => ({
         id: meeting.meetingId,
         title: meeting.title,
         date: meeting.date,
-        duration: meeting.durationMinutes 
+        duration: meeting.durationMinutes
           ? `${Math.floor(meeting.durationMinutes / 60)}시간 ${meeting.durationMinutes % 60}분`.replace('0시간 ', '').replace(' 0분', '')
           : '0분',
         participants: meeting.participantCount || 0,
