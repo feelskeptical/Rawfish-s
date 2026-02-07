@@ -1,6 +1,6 @@
 ﻿/* eslint-disable react-hooks/set-state-in-effect */
 // useMeetingSocket.js
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, useMemo } from "react";
 import { MeetingWsClient } from "../services/meetingWsClient";
 import MeetingWsService, { MEETING_EVENT } from "../services/meetingWsService";
 import { authService } from "../services/authService";
@@ -42,15 +42,7 @@ const mergeSttItems = (prev, incoming) => {
   return merged;
 };
 
-const appendSttItem = (prev, incoming) => {
-  const item = normalizeSttItem(incoming);
-  if (!item) return prev;
-  const key = buildSttKey(item);
-  for (const existing of prev) {
-    if (buildSttKey(existing) === key) return prev;
-  }
-  return [...prev, item];
-};
+// appendSttItem은 sttKeySetRef 기반 O(1) 체크로 대체됨 (hook 내부)
 
 const parseTimerTime = (value) => {
   if (!value) return null;
@@ -120,6 +112,19 @@ export const useMeetingSocket = ({
   const timerOffsetRef = useRef(0);
   const timerEventIdRef = useRef(0);
   const offAgendaEventIdRef = useRef(0);
+
+  // STT 성능 최적화: Set 기반 O(1) 중복 체크 + 배칭
+  const sttKeySetRef = useRef(new Set());
+  const sttBufferRef = useRef([]);
+  const sttFlushTimerRef = useRef(null);
+
+  const flushSttBuffer = useCallback(() => {
+    sttFlushTimerRef.current = null;
+    if (sttBufferRef.current.length === 0) return;
+    const batch = sttBufferRef.current;
+    sttBufferRef.current = [];
+    setSttItems((prev) => [...prev, ...batch]);
+  }, []);
 
   const applyTimerEvent = useCallback((timerMessage) => {
     const eventType = timerMessage?.eventType ?? null;
@@ -342,8 +347,31 @@ export const useMeetingSocket = ({
       meetingId,
       onQueue: setQueueUsers,
       onAgendas: setAgendas,
-      onSttLive: (item) => setSttItems((prev) => appendSttItem(prev, item)),
-      onSttSync: (items) => setSttItems((prev) => mergeSttItems(prev, items)),
+      onSttLive: (item) => {
+        const normalized = normalizeSttItem(item);
+        if (!normalized) return;
+        const key = buildSttKey(normalized);
+        if (sttKeySetRef.current.has(key)) return;
+        sttKeySetRef.current.add(key);
+        sttBufferRef.current.push(normalized);
+        if (!sttFlushTimerRef.current) {
+          sttFlushTimerRef.current = setTimeout(flushSttBuffer, 150);
+        }
+      },
+      onSttSync: (items) => {
+        // sync 시 버퍼 즉시 플러시
+        if (sttFlushTimerRef.current) {
+          clearTimeout(sttFlushTimerRef.current);
+          sttFlushTimerRef.current = null;
+        }
+        const buffered = sttBufferRef.current;
+        sttBufferRef.current = [];
+        setSttItems((prev) => {
+          const merged = mergeSttItems([...prev, ...buffered], items);
+          sttKeySetRef.current = new Set(merged.map(buildSttKey));
+          return merged;
+        });
+      },
       onTimer: applyTimerEvent,
       onMeetingInfo: (info) => setMeetingInfo(info),
       onOffAgenda: (payload) => {
@@ -357,12 +385,18 @@ export const useMeetingSocket = ({
       onErrorMessage: (err) => setError(err),
       onMeetingEnd,
     });
-  }, [meetingId, onMeetingEnd, applyTimerEvent]);
+  }, [meetingId, onMeetingEnd, applyTimerEvent, flushSttBuffer]);
 
   useEffect(() => {
     if (lastMeetingIdRef.current === meetingId) return;
     lastMeetingIdRef.current = meetingId;
     sttSyncRequestedRef.current = false;
+    sttKeySetRef.current.clear();
+    sttBufferRef.current = [];
+    if (sttFlushTimerRef.current) {
+      clearTimeout(sttFlushTimerRef.current);
+      sttFlushTimerRef.current = null;
+    }
     setSttItems([]);
     setMeetingInfo(null);
     timerEventIdRef.current = 0;

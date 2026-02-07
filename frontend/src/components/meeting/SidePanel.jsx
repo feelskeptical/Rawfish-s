@@ -1,4 +1,5 @@
-import React, { useCallback, useEffect, useRef } from "react";
+import React, { useCallback, useEffect, useRef, useState, useMemo } from "react";
+import { List, useDynamicRowHeight } from "react-window";
 import {
   Box,
   Stack,
@@ -69,7 +70,7 @@ const SidePanel = ({
     return (
       <>
         {activeTab === "transcript" && (
-          <TranscriptTab transcript={transcript} hideTitle={hideTitle} />
+          <TranscriptTab transcript={transcript} hideTitle={hideTitle} embedded />
         )}
         {activeTab === "queue" && (
           <QueueTab speakQueue={speakQueue} hideTitle={hideTitle} />
@@ -259,10 +260,10 @@ const SidePanel = ({
 
       <Box
         ref={scrollRef}
-        onScroll={updateAutoScrollState}
+        onScroll={activeTab !== "transcript" ? updateAutoScrollState : undefined}
         sx={{
           flex: 1,
-          overflow: "auto",
+          overflow: activeTab === "transcript" ? "hidden" : "auto",
           "&::-webkit-scrollbar": {
             width: "6px",
           },
@@ -351,107 +352,245 @@ const TabIcon = ({ icon, label, isActive, onClick, badge, theme }) => (
   </Tooltip>
 );
 
-const TranscriptTab = ({ transcript, hideTitle = false }) => {
-  const theme = useTheme();
-  return (
-    <Box sx={{ p: 2 }}>
-      {!hideTitle && (
-        <Stack
-          direction="row"
-          justifyContent="space-between"
-          alignItems="center"
-          mb={2}
-        >
-          <Typography
-            sx={{ fontSize: "15px", fontWeight: 600, color: "white" }}
-          >
-            실시간 스크립트
-          </Typography>
-          <Box
-            sx={{
-              px: 1.5,
-              py: 0.5,
-              bgcolor: alpha(theme.palette.error.main, 0.1),
-              border: `1px solid ${alpha(theme.palette.error.main, 0.3)}`,
-              borderRadius: "12px",
-              display: "flex",
-              alignItems: "center",
-              gap: 0.75,
-            }}
-          >
-            <Box
-              sx={{
-                width: 6,
-                height: 6,
-                borderRadius: "50%",
-                bgcolor: theme.palette.error.main,
-                animation: "pulse 2s ease-in-out infinite",
-                "@keyframes pulse": {
-                  "0%, 100%": { opacity: 1 },
-                  "50%": { opacity: 0.3 },
-                },
-              }}
-            />
-            <Typography
-              sx={{
-                fontSize: "11px",
-                fontWeight: 700,
-                color: theme.palette.error.main,
-              }}
-            >
-              LIVE
-            </Typography>
-          </Box>
-        </Stack>
-      )}
+// 가상화 리스트의 개별 행 렌더러 (react-window v2 rowComponent)
+const TranscriptRow = React.memo(({ index, style, items, theme, ariaAttributes }) => {
+  const item = items[index];
+  if (!item) return null;
 
-      <Stack spacing={2}>
-        {transcript.map((item, index) => (
-          <Box
-            key={index}
+  return (
+    <div style={{ ...style, padding: "0 16px 16px" }} {...ariaAttributes}>
+      <Box
+        sx={{
+          p: 1.5,
+          bgcolor: item.isPartial
+            ? alpha(theme.palette.primary.main, 0.05)
+            : "rgba(30, 41, 59, 0.3)",
+          borderLeft: item.isPartial
+            ? `3px solid ${theme.palette.primary.main}`
+            : "none",
+          borderRadius: "8px",
+        }}
+      >
+        <Stack direction="row" justifyContent="space-between" mb={0.75}>
+          <Typography
             sx={{
-              p: 1.5,
-              bgcolor: item.isPartial
-                ? alpha(theme.palette.primary.main, 0.05)
-                : "rgba(30, 41, 59, 0.3)",
-              borderLeft: item.isPartial
-                ? `3px solid ${theme.palette.primary.main}`
-                : "none",
-              borderRadius: "8px",
+              fontSize: "13px",
+              fontWeight: 600,
+              color: theme.palette.primary.main,
             }}
           >
-            <Stack direction="row" justifyContent="space-between" mb={0.75}>
-              <Typography
-                sx={{
-                  fontSize: "13px",
-                  fontWeight: 600,
-                  color: theme.palette.primary.main,
-                }}
-              >
-                {item.speaker}
-              </Typography>
-              <Typography
-                sx={{ fontSize: "11px", color: theme.palette.text.hint }}
-              >
-                {item.timestamp}
-              </Typography>
-            </Stack>
-            <Typography
-              sx={{
-                fontSize: "13px",
-                lineHeight: 1.6,
-                color: item.isPartial ? theme.palette.text.disabled : "#e5e7eb",
-                fontStyle: item.isPartial ? "italic" : "normal",
-              }}
-            >
-              {item.text}
-            </Typography>
-          </Box>
-        ))}
-      </Stack>
+            {item.speaker}
+          </Typography>
+          <Typography
+            sx={{ fontSize: "11px", color: theme.palette.text.hint }}
+          >
+            {item.timestamp}
+          </Typography>
+        </Stack>
+        <Typography
+          sx={{
+            fontSize: "13px",
+            lineHeight: 1.6,
+            color: item.isPartial ? theme.palette.text.disabled : "#e5e7eb",
+            fontStyle: item.isPartial ? "italic" : "normal",
+          }}
+        >
+          {item.text}
+        </Typography>
+      </Box>
+    </div>
+  );
+});
+
+// 비가상화 개별 항목 (embedded 모드용)
+const TranscriptItemSimple = React.memo(({ item, theme }) => (
+  <Box
+    sx={{
+      p: 1.5,
+      bgcolor: item.isPartial
+        ? alpha(theme.palette.primary.main, 0.05)
+        : "rgba(30, 41, 59, 0.3)",
+      borderLeft: item.isPartial
+        ? `3px solid ${theme.palette.primary.main}`
+        : "none",
+      borderRadius: "8px",
+    }}
+  >
+    <Stack direction="row" justifyContent="space-between" mb={0.75}>
+      <Typography
+        sx={{
+          fontSize: "13px",
+          fontWeight: 600,
+          color: theme.palette.primary.main,
+        }}
+      >
+        {item.speaker}
+      </Typography>
+      <Typography
+        sx={{ fontSize: "11px", color: theme.palette.text.hint }}
+      >
+        {item.timestamp}
+      </Typography>
+    </Stack>
+    <Typography
+      sx={{
+        fontSize: "13px",
+        lineHeight: 1.6,
+        color: item.isPartial ? theme.palette.text.disabled : "#e5e7eb",
+        fontStyle: item.isPartial ? "italic" : "normal",
+      }}
+    >
+      {item.text}
+    </Typography>
+  </Box>
+));
+
+// 타이틀 헤더 (LIVE 뱃지 포함)
+const TranscriptHeader = React.memo(({ theme }) => (
+  <Stack
+    direction="row"
+    justifyContent="space-between"
+    alignItems="center"
+    sx={{ px: 2, pt: 2, pb: 1 }}
+  >
+    <Typography
+      sx={{ fontSize: "15px", fontWeight: 600, color: "white" }}
+    >
+      실시간 스크립트
+    </Typography>
+    <Box
+      sx={{
+        px: 1.5,
+        py: 0.5,
+        bgcolor: alpha(theme.palette.error.main, 0.1),
+        border: `1px solid ${alpha(theme.palette.error.main, 0.3)}`,
+        borderRadius: "12px",
+        display: "flex",
+        alignItems: "center",
+        gap: 0.75,
+      }}
+    >
+      <Box
+        sx={{
+          width: 6,
+          height: 6,
+          borderRadius: "50%",
+          bgcolor: theme.palette.error.main,
+          animation: "pulse 2s ease-in-out infinite",
+          "@keyframes pulse": {
+            "0%, 100%": { opacity: 1 },
+            "50%": { opacity: 0.3 },
+          },
+        }}
+      />
+      <Typography
+        sx={{
+          fontSize: "11px",
+          fontWeight: 700,
+          color: theme.palette.error.main,
+        }}
+      >
+        LIVE
+      </Typography>
+    </Box>
+  </Stack>
+));
+
+const TranscriptTab = React.memo(({ transcript, hideTitle = false, embedded = false }) => {
+  const theme = useTheme();
+  const listRef = useRef(null);
+  const autoScrollRef = useRef(true);
+  const prevLengthRef = useRef(0);
+
+  // 동적 행 높이 측정 (ResizeObserver로 실제 DOM 높이 자동 감지)
+  const rowHeight = useDynamicRowHeight({
+    defaultRowHeight: 90,
+    key: `transcript-${transcript.length}`,
+  });
+
+  // 새 아이템 추가 시 자동 스크롤
+  useEffect(() => {
+    if (
+      transcript.length > prevLengthRef.current &&
+      autoScrollRef.current &&
+      listRef.current
+    ) {
+      requestAnimationFrame(() => {
+        listRef.current?.scrollToRow({
+          align: "end",
+          index: transcript.length - 1,
+        });
+      });
+    }
+    prevLengthRef.current = transcript.length;
+  }, [transcript.length]);
+
+  // 마지막 아이템 가시성으로 자동 스크롤 토글
+  const handleRowsRendered = useCallback(
+    (visible) => {
+      autoScrollRef.current = visible.stopIndex >= transcript.length - 2;
+    },
+    [transcript.length],
+  );
+
+  // 임베디드 모드: 가상화 없이 React.memo만 적용
+  if (embedded) {
+    return (
+      <Box sx={{ p: 2 }}>
+        {!hideTitle && <TranscriptHeader theme={theme} />}
+        <Stack spacing={2}>
+          {transcript.map((item, index) => (
+            <TranscriptItemSimple
+              key={item.id || index}
+              item={item}
+              theme={theme}
+            />
+          ))}
+        </Stack>
+      </Box>
+    );
+  }
+
+  // 가상화 모드
+  return (
+    <Box
+      sx={{
+        height: "100%",
+        display: "flex",
+        flexDirection: "column",
+        overflow: "hidden",
+      }}
+    >
+      {!hideTitle && <TranscriptHeader theme={theme} />}
+      <Box
+        sx={{
+          flex: 1,
+          minHeight: 0,
+          "& > [role='list']": {
+            "&::-webkit-scrollbar": { width: "6px" },
+            "&::-webkit-scrollbar-track": { background: "transparent" },
+            "&::-webkit-scrollbar-thumb": {
+              background: "#374151",
+              borderRadius: "3px",
+            },
+          },
+        }}
+      >
+        {transcript.length > 0 && (
+          <List
+            listRef={listRef}
+            rowCount={transcript.length}
+            rowHeight={rowHeight}
+            rowComponent={TranscriptRow}
+            rowProps={{ items: transcript, theme }}
+            onRowsRendered={handleRowsRendered}
+            overscanCount={5}
+          />
+        )}
+      </Box>
     </Box>
   );
-};
+});
 
 const QueueTab = ({ speakQueue, hideTitle = false }) => {
   const theme = useTheme();
