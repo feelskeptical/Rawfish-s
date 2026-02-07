@@ -423,15 +423,20 @@ class STTStreamPublisher:
             logger.debug("[DIAG] emit_final_if_new: no chunks to emit | speaker=%s delta=%s tail=%s", speaker, delta[:30] if delta else "", tail[:30] if tail else "")
             return
 
-        # relativeTime: end_cs(centiseconds)를 초 단위로 변환
-        # end_cs 사용 이유: start_cs는 세그먼트 시작점으로 고정되지만,
-        # end_cs는 각 발화의 실제 종료 시점을 나타냄
-        relative_time_sec = round(end_cs / 100, 2)
+        # relativeTime: chunk별로 start_cs~end_cs 구간을 균등 분배 (정수, 백엔드 호환)
+        total_chunks = len(emit_chunks)
+        time_range = end_cs - start_cs
 
-        for chunk in emit_chunks:
-            # Deduplicate only within the same segment/timing context.
-            # Global text-level dedupe (speaker+chunk) can suppress valid later utterances.
-            chunk_key = (str(speaker), int(start_cs), int(end_cs), chunk)
+        for i, chunk in enumerate(emit_chunks):
+            # 여러 chunk면 시간 구간을 균등 분배, 단일이면 end_cs 사용
+            if total_chunks > 1 and time_range > 0:
+                chunk_end_cs = start_cs + time_range * (i + 1) // total_chunks
+            else:
+                chunk_end_cs = end_cs
+            chunk_relative_time = chunk_end_cs // 100
+
+            # Dedup: end_cs 제외하여 Whisper 반복(할루시네이션) 패턴 차단
+            chunk_key = (str(speaker), int(start_cs), chunk)
             if chunk_key in self._emitted_chunks:
                 logger.debug("Skipping duplicate chunk: speaker=%s, chunk=%s...", speaker, chunk[:30])
                 continue
@@ -448,11 +453,11 @@ class STTStreamPublisher:
                         {
                             "userId": str(speaker),
                             "stt": chunk,
-                            "relativeTime": str(relative_time_sec),
+                            "relativeTime": str(chunk_relative_time),
                             "event": "final",
                             "meeting_id": self.meeting_id,
                             "start_cs": str(start_cs),
-                            "end_cs": str(end_cs),
+                            "end_cs": str(chunk_end_cs),
                             "status": status,
                             "ts": str(int(now)),
                         },
