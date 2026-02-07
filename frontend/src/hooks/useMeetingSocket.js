@@ -142,7 +142,7 @@ export const useMeetingSocket = ({
       const active =
         typeof payloadActive === "boolean"
           ? payloadActive
-          : eventType === MEETING_EVENT.TIMER_END
+          : eventType === MEETING_EVENT.TIMER_END || eventType === MEETING_EVENT.TIMER_STOP
             ? false
             : eventType === MEETING_EVENT.TIMER_START
               ? true
@@ -163,22 +163,12 @@ export const useMeetingSocket = ({
         : 0;
 
       timerEventIdRef.current += 1;
-      // 0초 도달 시 자동으로 TIMER_END로 변환하지 않음
-      // TIMER_END는 호스트가 X 버튼으로 종료할 때만 발생
-      // 0초가 되면 active=false, remainingSeconds=0이 되고, UI에서 펼침 처리
-      const isTimerExpired =
-        active &&
-        effectiveDurationSeconds > 0 &&
-        nextServerStartAtMs != null &&
-        remainingSeconds === 0;
-      const nextActive = isTimerExpired ? false : active;
-      // eventType은 원래대로 유지 (TIMER_END로 변환하지 않음)
       return {
         eventType: eventType,
         eventId: timerEventIdRef.current,
-        active: nextActive,
+        active,
         durationSeconds: effectiveDurationSeconds,
-        remainingSeconds: isTimerExpired ? 0 : remainingSeconds,
+        remainingSeconds,
         serverNow: nextServerNowMs,
         serverStartAt: nextServerStartAtMs,
       };
@@ -502,6 +492,10 @@ export const useMeetingSocket = ({
       });
       setTimerState((prev) => {
         if (prev.remainingSeconds === remainingSeconds) return prev;
+        // 0초 도달 시 active도 false로 전환 (자동 펼침 등 후속 처리용)
+        if (remainingSeconds === 0) {
+          return { ...prev, remainingSeconds: 0, active: false };
+        }
         return { ...prev, remainingSeconds };
       });
     };
@@ -580,9 +574,9 @@ export const useMeetingSocket = ({
     return serviceRef.current?.timerSync?.();
   }, [enabled]);
 
-  const timerEnd = useCallback(() => {
+  const timerStop = useCallback(() => {
     if (!enabled) return false;
-    return serviceRef.current?.timerEnd?.();
+    return serviceRef.current?.timerStop?.();
   }, [enabled]);
 
   const endMeeting = useCallback(() => {
@@ -621,7 +615,7 @@ export const useMeetingSocket = ({
     meetingInfoSync,
     timerStart,
     timerSync,
-    timerEnd,
+    timerStop,
     endMeeting,
   };
 };
