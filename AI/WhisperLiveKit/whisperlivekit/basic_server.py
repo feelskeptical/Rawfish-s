@@ -3,11 +3,12 @@ import logging
 import json
 import base64
 import time
+import copy
 import numpy as np
 import collections
 import os
 from contextlib import asynccontextmanager
-from typing import Dict, Optional
+from typing import Dict, Optional, Tuple
 
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
@@ -128,6 +129,7 @@ class RedisManager:
 
 # 전역 Redis 매니저
 redis_manager = RedisManager()
+ROOM_IDLE_GRACE_SEC = 180.0
 
 
 # ============================================================
@@ -137,6 +139,7 @@ class MappingPublisher(STTStreamPublisher):
     def __init__(self, redis_client, meeting_id, room_ref):
         super().__init__(redis_client, meeting_id, "unknown", maxlen=20000)
         self.room_ref = room_ref
+        self._speaker_cache_max = 5000
 
     async def publish(self, response):
         if hasattr(response, "lines") and response.lines:
@@ -151,20 +154,28 @@ class MappingPublisher(STTStreamPublisher):
 
                 start = getattr(seg, "start", 0.0)
                 end = getattr(seg, "end", 0.0)
+                seg_start_cs = int(round(float(start) * 100))
 
                 # 화자 감지 (내부 시간 기준)
-                user_id = self.room_ref.get_speaker_at(start, end, pad_sec=0.5, fallback_sec=2.0)
+                user_id = self.room_ref.seg_speaker_cache.get(seg_start_cs)
+                if user_id is None:
+                    user_id = self.room_ref.get_speaker_at(start, end, pad_sec=0.5, fallback_sec=2.0)
+                    if user_id is not None:
+                        self.room_ref.seg_speaker_cache[seg_start_cs] = user_id
+                        while len(self.room_ref.seg_speaker_cache) > self._speaker_cache_max:
+                            self.room_ref.seg_speaker_cache.pop(next(iter(self.room_ref.seg_speaker_cache)))
 
                 # ai-jun_debug 브랜치 개선: unknown 대신 None이면 건너뜀
                 if user_id is None:
                     continue
 
-                seg.speaker = str(user_id)
+                mapped_seg = copy.copy(seg)
+                mapped_seg.speaker = str(user_id)
 
                 # relativeTime 적용 (회의 시작 기준 시간으로 변환)
-                seg.start = start + base_time
-                seg.end = end + base_time
-                mapped_lines.append(seg)
+                mapped_seg.start = start + base_time
+                mapped_seg.end = end + base_time
+                mapped_lines.append(mapped_seg)
 
             response.lines = mapped_lines
             try:
@@ -203,9 +214,11 @@ class MeetingRoom:
         self.is_active = True
         self.mixer_task = None
         self.process_task = None
+        self.idle_close_task: Optional[asyncio.Task] = None
 
-        # ai-hyebin2 브랜치 개선: seg_speaker_cache 추가
-        self.seg_speaker_cache = {}  # key: (start_cs, end_cs) -> speaker_id
+        # segment start_cs -> stable speaker_id
+        self.seg_speaker_cache = {}
+        self._base_time_rebase_threshold_sec = 3.0
 
     async def start(self):
         generator = await self.processor.create_tasks()
@@ -381,15 +394,54 @@ class MeetingRoom:
 
         return None
 
+    def sync_base_relative_time(self, incoming_relative_time: float) -> Tuple[bool, float]:
+        """
+        Align absolute meeting timeline with current internal stream time.
+        Returns (updated, drift_sec).
+        """
+        target_base = float(incoming_relative_time) - float(self.current_stream_time)
+        if self.base_relative_time is None:
+            self.base_relative_time = target_base
+            return True, 0.0
+
+        drift = target_base - float(self.base_relative_time)
+        if abs(drift) >= self._base_time_rebase_threshold_sec:
+            self.base_relative_time = target_base
+            return True, drift
+        return False, drift
+
     async def stop(self):
         self.is_active = False
         if self.mixer_task:
             self.mixer_task.cancel()
-        if self.process_task:
-            self.process_task.cancel()
+            try:
+                await self.mixer_task
+            except asyncio.CancelledError:
+                pass
+            except Exception:
+                pass
         for speaker_id in list(self.decoders.keys()):
             await self.stop_decoder(speaker_id)
         await self.processor.cleanup()
+        if self.process_task and not self.process_task.done():
+            try:
+                await asyncio.wait_for(self.process_task, timeout=1.0)
+            except asyncio.TimeoutError:
+                self.process_task.cancel()
+                try:
+                    await self.process_task
+                except Exception:
+                    pass
+            except asyncio.CancelledError:
+                pass
+            except Exception:
+                pass
+        if self.publisher and hasattr(self.publisher, "flush_on_close"):
+            try:
+                await self.publisher.flush_on_close()
+            except Exception as e:
+                logger.warning("Failed to flush publisher on room stop (%s): %s", self.meeting_id, e)
+        self.seg_speaker_cache.clear()
         logger.info("Room %s stopped", self.meeting_id)
 
 
@@ -398,6 +450,35 @@ class MeetingRoom:
 # ============================================================
 rooms_lock = asyncio.Lock()
 active_rooms: Dict[str, MeetingRoom] = {}
+
+
+async def schedule_room_cleanup(meeting_id: str, delay_sec: float):
+    await asyncio.sleep(delay_sec)
+    async with rooms_lock:
+        room = active_rooms.get(meeting_id)
+        if room is None or room.websockets:
+            return
+
+        is_meeting_active = False
+        try:
+            if redis_manager.client and redis_manager.is_connected:
+                is_meeting_active = await redis_manager.client.sismember("meeting:active", meeting_id)
+        except Exception as e:
+            logger.warning("Failed to check meeting:active status during delayed cleanup: %s", e)
+
+        if is_meeting_active:
+            logger.info(
+                "Delayed cleanup skipped: meeting %s is still active and has no WebSockets",
+                meeting_id,
+            )
+            room.idle_close_task = None
+            return
+
+        await room.stop()
+        if meeting_id in active_rooms:
+            del active_rooms[meeting_id]
+            logger.info("Removed room for meeting after idle grace: %s", meeting_id)
+        room.idle_close_task = None
 
 
 # ============================================================
@@ -515,6 +596,9 @@ async def websocket_endpoint(websocket: WebSocket):
             room = active_rooms[meeting_id]
 
     room.websockets.add(websocket)
+    if room.idle_close_task and not room.idle_close_task.done():
+        room.idle_close_task.cancel()
+        room.idle_close_task = None
 
     # Ping/Pong 태스크 시작 (#2 이슈 수정)
     ping_task = asyncio.create_task(ping_pong_handler(websocket, timeout=30))
@@ -546,16 +630,36 @@ async def websocket_endpoint(websocket: WebSocket):
 
                     if "audio" in js:
                         data = base64.b64decode(js["audio"])
-                        relative_time = js.get("relativeTime", 0)
+                        relative_time = js.get("relativeTime")
                     if js.get("isPcm"):
                         is_pcm_mode = True
                 except Exception:
                     pass
 
             # relativeTime 설정 (첫 청크 기준)
-            if relative_time is not None and room.base_relative_time is None:
-                room.base_relative_time = float(relative_time)
-                logger.info("Base relativeTime set to %.2f for meeting %s", room.base_relative_time, meeting_id)
+            if relative_time is not None:
+                try:
+                    updated, drift = room.sync_base_relative_time(float(relative_time))
+                    if updated:
+                        if abs(drift) < 0.01:
+                            logger.info(
+                                "Base relativeTime synced to %.2f (stream=%.2f, ws=%.2f) for meeting %s",
+                                room.base_relative_time,
+                                room.current_stream_time,
+                                float(relative_time),
+                                meeting_id,
+                            )
+                        else:
+                            logger.warning(
+                                "Base relativeTime rebased by %.2fs -> %.2f (stream=%.2f, ws=%.2f) for meeting %s",
+                                drift,
+                                room.base_relative_time,
+                                room.current_stream_time,
+                                float(relative_time),
+                                meeting_id,
+                            )
+                except (TypeError, ValueError):
+                    pass
 
             if data:
                 chunk_count += 1
@@ -617,10 +721,16 @@ async def websocket_endpoint(websocket: WebSocket):
                     logger.info("All WebSockets disconnected but meeting %s is still active, keeping room", meeting_id)
                 else:
                     # 회의 종료됨 - room 정리
-                    await room.stop()
-                    if meeting_id in active_rooms:
-                        del active_rooms[meeting_id]
-                        logger.info("Removed room for meeting: %s", meeting_id)
+                    if room.idle_close_task and not room.idle_close_task.done():
+                        room.idle_close_task.cancel()
+                    room.idle_close_task = asyncio.create_task(
+                        schedule_room_cleanup(meeting_id, ROOM_IDLE_GRACE_SEC)
+                    )
+                    logger.info(
+                        "All WebSockets disconnected for meeting %s. Scheduling cleanup in %.0fs",
+                        meeting_id,
+                        ROOM_IDLE_GRACE_SEC,
+                    )
 
 
 def main():

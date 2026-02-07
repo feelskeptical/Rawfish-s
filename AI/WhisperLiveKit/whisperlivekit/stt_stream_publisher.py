@@ -378,46 +378,41 @@ class STTStreamPublisher:
         chunks, tail = self._split_into_sentence_chunks(merged, max_sentences=2, max_chars=240)
         self._tail_buf[key] = tail  # 미완성 꼬리는 저장
 
-        # Silence/debounce 기준이면 문장부호 없어도 tail을 강제 저장
-        if force_flush_tail and tail:
-            chunks.append(tail)
-            self._tail_buf[key] = ""
+        # Emit completed chunks first; flush the remaining tail only when requested.
+        emit_chunks = list(chunks)
+        if force_flush_tail and self._tail_buf.get(key):
+            tail_chunk = self._tail_buf.pop(key).strip()
+            if tail_chunk:
+                emit_chunks.append(tail_chunk)
 
-        # ✅ chunk가 없으면(아직 문장 끝 안 남) 저장만 하고 끝
-        if not chunks:
+        if not emit_chunks:
             return
 
-        # ✅ chunk마다 XADD (여러 엔트리로 쌓임)
-        for chunk in chunks:
-            # 중복 체크: 이미 저장한 chunk인지 확인
-            chunk_key = (str(speaker), chunk)
+        # relativeTime: end_cs(centiseconds)를 초 단위로 변환
+        # end_cs 사용 이유: start_cs는 세그먼트 시작점으로 고정되지만,
+        # end_cs는 각 발화의 실제 종료 시점을 나타냄
+        relative_time_sec = end_cs // 100
+
+        for chunk in emit_chunks:
+            # Deduplicate only within the same segment/timing context.
+            # Global text-level dedupe (speaker+chunk) can suppress valid later utterances.
+            chunk_key = (str(speaker), int(start_cs), int(end_cs), chunk)
             if chunk_key in self._emitted_chunks:
                 logger.debug("Skipping duplicate chunk: speaker=%s, chunk=%s...", speaker, chunk[:30])
                 continue
 
-            # 중복 아니면 저장하고 추적에 추가
             self._emitted_chunks.add(chunk_key)
-            
-            # 메모리 누수 방지: _emitted_chunks 크기 제한 (FIFO 방식으로 오래된 것 제거)
             if len(self._emitted_chunks) > self.max_emitted_chunks:
-                # set에서 임의의 요소 제거 (오래된 것부터 제거되지 않지만, 메모리 제한 목적으로는 충분)
                 for _ in range(len(self._emitted_chunks) - self.max_emitted_chunks):
                     self._emitted_chunks.pop()
-
-            # relativeTime: end_cs(centiseconds)를 초 단위로 변환
-            # end_cs 사용 이유: start_cs는 세그먼트 시작점으로 고정되지만,
-            # end_cs는 각 발화의 실제 종료 시점을 나타냄
-            relative_time_sec = end_cs // 100
 
             try:
                 await self.redis.xadd(
                     self.final_stream_key,
                     {
-                        # 백엔드에서 사용하는 필드
                         "userId": str(speaker),
                         "stt": chunk,
                         "relativeTime": str(relative_time_sec),
-                        # 디버깅/체크용 필드
                         "event": "final",
                         "meeting_id": self.meeting_id,
                         "start_cs": str(start_cs),
@@ -434,7 +429,6 @@ class STTStreamPublisher:
                     speaker,
                     repr(e),
                 )
-                # Redis 실패해도 계속 진행 (다음 chunk 시도)
 
 
         # # hash에는 최신 스냅샷(full) 유지 (원하면 delta로 바꿔도 됨)
@@ -451,4 +445,3 @@ class STTStreamPublisher:
         #     ensure_ascii=False,
         # )
         # await self.redis.hset(self.final_latest_key, field, value)
-
