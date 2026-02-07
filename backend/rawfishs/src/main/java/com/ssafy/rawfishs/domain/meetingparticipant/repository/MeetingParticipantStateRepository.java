@@ -38,7 +38,11 @@ public class MeetingParticipantStateRepository {
 
     public Long getUserCurrentMeetingId(Long userId) {
         String userCurrentMeetingKey = getUserCurrentMeetingKey(userId);
-        return Long.valueOf((redisOperator.get(userCurrentMeetingKey)).toString());
+        Object value = redisOperator.get(userCurrentMeetingKey);
+        if (value == null) {
+            return null;
+        }
+        return Long.valueOf(value.toString());
     }
 
     // 특정 유저에 대응하는 특정 미팅이 있는지
