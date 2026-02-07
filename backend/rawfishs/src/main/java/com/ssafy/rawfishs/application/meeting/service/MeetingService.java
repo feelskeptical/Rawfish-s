@@ -184,7 +184,8 @@ public class MeetingService {
                         agenda.getTitle(),
                         agenda.getSortOrder(),
                         agenda.getEstimatedMinutes(),
-                        agenda.getActionItem()
+                        agenda.getActionItem(),
+                        agenda.getSummary()
                 ))
                 .toList();
         List<SttMessagesDto.SttMessageDto> scripts = loadScripts(meeting.getScriptUrl());

@@ -158,9 +158,18 @@ public class MeetingEndService {
                 agendaMap.put(agenda.getId(), agenda);
             }
 
+            if (response.agendaSummaries() != null) {
+                for (MeetingReportDto.AiAgendaSummary item : response.agendaSummaries()) {
+                    Agenda agenda = agendaMap.get(item.agendaKey());
+                    if (agenda != null) {
+                        agenda.updateSummary(item.summary());
+                    }
+                }
+            }
+
             if (response.actionItems() != null) {
                 for (MeetingReportDto.AiActionItem item : response.actionItems()) {
-                    Agenda agenda = agendaMap.get(item.agendaId());
+                    Agenda agenda = agendaMap.get(item.agendaKey());
                     if (agenda != null) {
                         agenda.updateActionItem(item.actionItem());
                     }
