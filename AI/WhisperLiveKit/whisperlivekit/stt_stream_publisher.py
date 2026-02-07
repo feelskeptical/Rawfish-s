@@ -59,6 +59,9 @@ class STTStreamPublisher:
         # 시간 단조 증가: Redis에 쓰는 relativeTime이 절대 역전되지 않도록
         self._last_emitted_relative_time: int = 0
 
+        # per-speaker 누적 emit 텍스트: 크로스 세그먼트 텍스트 중복 제거
+        self._speaker_emitted_text: Dict[str, str] = {}
+
         # (speaker, start_cs) -> last log timestamp (rate limit)
         self._last_log_ts: Dict[Tuple[int, int], float] = {}
         self.log_throttle_sec: float = 1.0
@@ -354,6 +357,7 @@ class STTStreamPublisher:
         self._tail_buf.clear()
         self._emitted_chunks.clear()
         self._cross_segment_dedup.clear()
+        self._speaker_emitted_text.clear()
         self._last_log_ts.clear()
         self._finalized_frontier_cs = 0
         self._last_emitted_relative_time = 0
@@ -414,11 +418,30 @@ class STTStreamPublisher:
         if prev_final is not None and prev_end == end_cs and prev_text == text:
             return
 
-        # (2) "증분(delta)"만 추출
-        if prev_text and text.startswith(prev_text):
-            delta = text[len(prev_text):].strip()
+        # (2) "증분(delta)"만 추출 — per-segment + per-speaker 두 단계
+        speaker_str = str(speaker)
+        prev_speaker_text = self._speaker_emitted_text.get(speaker_str, "")
+
+        # 더 긴 쪽을 effective prefix로 사용 (per-speaker가 크로스 세그먼트 중복 잡음)
+        effective_prev = prev_text
+        if prev_speaker_text and text.startswith(prev_speaker_text) and len(prev_speaker_text) > len(prev_text or ""):
+            effective_prev = prev_speaker_text
+
+        if effective_prev and text.startswith(effective_prev):
+            delta = text[len(effective_prev):].strip()
+        elif effective_prev:
+            # 부분 중복: effective_prev의 끝부분이 text의 시작과 겹치는지 확인
+            best_overlap = 0
+            max_check = min(len(effective_prev), len(text))
+            for ol in range(max_check, 4, -1):
+                if text.startswith(effective_prev[-ol:]):
+                    best_overlap = ol
+                    break
+            if best_overlap > 0:
+                delta = text[best_overlap:].strip()
+            else:
+                delta = text.strip()
         else:
-            # prefix가 아니면(중간 수정/리셋 등) 안전하게 전체를 새 엔트리로 남김
             delta = text.strip()
 
         if not delta:
@@ -432,7 +455,7 @@ class STTStreamPublisher:
         tail_prev = (self._tail_buf.get(key) or "").strip()
         merged = (tail_prev + " " + delta).strip() if tail_prev else delta.strip()
 
-        chunks, tail = self._split_into_sentence_chunks(merged, max_sentences=2, max_chars=240)
+        chunks, tail = self._split_into_sentence_chunks(merged)
         self._tail_buf[key] = tail  # 미완성 꼬리는 저장
 
         # Emit completed chunks first; flush the remaining tail only when requested.
@@ -480,6 +503,11 @@ class STTStreamPublisher:
                 )
                 continue
 
+            # UTF-8 깨진 문자(U+FFFD) 제거 — 한글 3바이트 토큰 경계 깨짐 방지
+            chunk = chunk.replace("\ufffd", "").strip()
+            if not chunk:
+                continue
+
             self._emitted_chunks[chunk_key] = True
             while len(self._emitted_chunks) > self.max_emitted_chunks:
                 self._emitted_chunks.popitem(last=False)
@@ -510,6 +538,8 @@ class STTStreamPublisher:
                     # frontier 업데이트 (후보정 차단 + 시간 단조 증가)
                     self._finalized_frontier_cs = max(self._finalized_frontier_cs, chunk_end_cs)
                     self._last_emitted_relative_time = max(self._last_emitted_relative_time, chunk_relative_time)
+                    # per-speaker 누적 텍스트 업데이트 (크로스 세그먼트 delta 추출용)
+                    self._speaker_emitted_text[speaker_str] = text
                     logger.info(
                         "[DIAG] xadd OK | key=%s | speaker=%s | relTime=%d | chunk=%s",
                         self.final_stream_key, speaker, chunk_relative_time, chunk[:40]
