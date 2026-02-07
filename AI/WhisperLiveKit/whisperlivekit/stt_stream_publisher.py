@@ -23,7 +23,7 @@ class STTStreamPublisher:
     4) Redis Hash   : final 전용 최신 스냅샷
     """
 
-    def __init__(self, redis_client, meeting_id: str, speaker_id: str, maxlen: int = 20000, finalize_after_sec: float = 0.5, auto_tick_interval: float = 0.3, max_emitted_chunks: int = 10000):
+    def __init__(self, redis_client, meeting_id: str, speaker_id: str, maxlen: int = 20000, finalize_after_sec: float = 5.0, auto_tick_interval: float = 0.3, max_emitted_chunks: int = 10000):
         # redis_client가 RedisManager일 경우 property로 최신 client 조회
         self._redis_manager = redis_client if hasattr(redis_client, 'client') else None
         self._redis_direct = redis_client if not hasattr(redis_client, 'client') else None
@@ -128,7 +128,7 @@ class STTStreamPublisher:
         return s in ("final", "completed", "done", "finish", "finished")
     
 
-    def _split_into_sentence_chunks(self, text: str, max_sentences: int = 2, max_chars: int = 240):
+    def _split_into_sentence_chunks(self, text: str, max_sentences: int = 5, max_chars: int = 500):
         """
         매우 단순한 문장 분리:
         - ., ?, !, …, 또는 줄바꿈 기준으로 끊는다.
