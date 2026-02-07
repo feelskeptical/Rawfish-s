@@ -325,10 +325,16 @@ class Tokenizer:
                 # 4. 실패하면(아직 글자가 덜 옴) continue하여 다음 토큰을 기다림
                 continue
         
-        # 루프 종료 후 current_tokens에 남은 것들은?
-        # -> 뒤에 이어질 바이트가 없는 '진짜 깨진 데이터'이거나 '스트림의 끝'입니다.
-        # -> 를 만들지 않기 위해 이 부분은 과감히 버립니다 (return에 포함하지 않음).
-        
+        # 루프 종료 후 남은 토큰: 불완전한 UTF-8 바이트
+        # 버리지 않고 가능한 부분은 살림 (한글 데이터 유실 방지)
+        if current_tokens:
+            token_bytes = self.encoding.decode_bytes(current_tokens)
+            # 유효한 부분만 디코딩, 깨진 바이트는 무시
+            decoded = token_bytes.decode("utf-8", errors="ignore").strip()
+            if decoded:
+                words.append(decoded)
+                word_tokens.append(current_tokens)
+
         return words, word_tokens
     
     
