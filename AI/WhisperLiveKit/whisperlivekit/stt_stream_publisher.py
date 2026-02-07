@@ -53,11 +53,9 @@ class STTStreamPublisher:
         self._cross_segment_dedup: OrderedDict = OrderedDict()
         self._cross_dedup_window_sec: int = 30  # 같은 텍스트가 30초 이내 재등장 시 스킵
 
-        # 후보정 차단: 이미 emit한 시간대의 새 세그먼트를 거부
-        self._finalized_frontier_cs: int = 0  # emit된 최대 end_cs
-
-        # 시간 단조 증가: Redis에 쓰는 relativeTime이 절대 역전되지 않도록
-        self._last_emitted_relative_time: int = 0
+        # (제거됨) 후보정 차단/시간 단조 증가는 Whisper context-trim 후
+        # 새 세그먼트를 영구 블로킹하는 치명적 버그를 유발하여 제거.
+        # per-speaker delta + cross-segment dedup이 중복을 처리함.
 
         # per-speaker 누적 emit 텍스트: 크로스 세그먼트 텍스트 중복 제거
         self._speaker_emitted_text: Dict[str, str] = {}
@@ -120,29 +118,28 @@ class STTStreamPublisher:
 
     @staticmethod
     def _is_hallucination(text: str) -> bool:
-        """Whisper 할루시네이션 감지: 짧은 구절이 반복되면 True"""
-        if not text or len(text) < 15:
+        """Whisper 할루시네이션 감지 (보수적): 명백한 반복만 차단"""
+        if not text or len(text) < 30:
             return False
-        # 5~30자 패턴이 3회 이상 반복되는지 검사
-        for plen in range(5, min(31, len(text) // 3 + 1)):
-            pattern = text[:plen]
-            count = 0
-            pos = 0
-            while pos <= len(text) - plen:
-                if text[pos:pos + plen] == pattern:
-                    count += 1
-                    pos += plen
-                else:
-                    pos += 1
-            if count >= 3:
-                return True
-        # 단어 빈도 체크: 동일 단어가 전체의 60% 이상
+        # 단어 기반 반복 감지 (오탐 최소화)
         words = text.split()
-        if len(words) >= 6:
-            from collections import Counter
-            most_common_word, freq = Counter(words).most_common(1)[0]
-            if freq / len(words) >= 0.6:
-                return True
+        if len(words) < 6:
+            return False
+        from collections import Counter
+        counts = Counter(words)
+        most_common_word, freq = counts.most_common(1)[0]
+        # 2글자 이상 단어가 전체의 70% 이상 → 확실한 할루시네이션
+        if len(most_common_word) >= 2 and freq / len(words) >= 0.7:
+            return True
+        # 연속 4회 이상 같은 단어
+        consecutive = 1
+        for i in range(1, len(words)):
+            if words[i] == words[i - 1] and len(words[i]) >= 2:
+                consecutive += 1
+                if consecutive >= 4:
+                    return True
+            else:
+                consecutive = 1
         return False
 
     def _is_status_final(self, status: str) -> bool:
@@ -248,18 +245,8 @@ class STTStreamPublisher:
             if not text:
                 continue
 
-            # 후보정 차단: 이미 finalize된 시간대의 새 세그먼트는 거부
-            # 기존 세그먼트의 업데이트(같은 start_cs)는 허용, 새 세그먼트만 차단
             key = (speaker, start_cs)
             prev = self._last.get(key)
-            if prev is None and self._finalized_frontier_cs > 0:
-                # 새 세그먼트인데 시간대가 이미 emit된 구간 안에 있으면 스킵
-                if end_cs <= self._finalized_frontier_cs - 100:  # 1초 tolerance
-                    logger.debug(
-                        "Skipping back-correction segment: speaker=%s start_cs=%s end_cs=%s frontier=%s text=%s...",
-                        speaker, start_cs, end_cs, self._finalized_frontier_cs, text[:30]
-                    )
-                    continue
 
             if prev is None:
                 event = "insert"
@@ -386,8 +373,6 @@ class STTStreamPublisher:
         self._cross_segment_dedup.clear()
         self._speaker_emitted_text.clear()
         self._last_log_ts.clear()
-        self._finalized_frontier_cs = 0
-        self._last_emitted_relative_time = 0
 
     async def _flush_all_as_final(self, status: str, now: float):
         # 현재 _last에 있는 모든 세그먼트 중, 아직 final로 안 나간 것만 내보냄
@@ -456,19 +441,9 @@ class STTStreamPublisher:
 
         if effective_prev and text.startswith(effective_prev):
             delta = text[len(effective_prev):].strip()
-        elif effective_prev:
-            # 부분 중복: effective_prev의 끝부분이 text의 시작과 겹치는지 확인
-            best_overlap = 0
-            max_check = min(len(effective_prev), len(text))
-            for ol in range(max_check, 4, -1):
-                if text.startswith(effective_prev[-ol:]):
-                    best_overlap = ol
-                    break
-            if best_overlap > 0:
-                delta = text[best_overlap:].strip()
-            else:
-                delta = text.strip()
         else:
+            # prefix 매칭이 안 되면 (Whisper가 텍스트를 수정한 경우) 전체를 새 텍스트로 처리
+            # 크로스 세그먼트 dedup이 완전 동일 텍스트 중복을 잡아줌
             delta = text.strip()
 
         if not delta:
@@ -522,14 +497,6 @@ class STTStreamPublisher:
                              speaker, abs(chunk_relative_time - prev_time), chunk[:30])
                 continue
 
-            # 시간 단조 증가: relativeTime이 이전에 emit한 것보다 뒤로 가면 스킵
-            if chunk_relative_time < self._last_emitted_relative_time:
-                logger.debug(
-                    "Skipping time-reversed chunk: relTime=%d < frontier=%d, chunk=%s...",
-                    chunk_relative_time, self._last_emitted_relative_time, chunk[:30]
-                )
-                continue
-
             # UTF-8 깨진 문자(U+FFFD) 제거 — 한글 3바이트 토큰 경계 깨짐 방지
             chunk = chunk.replace("\ufffd", "").strip()
             if not chunk:
@@ -567,9 +534,6 @@ class STTStreamPublisher:
                     self._cross_segment_dedup[cross_key] = chunk_relative_time
                     while len(self._cross_segment_dedup) > self.max_emitted_chunks:
                         self._cross_segment_dedup.popitem(last=False)
-                    # frontier 업데이트 (후보정 차단 + 시간 단조 증가)
-                    self._finalized_frontier_cs = max(self._finalized_frontier_cs, chunk_end_cs)
-                    self._last_emitted_relative_time = max(self._last_emitted_relative_time, chunk_relative_time)
                     # per-speaker 누적 텍스트 업데이트 (크로스 세그먼트 delta 추출용)
                     self._speaker_emitted_text[speaker_str] = text
                     logger.info(
