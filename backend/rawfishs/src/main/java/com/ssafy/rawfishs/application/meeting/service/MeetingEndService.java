@@ -103,7 +103,7 @@ public class MeetingEndService {
         List<SttMessagesDto.SttMessageDto> meetingSttHistory = meetingSttRepository.getMeetingSttHistory(meetingId);
         byte[] file = jsonMapper.writeValueAsBytes(meetingSttHistory);
         String scriptUrl = fileStorageClient.upload("scripts", file, "meeting" + meetingId);
-        meetingSttRepository.deleteMeetingSttHistory(meetingId);
+//        meetingSttRepository.deleteMeetingSttHistory(meetingId);
 
         // 6. 참석자 저장 및 삭제
         List<MeetingInfoDto.ParticipantInfo> meetingParticipantsState = meetingParticipantStateRepository.getMeetingParticipants(meetingId);
