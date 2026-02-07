@@ -123,9 +123,9 @@ class AudioProcessor:
                 self._ffmpeg_error = error_type
             self.ffmpeg_manager.on_error_callback = handle_ffmpeg_error
 
-        self.transcription_queue: Optional[asyncio.Queue] = asyncio.Queue() if self.args.transcription else None
-        self.diarization_queue: Optional[asyncio.Queue] = asyncio.Queue() if self.args.diarization else None
-        self.translation_queue: Optional[asyncio.Queue] = asyncio.Queue() if self.args.target_language else None
+        self.transcription_queue: Optional[asyncio.Queue] = asyncio.Queue(maxsize=200) if self.args.transcription else None
+        self.diarization_queue: Optional[asyncio.Queue] = asyncio.Queue(maxsize=200) if self.args.diarization else None
+        self.translation_queue: Optional[asyncio.Queue] = asyncio.Queue(maxsize=200) if self.args.target_language else None
         self.pcm_buffer: bytearray = bytearray()
         self.total_pcm_samples: int = 0
         self.silence_hangover_sec: float = SILENCE_HANGOVER_SEC

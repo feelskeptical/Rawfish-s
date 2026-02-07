@@ -165,9 +165,12 @@ class MappingPublisher(STTStreamPublisher):
                         while len(self.room_ref.seg_speaker_cache) > self._speaker_cache_max:
                             self.room_ref.seg_speaker_cache.pop(next(iter(self.room_ref.seg_speaker_cache)))
 
-                # ai-jun_debug 브랜치 개선: unknown 대신 None이면 건너뜀
+                # user_id=None이면 speaker_history 마지막 화자 또는 "unknown" fallback
                 if user_id is None:
-                    continue
+                    if self.room_ref.speaker_history:
+                        user_id = self.room_ref.speaker_history[-1][2]
+                    else:
+                        user_id = "unknown"
 
                 mapped_seg = copy.copy(seg)
                 mapped_seg.speaker = str(user_id)
@@ -216,9 +219,15 @@ class MeetingRoom:
         self.process_task = None
         self.idle_close_task: Optional[asyncio.Task] = None
 
+        # 에너지 임계값 (인스턴스 변수화)
+        self.energy_threshold = 300
+
         # segment start_cs -> stable speaker_id
         self.seg_speaker_cache = {}
-        self._base_time_rebase_threshold_sec = 3.0
+        self._base_time_rebase_threshold_sec = 1.0
+
+        # wall-clock 기반 시간 추적용
+        self._mixing_wall_clock_start: Optional[float] = None
 
     async def start(self):
         generator = await self.processor.create_tasks()
@@ -277,6 +286,9 @@ class MeetingRoom:
         # ai-jun_debug 브랜치 개선: 무음 데이터 미리 생성
         silence_bytes = b'\x00' * chunk_bytes
 
+        # wall-clock 기반 시간 추적 초기화
+        self._mixing_wall_clock_start = time.time()
+
         while self.is_active:
             try:
                 mixed_bytes = None
@@ -332,16 +344,17 @@ class MeetingRoom:
                                 mixed_pcm = np.clip(mixed_pcm, -32768, 32767).astype(np.int16)
                                 mixed_bytes = mixed_pcm.tobytes()
 
-                # ai-jun_debug 브랜치 개선: 에너지 기반 필터링
+                # wall-clock elapsed 기반 시간 추적 (drift 방지)
                 if mixed_bytes:
+                    elapsed = time.time() - self._mixing_wall_clock_start
                     seg_start = self.current_stream_time
-                    seg_end = seg_start + chunk_sec
-                    self.current_stream_time = seg_end
+                    self.current_stream_time = elapsed
+                    seg_end = self.current_stream_time
 
-                    if mixed_any and dominant_user and max_energy > 1000:
+                    if mixed_any and dominant_user and max_energy > self.energy_threshold:
                         self.speaker_history.append((seg_start, seg_end, dominant_user))
 
-                    if max_energy > 1000:
+                    if max_energy > self.energy_threshold:
                         await self.processor.process_audio(mixed_bytes)
                     else:
                         # 에너지가 낮으면 무음을 전송하여 시간 축 유지
@@ -436,11 +449,7 @@ class MeetingRoom:
                 pass
             except Exception:
                 pass
-        if self.publisher and hasattr(self.publisher, "flush_on_close"):
-            try:
-                await self.publisher.flush_on_close()
-            except Exception as e:
-                logger.warning("Failed to flush publisher on room stop (%s): %s", self.meeting_id, e)
+        # flush_on_close는 processor.cleanup() 내에서 이미 호출됨 - 이중 호출 제거
         self.seg_speaker_cache.clear()
         logger.info("Room %s stopped", self.meeting_id)
 
@@ -583,17 +592,20 @@ async def websocket_endpoint(websocket: WebSocket):
         await websocket.close(code=1011, reason="Redis not available")
         return
 
-    redis_client = redis_manager.client
-
     # 동시성 제어된 room 접근 (#4 이슈 수정)
+    # 버그 #13: room.start()를 lock 밖으로 이동 (블로킹 방지)
+    new_room = None
     async with rooms_lock:
         if meeting_id not in active_rooms:
-            room = MeetingRoom(meeting_id, transcription_engine, redis_client)
+            room = MeetingRoom(meeting_id, transcription_engine, redis_manager)
             active_rooms[meeting_id] = room
-            await room.start()
+            new_room = room
             logger.info("Created new room for meeting: %s", meeting_id)
         else:
             room = active_rooms[meeting_id]
+
+    if new_room is not None:
+        await new_room.start()
 
     room.websockets.add(websocket)
     if room.idle_close_task and not room.idle_close_task.done():

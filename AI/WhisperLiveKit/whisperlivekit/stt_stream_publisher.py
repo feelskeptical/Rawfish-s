@@ -3,6 +3,7 @@
 import json
 import time
 import re
+from collections import OrderedDict
 from typing import Dict, Tuple
 import logging
 
@@ -22,8 +23,10 @@ class STTStreamPublisher:
     4) Redis Hash   : final 전용 최신 스냅샷
     """
 
-    def __init__(self, redis_client, meeting_id: str, speaker_id: str, maxlen: int = 20000, finalize_after_sec: float = 0.5, auto_tick_interval: float = 1.0, max_emitted_chunks: int = 10000):
-        self.redis = redis_client
+    def __init__(self, redis_client, meeting_id: str, speaker_id: str, maxlen: int = 20000, finalize_after_sec: float = 0.5, auto_tick_interval: float = 0.3, max_emitted_chunks: int = 10000):
+        # redis_client가 RedisManager일 경우 property로 최신 client 조회
+        self._redis_manager = redis_client if hasattr(redis_client, 'client') else None
+        self._redis_direct = redis_client if not hasattr(redis_client, 'client') else None
         self.meeting_id = meeting_id
         self.speaker_id = speaker_id
         self.maxlen = maxlen
@@ -40,9 +43,10 @@ class STTStreamPublisher:
         # (speaker, start_cs) -> incomplete tail buffer (문장 끝 안 난 잔여) final 쪼개기 용
         self._tail_buf: Dict[Tuple[int, int], str] = {}
 
-        # 이미 Redis에 저장한 chunk 추적 (중복 방지) - LRU 방식으로 크기 제한
-        self._emitted_chunks: set = set()
+        # 이미 Redis에 저장한 chunk 추적 (중복 방지) - FIFO 방식으로 크기 제한
+        self._emitted_chunks: OrderedDict = OrderedDict()
         self.max_emitted_chunks = max_emitted_chunks
+        self._stream_key_ttl_set = False
 
         # (speaker, start_cs) -> last log timestamp (rate limit)
         self._last_log_ts: Dict[Tuple[int, int], float] = {}
@@ -56,6 +60,13 @@ class STTStreamPublisher:
         # 추가: final 전용 키
         self.final_stream_key = f"meeting:{meeting_id}:stt:stream"
         # self.final_latest_key = f"meeting:{meeting_id}:stt:latest"
+
+    @property
+    def redis(self):
+        """RedisManager 전달 시 항상 최신 client를 반환, 직접 client 전달 시 그대로 반환"""
+        if self._redis_manager is not None:
+            return self._redis_manager.client
+        return self._redis_direct
 
     def start_auto_tick(self):
         """
@@ -114,8 +125,8 @@ class STTStreamPublisher:
         if not s:
             return [], ""
 
-        # 문장 경계 후보: 종결부호/줄바꿈 뒤 공백
-        parts = re.split(r'(?<=[\.\?\!…])\s+|\n+', s)
+        # 문장 경계 후보: 종결부호/줄바꿈 뒤 공백 + 한국어 종결어미 뒤 공백
+        parts = re.split(r'(?<=[\.\?\!…])\s+|(?<=(?:다|요|죠|니다|세요|습니다|겠죠|네요))\s+|\n+', s)
 
         # re.split은 종결 없는 문장도 하나의 part로 준다
         parts = [p.strip() for p in parts if p and p.strip()]
@@ -124,7 +135,7 @@ class STTStreamPublisher:
 
         # 마지막 part가 종결부호로 끝나지 않으면 tail로 보관
         last = parts[-1]
-        if re.search(r'[\.\?\!…]$', last):
+        if re.search(r'[\.\?\!…]$', last) or re.search(r'(?:다|요|죠|니다|세요|습니다|겠죠|네요)$', last):
             sentences = parts
             tail = ""
         else:
@@ -391,7 +402,7 @@ class STTStreamPublisher:
         # relativeTime: end_cs(centiseconds)를 초 단위로 변환
         # end_cs 사용 이유: start_cs는 세그먼트 시작점으로 고정되지만,
         # end_cs는 각 발화의 실제 종료 시점을 나타냄
-        relative_time_sec = end_cs // 100
+        relative_time_sec = round(end_cs / 100, 2)
 
         for chunk in emit_chunks:
             # Deduplicate only within the same segment/timing context.
@@ -401,34 +412,56 @@ class STTStreamPublisher:
                 logger.debug("Skipping duplicate chunk: speaker=%s, chunk=%s...", speaker, chunk[:30])
                 continue
 
-            self._emitted_chunks.add(chunk_key)
-            if len(self._emitted_chunks) > self.max_emitted_chunks:
-                for _ in range(len(self._emitted_chunks) - self.max_emitted_chunks):
-                    self._emitted_chunks.pop()
+            self._emitted_chunks[chunk_key] = True
+            while len(self._emitted_chunks) > self.max_emitted_chunks:
+                self._emitted_chunks.popitem(last=False)
 
-            try:
-                await self.redis.xadd(
-                    self.final_stream_key,
-                    {
-                        "userId": str(speaker),
-                        "stt": chunk,
-                        "relativeTime": str(relative_time_sec),
-                        "event": "final",
-                        "meeting_id": self.meeting_id,
-                        "start_cs": str(start_cs),
-                        "end_cs": str(end_cs),
-                        "status": status,
-                        "ts": str(int(now)),
-                    },
-                    maxlen=self.maxlen,
-                )
-            except Exception as e:
-                logger.error(
-                    "Failed to write STT chunk to Redis | meeting_id=%s | speaker=%s | error=%s",
-                    self.meeting_id,
-                    speaker,
-                    repr(e),
-                )
+            xadd_success = False
+            for attempt in range(2):
+                try:
+                    await self.redis.xadd(
+                        self.final_stream_key,
+                        {
+                            "userId": str(speaker),
+                            "stt": chunk,
+                            "relativeTime": str(relative_time_sec),
+                            "event": "final",
+                            "meeting_id": self.meeting_id,
+                            "start_cs": str(start_cs),
+                            "end_cs": str(end_cs),
+                            "status": status,
+                            "ts": str(int(now)),
+                        },
+                        maxlen=self.maxlen,
+                    )
+                    xadd_success = True
+                    # 첫 xadd 성공 시 stream key에 TTL 설정 (24시간)
+                    if not self._stream_key_ttl_set:
+                        try:
+                            await self.redis.expire(self.final_stream_key, 86400)
+                            self._stream_key_ttl_set = True
+                        except Exception:
+                            pass
+                    break
+                except Exception as e:
+                    if attempt == 0:
+                        logger.warning(
+                            "xadd failed (attempt 1), retrying | meeting_id=%s | error=%s",
+                            self.meeting_id,
+                            repr(e),
+                        )
+                        import asyncio
+                        await asyncio.sleep(0.1)
+                    else:
+                        logger.error(
+                            "Failed to write STT chunk to Redis after 2 attempts | meeting_id=%s | speaker=%s | error=%s",
+                            self.meeting_id,
+                            speaker,
+                            repr(e),
+                        )
+            if not xadd_success:
+                # 재시도 가능하도록 emitted에서 제거
+                self._emitted_chunks.pop(chunk_key, None)
 
 
         # # hash에는 최신 스냅샷(full) 유지 (원하면 delta로 바꿔도 됨)
