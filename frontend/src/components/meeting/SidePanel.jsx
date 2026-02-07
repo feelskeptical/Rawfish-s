@@ -68,9 +68,15 @@ const SidePanel = ({
   if (embedded) {
     return (
       <>
-        {activeTab === "transcript" && <TranscriptTab transcript={transcript} hideTitle={hideTitle} />}
-        {activeTab === "queue" && <QueueTab speakQueue={speakQueue} hideTitle={hideTitle} />}
-        {activeTab === "participants" && <ParticipantsTab participants={participants} hideTitle={hideTitle} />}
+        {activeTab === "transcript" && (
+          <TranscriptTab transcript={transcript} hideTitle={hideTitle} />
+        )}
+        {activeTab === "queue" && (
+          <QueueTab speakQueue={speakQueue} hideTitle={hideTitle} />
+        )}
+        {activeTab === "participants" && (
+          <ParticipantsTab participants={participants} hideTitle={hideTitle} />
+        )}
       </>
     );
   }
@@ -356,7 +362,9 @@ const TranscriptTab = ({ transcript, hideTitle = false }) => {
           alignItems="center"
           mb={2}
         >
-          <Typography sx={{ fontSize: "15px", fontWeight: 600, color: "white" }}>
+          <Typography
+            sx={{ fontSize: "15px", fontWeight: 600, color: "white" }}
+          >
             실시간 스크립트
           </Typography>
           <Box
@@ -534,7 +542,7 @@ const QueueTab = ({ speakQueue, hideTitle = false }) => {
                     <Typography
                       sx={{ fontSize: "12px", color: theme.palette.text.hint }}
                     >
-                      대기 시간: {person.waitTime}
+                      요청 시간: {person.waitTime}
                     </Typography>
                   </Stack>
                 </Stack>
@@ -558,7 +566,9 @@ const ParticipantsTab = ({ participants, hideTitle = false }) => {
           alignItems="center"
           mb={2}
         >
-          <Typography sx={{ fontSize: "15px", fontWeight: 600, color: "white" }}>
+          <Typography
+            sx={{ fontSize: "15px", fontWeight: 600, color: "white" }}
+          >
             참가자 목록 ({participants.length})
           </Typography>
         </Stack>
