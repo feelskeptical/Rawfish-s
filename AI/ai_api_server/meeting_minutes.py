@@ -140,11 +140,11 @@ def _build_minutes_prompt(
 ) -> Tuple[str, str]:
     """
     LLM 입력 프롬프트 구성.
-    - agendas: [(agenda_key, agenda_title), ...]
-    - key_decisions는 반드시 '1) ... 2) ...' 형식 강제
-    - action_items는 agenda_key(stream msg_id)에만 매핑
+    - agendas: [(agendaKey, agendaTitle), ...]
+    - keyDecisions는 반드시 '1) ... 2) ...' 형식 강제
+    - action_items는 agendaKey(stream msg_id)에만 매핑
     """
-    agenda_lines = "\n".join([f"- agenda_key={key} | title={title}" for key, title in agendas]) if agendas else "(없음)"
+    agenda_lines = "\n".join([f"- agendaKey={key} | title={title}" for key, title in agendas]) if agendas else "(없음)"
     rollup_text = "\n".join(rollups) if rollups else "(없음)"
     stt_text = "\n".join(recent_stt) if recent_stt else "(없음)"
 
@@ -154,19 +154,19 @@ def _build_minutes_prompt(
         "출력 스키마:\n"
         "{\n"
         '  "summary": "string",\n'
-        '  "key_decisions": "string",\n'
-        '  "agenda_summaries": [\n'
-        '    {"agenda_key": "string", "agenda_title": "string", "summary": "string"}\n'
+        '  "keyDecisions": "string",\n'
+        '  "agendaSummaries": [\n'
+        '    {"agendaKey": "string", "agendaTitle": "string", "summary": "string"}\n'
         "  ],\n"
-        '  "action_items": [\n'
-        '    {"agenda_key": "string", "action_item": "string"}\n'
+        '  "actionItems": [\n'
+        '    {"agendaKey": "string", "actionItem": "string"}\n'
         "  ]\n"
         "}\n\n"
         "규칙:\n"
         "1) summary: 전체 회의 요약 1~2문장.\n"
-        "2) key_decisions: 여러 문장을 하나의 문자열로, 반드시 번호 형식 '1) ... 2) ... 3) ...'로 구분.\n"
-        "3) agenda_summaries: 각 안건별로 요약 작성. agenda_key는 제공된 안건 키, agenda_title은 안건 제목, summary는 해당 안건의 논의 내용 요약(2~3문장).\n"
-        "4) action_items: agenda_key별로 0~여러개 가능. agenda_key는 반드시 [안건 목록]에 나온 값만 사용.\n"
+        "2) keyDecisions: 여러 문장을 하나의 문자열로, 반드시 번호 형식 '1) ... 2) ... 3) ...'로 구분.\n"
+        "3) agendaSummaries: 각 안건별로 요약 작성. agendaKey는 제공된 안건 키, agenda_title은 안건 제목, summary는 해당 안건의 논의 내용 요약(2~3문장).\n"
+        "4) action_items: agendaKey별로 0~여러개 가능. agendaKey는 반드시 [안건 목록]에 나온 값만 사용.\n"
         "5) 근거가 부족하면 과장하지 말고, 가능한 범위에서만 적는다.\n"
     )
 
