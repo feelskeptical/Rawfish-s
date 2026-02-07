@@ -41,14 +41,10 @@ const LoginPage = () => {
 
     if (!formData.username.trim()) {
       newErrors.username = "아이디를 입력해주세요";
-    } else if (formData.username.length < 4) {
-      newErrors.username = "아이디는 최소 4자 이상이어야 합니다";
     }
 
     if (!formData.password) {
       newErrors.password = "비밀번호를 입력해주세요";
-    } else if (formData.password.length < 4) {
-      newErrors.password = "비밀번호는 최소 4자 이상이어야 합니다";
     }
 
     setErrors(newErrors);
@@ -106,7 +102,11 @@ const LoginPage = () => {
       <Box component="form" onSubmit={handleSubmit}>
         <Stack spacing={2.5}>
           {sessionExpiredMsg && (
-            <Alert severity="warning" onClose={() => setSessionExpiredMsg("")}>
+            <Alert
+              severity="warning"
+              onClose={() => setSessionExpiredMsg("")}
+              sx={{ color: "#fff", "& .MuiAlert-icon": { color: "#fff" } }}
+            >
               {sessionExpiredMsg}
             </Alert>
           )}

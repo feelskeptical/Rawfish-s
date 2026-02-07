@@ -242,7 +242,8 @@ const MeetingRoomPage = () => {
   const [isTimerDialogOpen, setIsTimerDialogOpen] = useState(false);
   const [isTimerVisible, setIsTimerVisible] = useState(false);
   const [isTimerMinimized, setIsTimerMinimized] = useState(false);
-  const timerCloseRequestedRef = useRef(false); // 호스트가 X 버튼으로 종료 요청했는지
+  const lastProcessedTimerEventIdRef = useRef(0); // 마지막 처리한 타이머 이벤트 ID
+  const timerAutoExpandedRef = useRef(false); // 0초 도달 시 1회 자동 펼침 완료 여부
 
   // Meeting time sync (meetingStartTime from server)
   const meetingStartRef = useRef(null);
@@ -475,7 +476,7 @@ const MeetingRoomPage = () => {
     offAgenda,
     timerStart,
     timerSync,
-    timerEnd,
+    timerStop,
     endMeeting,
     meetingInfoSync,
   } = useMeetingSocket({
@@ -622,10 +623,13 @@ const MeetingRoomPage = () => {
     const eventType = timer?.eventType;
     const durationSeconds = timer?.durationSeconds || 0;
     if (!eventId) return;
+    // 이미 처리한 eventId는 건너뜀 (remainingSeconds 변경 시 재실행 방지)
+    if (eventId === lastProcessedTimerEventIdRef.current) return;
+    lastProcessedTimerEventIdRef.current = eventId;
 
     if (eventType === MEETING_EVENT.TIMER_START) {
       // 새 타이머 시작 → 모든 참가자에게 펼침 상태로 표시
-      timerCloseRequestedRef.current = false;
+      timerAutoExpandedRef.current = false;
       setIsTimerVisible(true);
       setIsTimerMinimized(false);
     } else if (eventType === MEETING_EVENT.TIMER_SYNC) {
@@ -635,24 +639,28 @@ const MeetingRoomPage = () => {
         setIsTimerVisible(true);
       }
     } else if (eventType === MEETING_EVENT.TIMER_END) {
+      // 자연 만료 (0초 도달) → 숨기지 않고 "ended" 상태 표시
+      setTimerSeconds(0);
+      // 최소화 상태였다면 자동 펼침
+      setIsTimerMinimized(false);
+    } else if (eventType === MEETING_EVENT.TIMER_STOP) {
       // 호스트가 X 버튼으로 종료 → 모든 참가자에게서 타이머 사라짐
       setTimerSeconds(0);
       setIsTimerVisible(false);
       setIsTimerMinimized(false);
-      timerCloseRequestedRef.current = false;
     }
-  }, [
-    timer?.eventId,
-    timer?.eventType,
-    timer?.durationSeconds,
-    timer?.active,
-    timer?.remainingSeconds,
-  ]);
+  }, [timer?.eventId]);
 
-  // 0초가 되면 자동으로 펼침 (최대화) - 모든 참가자에게 적용
+  // 0초가 되면 자동으로 펼침 (최대화) - 1회만 실행, 이후 사용자 최소화 허용
   useEffect(() => {
-    if (timer?.remainingSeconds === 0 && !timer?.active && isTimerVisible && isTimerMinimized) {
-      // 타이머가 0초에 도달하면 최소화 상태에서 자동으로 펼침
+    if (
+      timer?.remainingSeconds === 0 &&
+      !timer?.active &&
+      isTimerVisible &&
+      isTimerMinimized &&
+      !timerAutoExpandedRef.current
+    ) {
+      timerAutoExpandedRef.current = true;
       setIsTimerMinimized(false);
     }
   }, [timer?.remainingSeconds, timer?.active, isTimerVisible, isTimerMinimized]);
@@ -1006,13 +1014,12 @@ const MeetingRoomPage = () => {
     if (!isHostUser) return; // 비호스트는 종료 불가
     if (!guardMeetingWs()) return;
 
-    timerCloseRequestedRef.current = true;
-    const ok = timerEnd?.();
+    const ok = timerStop?.();
     if (ok === false) {
       showToast("타이머 종료 신호 전송에 실패했습니다.", "warning");
     }
-    // TIMER_END 이벤트가 오면 모든 참가자에게서 타이머 사라짐
-  }, [isHostUser, guardMeetingWs, timerEnd, showToast]);
+    // 백엔드 TIMER_STOP 브로드캐스트로 호스트 포함 모든 참가자에게서 타이머 사라짐
+  }, [isHostUser, guardMeetingWs, timerStop, showToast]);
 
   const formatTime = useCallback((totalSeconds) => {
     const minutes = Math.floor(totalSeconds / 60);
