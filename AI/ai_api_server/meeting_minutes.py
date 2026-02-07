@@ -36,13 +36,13 @@ from redis.asyncio import Redis
 # Output schema
 # -----------------------------
 class AgendaSummary(BaseModel):
-    agenda_id: int
+    agenda_key: str
     agenda_title: str
     summary: str
 
 
 class ActionItem(BaseModel):
-    agenda_id: int
+    agenda_key: str
     action_item: str
 
 
@@ -108,44 +108,43 @@ async def _read_stt(redis: Redis, meeting_id: str, count: int = None) -> List[st
     return lines
 
 
-async def _read_agenda_list(redis: Redis, meeting_id: str, limit: int = 2000) -> List[str]:
+async def _read_agendas_with_keys(redis: Redis, meeting_id: str, limit: int = 2000) -> List[Tuple[str, str]]:
     """
-    meeting:{id}:current-agenda (Stream)에서 agenda 문자열을 "등장 순서"대로 리스트화.
-    - 정수 agenda_id는 Redis에 없어서, 등장 순서대로 1..n 부여한다.
-    - agenda stream이 비어있으면 now_agenda(STRING)를 fallback으로 사용.
+    meeting:{id}:current-agenda (Stream)에서 agenda를 (agenda_key, agenda_title) 튜플 리스트로 반환.
+    - agenda_key: Redis stream entry id (msg_id)
+    - agenda_title: fields["agenda"]
+    - 연속된 동일 title은 스킵 (중복 최소화)
     """
     key = AGENDA_STREAM_KEY(meeting_id)
     items = await redis.xrange(key, min="-", max="+", count=limit)
 
-    agenda_raw: List[str] = []
+    out: List[Tuple[str, str]] = []
+    last_title = None
     for _id, fields in items:
+        id = str(fields.get("id") or "").strip()
         title = (fields.get("agenda") or "").strip()
-        if title:
-            agenda_raw.append(title)
-
-    # 전체 중복 제거 + 순서 유지
-    seen = set()
-    agenda_list: List[str] = []
-    for a in agenda_raw:
-        if a in seen:
+        if not title:
             continue
-        seen.add(a)
-        agenda_list.append(a)
+        if title == last_title:
+            continue
+        out.append((id, title))
+        last_title = title
 
-    return agenda_list
+    return out
 
 
 def _build_minutes_prompt(
-    agendas: List[str],
+    agendas: List[Tuple[str, str]],
     rollups: List[str],
     recent_stt: List[str],
 ) -> Tuple[str, str]:
     """
     LLM 입력 프롬프트 구성.
+    - agendas: [(agenda_key, agenda_title), ...]
     - key_decisions는 반드시 '1) ... 2) ...' 형식 강제
-    - action_items는 agenda_id(1..n)에만 매핑
+    - action_items는 agenda_key(stream msg_id)에만 매핑
     """
-    agenda_lines = "\n".join([f"{i+1}. {a}" for i, a in enumerate(agendas)]) if agendas else "(없음)"
+    agenda_lines = "\n".join([f"- agenda_key={key} | title={title}" for key, title in agendas]) if agendas else "(없음)"
     rollup_text = "\n".join(rollups) if rollups else "(없음)"
     stt_text = "\n".join(recent_stt) if recent_stt else "(없음)"
 
@@ -157,17 +156,17 @@ def _build_minutes_prompt(
         '  "summary": "string",\n'
         '  "key_decisions": "string",\n'
         '  "agenda_summaries": [\n'
-        '    {"agenda_id": 1, "agenda_title": "string", "summary": "string"}\n'
+        '    {"agenda_key": "string", "agenda_title": "string", "summary": "string"}\n'
         "  ],\n"
         '  "action_items": [\n'
-        '    {"agenda_id": 1, "action_item": "string"}\n'
+        '    {"agenda_key": "string", "action_item": "string"}\n'
         "  ]\n"
         "}\n\n"
         "규칙:\n"
         "1) summary: 전체 회의 요약 1~2문장.\n"
         "2) key_decisions: 여러 문장을 하나의 문자열로, 반드시 번호 형식 '1) ... 2) ... 3) ...'로 구분.\n"
-        "3) agenda_summaries: 각 안건별로 요약 작성. agenda_id는 제공된 안건 번호, agenda_title은 안건 제목, summary는 해당 안건의 논의 내용 요약(2~3문장).\n"
-        "4) action_items: agenda_id별로 0~여러개 가능. agenda_id는 제공된 안건 번호만 사용.\n"
+        "3) agenda_summaries: 각 안건별로 요약 작성. agenda_key는 제공된 안건 키, agenda_title은 안건 제목, summary는 해당 안건의 논의 내용 요약(2~3문장).\n"
+        "4) action_items: agenda_key별로 0~여러개 가능. agenda_key는 반드시 [안건 목록]에 나온 값만 사용.\n"
         "5) 근거가 부족하면 과장하지 말고, 가능한 범위에서만 적는다.\n"
     )
 
@@ -234,7 +233,7 @@ def create_minutes_router(get_redis_client: Callable[[], Redis]) -> APIRouter:
         if redis_client is None:
             raise HTTPException(status_code=500, detail="Redis client not provided")
 
-        agendas = await _read_agenda_list(redis_client, meeting_id)
+        agendas = await _read_agendas_with_keys(redis_client, meeting_id)
         rollups = await _read_rollup_5m(redis_client, meeting_id)
         
         # rollup이 있으면 최근 STT 일부만, 없으면 전체 STT 사용

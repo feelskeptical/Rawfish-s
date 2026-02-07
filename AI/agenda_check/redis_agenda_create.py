@@ -25,6 +25,7 @@ def push_agendas_every_10m(
         # 2) (권장) Stream에도 기록 남기기: 새 안건 이벤트처럼 쓸 수 있음
         r.xadd(agenda_stream_key, {
             "agenda": agenda,
+            "id": idx,
             "ts": int(time.time()),
             "iso": datetime.now().isoformat(timespec="seconds"),
         })

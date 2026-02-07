@@ -28,9 +28,9 @@ async def lifespan(app: FastAPI):
     print("🚀 Starting FastAPI server with background workers...")
     
     # Redis 연결
-    redis_host = os.getenv("REDIS_HOST", "localhost")
-    redis_port = int(os.getenv("REDIS_PORT", 6379))
-    meeting_id = "999_test"
+    redis_host = "localhost"
+    redis_port = int(6379)
+    meeting_id = "888_test"
     
     redis_client = Redis(host=redis_host, port=redis_port, decode_responses=True)
     # 외부 Redis 연결
@@ -145,8 +145,7 @@ async def redis_check():
 
 @app.get("/debug/redis")
 async def debug_redis():
-    # meeting_id = os.getenv("MEETING_ID", "999_test")
-    meeting_id ="999_test"
+    meeting_id = "888_test"
     stt_key = f"meeting:{meeting_id}:stt:stream"
     rollup_key = f"meeting:{meeting_id}:mem:rollup_5m"
 

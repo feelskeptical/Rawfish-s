@@ -321,6 +321,7 @@ class DriftCheckWorker:
 
                         title = (fields.get("agenda") or "").strip()
                         self.agenda_live_meta = {
+                            "agenda_key": str(msg_id),
                             "title": title,
                             "msg_id": str(msg_id),
                         }
@@ -420,7 +421,7 @@ class DriftCheckWorker:
         event = {
             "type": payload.get("type", "AGENDA_DRIFT"),
             "meetingId": str(payload.get("meetingId", "")),
-            "agendaId": str(payload.get("agendaId", "")),
+            "agenda_key": str(payload.get("agenda_key", "")),
             "state": str(payload.get("state", "")),
             "prevState": str(payload.get("prevState", "")),
             "ts": str(payload.get("ts", "")),
@@ -583,8 +584,10 @@ class DriftCheckWorker:
                 "type": "AGENDA_DRIFT",
                 "meetingId": self.meeting_id,
 
-                # 지금 구조에서는 사실상 "현재 안건 문자열"
-                "agendaId": agenda_id,
+                # agenda_key: Redis stream msg_id
+                "agenda_key": self.agenda_live_meta.get("agenda_key", "") if self.agenda_live_meta else "",
+                "agendaTitle": agenda_title,
+                "agendaDesc": agenda_desc,
 
                 "state": new_state,
                 "prevState": prev_state,
@@ -601,8 +604,6 @@ class DriftCheckWorker:
                 "recoverySuggestion": llm_res.recovery_suggestion,
                 "offTopic": llm_res.status == "OFF_TOPIC",
 
-                "agendaTitle": agenda_title,
-                "agendaDesc": agenda_desc,
                 "agendaLiveMeta": self.agenda_live_meta,
             }
             await self._publish_event(payload)
@@ -618,7 +619,11 @@ class DriftCheckWorker:
         msg_id, fields = items[0]
         checklist = self._parse_checklist_from_fields(fields)
         self.agenda_checklist_live = checklist
-        self.agenda_live_meta = {"title": (fields.get("agenda") or "").strip(), "msg_id": str(msg_id)}
+        self.agenda_live_meta = {
+            "agenda_key": str(msg_id),
+            "title": (fields.get("agenda") or "").strip(),
+            "msg_id": str(msg_id),
+        }
 
 
     async def run_forever(self):

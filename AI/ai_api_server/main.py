@@ -53,6 +53,7 @@ class RedisManager:
                 health_check_interval=30,  # 30초마다 헬스체크
             )
         else:
+            print(f"⚠️ No REDIS_URL provided, using default localhost:6379")
             host = os.getenv("REDIS_HOST", "localhost")
             port = int(os.getenv("REDIS_PORT", "6379"))
             self.client = redis.Redis(
