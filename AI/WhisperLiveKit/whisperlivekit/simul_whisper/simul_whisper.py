@@ -150,7 +150,7 @@ class AlignAtt:
             self.state.num_align_heads += 1
 
         # 억제하고 싶은 한국어 단어 리스트
-        hallucination_words = ["한글", "자막", "제공", "시청", "감사", "영상", "MBC", "KBS", "SBS"] 
+        hallucination_words = ["한글", "자막", "제공", "시청", "감사", "영상", "MBC", "KBS", "SBS", "감사합니다", "다음 영상에"] 
         hallucination_tokens = []
 
         for word in hallucination_words:
