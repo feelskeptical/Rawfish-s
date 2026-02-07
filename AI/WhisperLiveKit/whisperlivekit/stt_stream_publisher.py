@@ -129,7 +129,8 @@ class STTStreamPublisher:
             return [], ""
 
         # 문장 경계 후보: 종결부호/줄바꿈 뒤 공백 + 한국어 종결어미 뒤 공백
-        parts = re.split(r'(?<=[\.\?\!…])\s+|(?<=(?:다|요|죠|니다|세요|습니다|겠죠|네요))\s+|\n+', s)
+        # Python re look-behind는 fixed-width만 허용 → 길이별로 분리
+        parts = re.split(r'(?<=[\.\?\!…])\s+|(?<=[다요죠])\s+|(?<=(?:니다|세요|네요|겠죠))\s+|(?<=습니다)\s+|\n+', s)
 
         # re.split은 종결 없는 문장도 하나의 part로 준다
         parts = [p.strip() for p in parts if p and p.strip()]
@@ -138,7 +139,7 @@ class STTStreamPublisher:
 
         # 마지막 part가 종결부호로 끝나지 않으면 tail로 보관
         last = parts[-1]
-        if re.search(r'[\.\?\!…]$', last) or re.search(r'(?:다|요|죠|니다|세요|습니다|겠죠|네요)$', last):
+        if re.search(r'(?:[\.\?\!…]|[다요죠]|니다|세요|습니다|겠죠|네요)$', last):
             sentences = parts
             tail = ""
         else:
