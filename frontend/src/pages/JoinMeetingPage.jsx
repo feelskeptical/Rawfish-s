@@ -35,7 +35,7 @@ const JoinMeetingPage = () => {
 
   useEffect(() => {
     // Check if user is logged in
-    const token = sessionStorage.getItem('accessToken');
+    const token = localStorage.getItem('accessToken');
     const user = localStorage.getItem('user');
     if (token && user) {
       setIsLoggedIn(true);

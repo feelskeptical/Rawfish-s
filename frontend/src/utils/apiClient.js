@@ -59,6 +59,10 @@ apiClient.interceptors.response.use(
           return apiClient(originalRequest);
         } catch (refreshError) {
           isRefreshing = false;
+          // 대기 중인 요청들에 실패 전파 후 배열 정리
+          refreshSubscribers.forEach((cb) => cb(null));
+          refreshSubscribers = [];
+
           clearTokens();
 
           // 회의 생성(POST /meetings)만 로그인으로 리다이렉트
@@ -80,8 +84,11 @@ apiClient.interceptors.response.use(
         }
       }
 
-      return new Promise((resolve) => {
+      return new Promise((resolve, reject) => {
         subscribeTokenRefresh((token) => {
+          if (!token) {
+            return reject(error);
+          }
           originalRequest.headers.Authorization = `Bearer ${token}`;
           resolve(apiClient(originalRequest));
         });

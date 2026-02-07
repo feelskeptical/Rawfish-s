@@ -19,6 +19,7 @@ import StepActionButtons from "../components/common/StepActionButtons";
 import AppHeader from "../components/common/AppHeader";
 import { meetingService } from "../services/meetingService";
 import { useAuth } from "../hooks/useAuth";
+import { clearTokens } from "../utils/authUtils";
 
 const STEPS = [
   {
@@ -159,8 +160,10 @@ const JoinMeetingFlowPage = () => {
         errorMessage =
           "존재하지 않는 회의 코드입니다. 코드를 다시 확인해주세요.";
       } else if (err.response?.status === 401) {
-        // MEETING_ACCESS_DENIED: 회의가 종료되었거나 접근 권한 없음
-        errorMessage = "이미 종료된 회의이거나 접근 권한이 없습니다.";
+        // 인증 실패 (토큰 만료 등) — 세션 정리 후 재시도 유도
+        clearTokens();
+        sessionStorage.clear();
+        errorMessage = "인증이 만료되었습니다. 다시 시도해주세요.";
       } else if (err.response?.status === 400) {
         errorMessage =
           "잘못된 회의 코드 형식입니다. 8자리 코드를 입력해주세요.";

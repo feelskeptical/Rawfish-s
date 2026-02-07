@@ -10,7 +10,7 @@ import GuestNotice from "../../components/auth/GuestNotice";
 import LoadingButton from "../../components/common/LoadingButton";
 import { authService } from "../../services/authService";
 import { authState } from "../../store/authState";
-import { setTokens } from "../../utils/authUtils";
+import { setTokens, clearTokens } from "../../utils/authUtils";
 
 const LoginPage = () => {
   const theme = useTheme();
@@ -70,6 +70,10 @@ const LoginPage = () => {
     setServerError("");
 
     try {
+      // 이전 세션 데이터 정리 후 로그인
+      clearTokens();
+      sessionStorage.clear();
+
       const response = await authService.login(formData);
       setTokens(response.accessToken);
 
