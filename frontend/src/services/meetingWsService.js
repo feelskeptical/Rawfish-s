@@ -28,6 +28,7 @@ export const MEETING_EVENT = {
   // timer
   TIMER_START: "TIMER_START",
   TIMER_SYNC: "TIMER_SYNC",
+  TIMER_STOP: "TIMER_STOP",
   TIMER_END: "TIMER_END",
 
   // moderation
@@ -199,8 +200,8 @@ class MeetingWsService {
     return this.sendEvent(MEETING_EVENT.TIMER_SYNC, null);
   }
 
-  timerEnd() {
-    return this.sendEvent(MEETING_EVENT.TIMER_END, null);
+  timerStop() {
+    return this.sendEvent(MEETING_EVENT.TIMER_STOP, null);
   }
 
   _handleMessage(message) {
@@ -306,6 +307,7 @@ class MeetingWsService {
       }
       case MEETING_EVENT.TIMER_START:
       case MEETING_EVENT.TIMER_SYNC:
+      case MEETING_EVENT.TIMER_STOP:
       case MEETING_EVENT.TIMER_END: {
         const timerPayload =
           payloadObject ||
