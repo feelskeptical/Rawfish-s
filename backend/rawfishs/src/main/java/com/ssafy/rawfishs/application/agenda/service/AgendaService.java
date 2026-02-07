@@ -92,7 +92,7 @@ public class AgendaService {
         // 그 다음 안건을 현재 안건으로 세팅
         if (agendaStateRepository.existsMeetingAgenda(meetingId, payload.agendaId() + 1)) {
             AgendasDto.AgendaDto agenda = agendaStateRepository.getAgenda(meetingId, payload.agendaId() + 1);
-            saveCurrentAgenda(meetingId, agenda.title());
+            saveCurrentAgenda(meetingId, agenda.title(), agenda.id().toString());
         }
 
         List<AgendasDto.AgendaDto> agendasDto = agendaStateRepository.getAgendas(meetingId);
@@ -110,7 +110,7 @@ public class AgendaService {
             agendaStateRepository.saveAgenda(meetingId, agendaId, request.toMap(agendaId));
 
             if (request.sortOrder() == 1) {
-                saveCurrentAgenda(meetingId, request.title());
+                saveCurrentAgenda(meetingId, request.title(), agendaId.toString());
             }
 
             agendas.add(CreateAgendasDto.AgendaDto.of(
@@ -125,8 +125,9 @@ public class AgendaService {
         return CreateAgendasDto.Response.of(agendas);
     }
 
-    private void saveCurrentAgenda(Long meetingId, String title) {
+    private void saveCurrentAgenda(Long meetingId, String title, String id) {
         agendaStateRepository.saveCurrentAgenda(meetingId, Map.of(
+                "id", id,
                 "agenda", title,
                 "checkedAt", LocalDateTime.now().toString()
         ));
