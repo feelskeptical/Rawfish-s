@@ -248,10 +248,10 @@ class LiveKitService {
         }
       } else {
         if (this.localAudioTrack) {
-          // Mute and stop the track to turn off hardware light
+          // mute → unpublish → stop 순서: unpublish 전에 stop하면 ended 트랙을 unpublish하게 됨
           await this.localAudioTrack.mute();
-          this.localAudioTrack.stop();
           await this.room.localParticipant.unpublishTrack(this.localAudioTrack);
+          this.localAudioTrack.stop();
           this.localAudioTrack = null;
         }
       }
@@ -313,10 +313,10 @@ class LiveKitService {
             }
           }
 
-          // Mute and stop the track to turn off hardware light
+          // mute → unpublish → stop 순서: unpublish 전에 stop하면 ended 트랙을 unpublish하게 됨
           await this.localVideoTrack.mute();
-          this.localVideoTrack.stop();
           await this.room.localParticipant.unpublishTrack(this.localVideoTrack);
+          this.localVideoTrack.stop();
           this.localVideoTrack = null;
 
           // 프로세서 인스턴스 초기화 (isBlurEnabled, currentVirtualBg는 유지)

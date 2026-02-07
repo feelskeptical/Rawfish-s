@@ -228,8 +228,8 @@ export const useLiveKit = () => {
         pendingParticipantsRef.current.delete(participant.identity);
 
         const newParticipant = parseParticipant(participant, false);
-        // Only set to true if track is not muted
-        if (track.kind === Track.Kind.Audio && !isMuted) {
+        // screen_share_audio는 마이크로 간주하지 않음
+        if (track.kind === Track.Kind.Audio && !isMuted && publication.source !== 'screen_share_audio') {
           newParticipant.isMicOn = true;
         }
         if (track.kind === Track.Kind.Video && publication.source !== 'screen_share' && !isMuted) {
@@ -242,8 +242,8 @@ export const useLiveKit = () => {
           return [...filtered, newParticipant];
         });
 
-        // Start audio monitoring for audio tracks (only if not muted)
-        if (track.kind === Track.Kind.Audio && !isMuted) {
+        // 마이크 트랙에 대해서만 발화 감지 시작 (screen_share_audio 제외)
+        if (track.kind === Track.Kind.Audio && !isMuted && publication.source !== 'screen_share_audio') {
           startAudioMonitoring(track, participant.sid);
         }
         return;
@@ -255,9 +255,9 @@ export const useLiveKit = () => {
           if (p.id === participant.sid) {
             return {
               ...p,
-              // Only set to true if track is not muted (화면 공유 오디오 제외)
+              // screen_share_audio는 마이크 상태에 영향 안 줌
               isMicOn: (track.kind === Track.Kind.Audio && publication.source !== 'screen_share_audio') ? !isMuted : p.isMicOn,
-              // 화면 공유 트랙은 카메라로 간주하지 않음
+              // screen_share는 카메라 상태에 영향 안 줌
               isCameraOn: track.kind === Track.Kind.Video && publication.source !== 'screen_share' ? !isMuted : p.isCameraOn,
             };
           }
@@ -265,8 +265,8 @@ export const useLiveKit = () => {
         })
       );
 
-      // Start audio monitoring for audio tracks (only if not muted)
-      if (track.kind === Track.Kind.Audio && !isMuted) {
+      // 마이크 트랙에 대해서만 발화 감지 시작 (screen_share_audio 제외)
+      if (track.kind === Track.Kind.Audio && !isMuted && publication.source !== 'screen_share_audio') {
         startAudioMonitoring(track, participant.sid);
       }
     },
@@ -280,7 +280,8 @@ export const useLiveKit = () => {
     (track, publication, participant) => {
       if (DEBUG_MODE) console.log('Track unsubscribed:', track.kind, participant.identity);
 
-      if (track.kind === Track.Kind.Audio) {
+      // 마이크 트랙 unsubscribe 시에만 발화 감지 중지 (screen_share_audio 제외)
+      if (track.kind === Track.Kind.Audio && publication.source !== 'screen_share_audio') {
         stopAudioMonitoring(participant.sid);
       }
 
@@ -309,8 +310,8 @@ export const useLiveKit = () => {
     (publication) => {
       if (DEBUG_MODE) console.log('Local track published:', publication.kind);
 
-      // Start audio monitoring for local audio track
-      if (publication.kind === Track.Kind.Audio && publication.track) {
+      // 마이크 트랙에 대해서만 발화 감지 시작 (screen_share_audio 제외)
+      if (publication.kind === Track.Kind.Audio && publication.track && publication.source !== 'screen_share_audio') {
         const localParticipant = livekitService.getLocalParticipant();
         if (localParticipant) {
           startAudioMonitoring(publication.track, localParticipant.sid);
@@ -386,8 +387,8 @@ export const useLiveKit = () => {
         })
       );
 
-      // Stop audio monitoring when muted
-      if (publication.kind === Track.Kind.Audio) {
+      // 마이크 mute 시에만 발화 감지 중지 (screen_share_audio mute는 무시)
+      if (publication.kind === Track.Kind.Audio && publication.source !== 'screen_share_audio') {
         stopAudioMonitoring(participant.sid);
       }
     },
@@ -420,8 +421,8 @@ export const useLiveKit = () => {
         })
       );
 
-      // Start audio monitoring when unmuted
-      if (publication.kind === Track.Kind.Audio && publication.track) {
+      // 마이크 unmute 시에만 발화 감지 시작 (screen_share_audio 제외)
+      if (publication.kind === Track.Kind.Audio && publication.track && publication.source !== 'screen_share_audio') {
         startAudioMonitoring(publication.track, participant.sid);
       }
     },
@@ -539,10 +540,10 @@ export const useLiveKit = () => {
             });
           }
 
-          // Process existing audio tracks (muted 상태 확인)
+          // Process existing audio tracks (screen_share_audio 제외, muted 상태 확인)
           if (participant.audioTrackPublications) {
             participant.audioTrackPublications.forEach((publication) => {
-              if (publication.isSubscribed && publication.track && !publication.isMuted) {
+              if (publication.isSubscribed && publication.track && !publication.isMuted && publication.source !== 'screen_share_audio') {
                 remoteParticipant.isMicOn = true;
                 // Start audio monitoring for speaking detection
                 startAudioMonitoring(publication.track, participant.sid);

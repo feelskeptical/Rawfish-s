@@ -59,12 +59,13 @@ const VideoPanel = ({
       });
     }
 
-    // Find screen share audio track
-    if (livekitParticipant.audioTrackPublications && screenAudioRef.current) {
+    // Find screen share audio track (본인이 공유 중이면 재생하지 않음 — 하울링 방지)
+    const isLocalScreenShare = participants.find(p => p.id === screenSharerId)?.isLocal;
+    if (!isLocalScreenShare && livekitParticipant.audioTrackPublications && screenAudioRef.current) {
       livekitParticipant.audioTrackPublications.forEach(publication => {
         if (publication.source === 'screen_share_audio' && publication.track) {
           publication.track.attach(screenAudioRef.current);
-          console.log('✅ Screen share audio attached');
+          console.log('✅ Screen share audio attached (remote only)');
         }
       });
     }
