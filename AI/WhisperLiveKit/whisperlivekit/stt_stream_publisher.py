@@ -65,7 +65,10 @@ class STTStreamPublisher:
     def redis(self):
         """RedisManager 전달 시 항상 최신 client를 반환, 직접 client 전달 시 그대로 반환"""
         if self._redis_manager is not None:
-            return self._redis_manager.client
+            client = self._redis_manager.client
+            if client is None:
+                logger.warning("RedisManager.client is None! meeting_id=%s", self.meeting_id)
+            return client
         return self._redis_direct
 
     def start_auto_tick(self):
@@ -165,7 +168,11 @@ class STTStreamPublisher:
 
 
     async def publish(self, response):
-        if not self.redis or not getattr(response, "lines", None):
+        redis_cli = self.redis
+        has_lines = bool(getattr(response, "lines", None))
+        if not redis_cli or not has_lines:
+            if not redis_cli:
+                logger.warning("[DIAG] publish() skipped: redis client is None/False | meeting_id=%s", self.meeting_id)
             return
 
         status = str(getattr(response, "status", ""))
@@ -333,8 +340,11 @@ class STTStreamPublisher:
             await self._emit_final_if_new(speaker, start_cs, end_cs, text, status, now, force_flush_tail=True)
 
     async def _flush_debounced_final(self, status: str, now: float):
+        pending_count = len(self._pending_ts)
+        flushed_count = 0
         for (speaker, start_cs), last_changed_ts in list(self._pending_ts.items()):
-            if now - last_changed_ts < self.finalize_after_sec:
+            age = now - last_changed_ts
+            if age < self.finalize_after_sec:
                 continue
             # 이 세그먼트는 일정 시간 업데이트가 없었음 -> final 확정
             end_cs, text = self._last.get((speaker, start_cs), (None, None))
@@ -343,9 +353,21 @@ class STTStreamPublisher:
                 self._pending_ts.pop((speaker, start_cs), None)
                 continue
 
+            logger.info(
+                "[DIAG] debounce finalizing | speaker=%s start_cs=%s age=%.2fs text=%s",
+                speaker, start_cs, age, (text[:40] if text else "")
+            )
             await self._emit_final_if_new(speaker, start_cs, end_cs, text, status, now, force_flush_tail=True)
             # final 확정했으니 pending에서 제거
             self._pending_ts.pop((speaker, start_cs), None)
+            flushed_count += 1
+        if pending_count > 0 and flushed_count == 0:
+            ages = [now - ts for ts in self._pending_ts.values()]
+            if ages:
+                logger.debug(
+                    "[DIAG] debounce: %d pending, max_age=%.2fs (need %.2fs)",
+                    pending_count, max(ages), self.finalize_after_sec
+                )
 
 
     async def _emit_final_if_new(
@@ -397,6 +419,7 @@ class STTStreamPublisher:
                 emit_chunks.append(tail_chunk)
 
         if not emit_chunks:
+            logger.debug("[DIAG] emit_final_if_new: no chunks to emit | speaker=%s delta=%s tail=%s", speaker, delta[:30] if delta else "", tail[:30] if tail else "")
             return
 
         # relativeTime: end_cs(centiseconds)를 초 단위로 변환
@@ -435,6 +458,10 @@ class STTStreamPublisher:
                         maxlen=self.maxlen,
                     )
                     xadd_success = True
+                    logger.info(
+                        "[DIAG] xadd OK | key=%s | speaker=%s | chunk=%s",
+                        self.final_stream_key, speaker, chunk[:40]
+                    )
                     # 첫 xadd 성공 시 stream key에 TTL 설정 (24시간)
                     if not self._stream_key_ttl_set:
                         try:
