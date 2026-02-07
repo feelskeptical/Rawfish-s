@@ -163,7 +163,7 @@ class MappingPublisher(STTStreamPublisher):
                     if user_id is not None:
                         self.room_ref.seg_speaker_cache[seg_start_cs] = user_id
                         while len(self.room_ref.seg_speaker_cache) > self._speaker_cache_max:
-                            self.room_ref.seg_speaker_cache.pop(next(iter(self.room_ref.seg_speaker_cache)))
+                            self.room_ref.seg_speaker_cache.popitem(last=False)
 
                 # user_id=None이면 speaker_history 마지막 화자 또는 "unknown" fallback
                 if user_id is None:
@@ -222,8 +222,8 @@ class MeetingRoom:
         # 에너지 임계값 (인스턴스 변수화)
         self.energy_threshold = 300
 
-        # segment start_cs -> stable speaker_id
-        self.seg_speaker_cache = {}
+        # segment start_cs -> stable speaker_id (OrderedDict for O(1) FIFO eviction)
+        self.seg_speaker_cache = collections.OrderedDict()
         self._base_time_rebase_threshold_sec = 1.0
 
         # wall-clock 기반 시간 추적용
@@ -286,6 +286,8 @@ class MeetingRoom:
         decoder = self.decoders.pop(speaker_id, None)
         if decoder:
             await decoder.stop()
+        # 연결 해제된 사용자 에너지 정리
+        self._energy_accum.pop(speaker_id, None)
 
     async def mixing_loop(self):
         chunk_sec = 0.1
@@ -308,21 +310,31 @@ class MeetingRoom:
 
                 async with self.lock:
                     if not self.audio_buffers:
-                        # ai-jun_debug 브랜치 개선: 버퍼가 비어도 시간 축 유지를 위해 무음 처리
+                        # 버퍼가 비어도 시간 축 유지를 위해 무음 처리 + 에너지 감쇠
                         mixed_bytes = silence_bytes
                         max_energy = 0.0
+                        for uid in list(self._energy_accum):
+                            self._energy_accum[uid] *= self._energy_decay
+                            if self._energy_accum[uid] < 1.0:
+                                del self._energy_accum[uid]
                     else:
                         max_len = max(len(b) for b in self.audio_buffers.values())
                         if max_len < chunk_bytes:
                             # 버퍼 부족 시에도 무음을 보내 Whisper 타임라인 유지 (drift 방지)
                             mixed_bytes = silence_bytes
                             max_energy = 0.0
+                            for uid in list(self._energy_accum):
+                                self._energy_accum[uid] *= self._energy_decay
+                                if self._energy_accum[uid] < 1.0:
+                                    del self._energy_accum[uid]
                         else:
                             mixed_pcm = np.zeros(chunk_samples, dtype=np.int32)
 
-                            # 에너지 감쇠: 이전 프레임 에너지를 decay
-                            for uid in self._energy_accum:
+                            # 에너지 감쇠: 이전 프레임 에너지를 decay + 임계값 이하 정리
+                            for uid in list(self._energy_accum):
                                 self._energy_accum[uid] *= self._energy_decay
+                                if self._energy_accum[uid] < 1.0:
+                                    del self._energy_accum[uid]
 
                             for user_id, buf in list(self.audio_buffers.items()):
                                 buf_len = len(buf)
@@ -425,7 +437,8 @@ class MeetingRoom:
             if fallback_sec > 0:
                 mid = (r_start + r_end) / 2.0
                 dist = abs(mid - target_mid)
-                if nearest_dist is None or dist < nearest_dist:
+                # fallback_sec 윈도우 내의 가장 가까운 화자만 고려
+                if dist <= fallback_sec and (nearest_dist is None or dist < nearest_dist):
                     nearest_dist = dist
                     nearest_user = user
 
@@ -442,7 +455,7 @@ class MeetingRoom:
                     return nearest_user
             return best_user
 
-        if fallback_sec > 0 and nearest_dist is not None and nearest_dist <= fallback_sec:
+        if fallback_sec > 0 and nearest_user is not None:
             return nearest_user
 
         return None
@@ -503,6 +516,7 @@ active_rooms: Dict[str, MeetingRoom] = {}
 
 async def schedule_room_cleanup(meeting_id: str, delay_sec: float):
     await asyncio.sleep(delay_sec)
+    room_to_stop = None
     async with rooms_lock:
         room = active_rooms.get(meeting_id)
         if room is None or room.websockets:
@@ -523,11 +537,19 @@ async def schedule_room_cleanup(meeting_id: str, delay_sec: float):
             room.idle_close_task = None
             return
 
-        await room.stop()
+        # room.stop()은 lock 밖에서 실행 (블로킹 방지)
+        room_to_stop = room
         if meeting_id in active_rooms:
             del active_rooms[meeting_id]
             logger.info("Removed room for meeting after idle grace: %s", meeting_id)
         room.idle_close_task = None
+
+    # lock 해제 후 stop 실행 (processor.cleanup 등 I/O 작업이 길어질 수 있음)
+    if room_to_stop is not None:
+        try:
+            await room_to_stop.stop()
+        except Exception as e:
+            logger.error("Error stopping room %s during cleanup: %s", meeting_id, e)
 
 
 # ============================================================
@@ -581,10 +603,16 @@ async def lifespan(app: FastAPI):
 
     yield
 
-    # 정리
+    # 정리: lock 내에서 목록만 복사, stop()은 밖에서 실행
     async with rooms_lock:
-        for r in list(active_rooms.values()):
+        rooms_to_stop = list(active_rooms.values())
+        active_rooms.clear()
+
+    for r in rooms_to_stop:
+        try:
             await r.stop()
+        except Exception as e:
+            logger.error("Error stopping room during shutdown: %s", e)
 
     await redis_manager.close()
 
@@ -650,6 +678,10 @@ async def websocket_endpoint(websocket: WebSocket):
     room.websockets.add(websocket)
     if room.idle_close_task and not room.idle_close_task.done():
         room.idle_close_task.cancel()
+        try:
+            await room.idle_close_task
+        except asyncio.CancelledError:
+            pass
         room.idle_close_task = None
 
     # Ping/Pong 태스크 시작 (#2 이슈 수정)
@@ -749,18 +781,18 @@ async def websocket_endpoint(websocket: WebSocket):
         except asyncio.CancelledError:
             pass
 
-        # 동시성 제어된 정리 로직 (#4 이슈 수정)
+        # 개별 사용자 리소스 정리 (rooms_lock과 분리)
+        await room.stop_decoder(speaker_id)
+        async with room.lock:
+            if speaker_id in room.audio_buffers:
+                del room.audio_buffers[speaker_id]
+
+        # room 수준 정리 판단 (rooms_lock 내에서는 경량 작업만)
+        should_schedule_cleanup = False
         async with rooms_lock:
             room.websockets.discard(websocket)
-            await room.stop_decoder(speaker_id)
 
-            async with room.lock:
-                if speaker_id in room.audio_buffers:
-                    del room.audio_buffers[speaker_id]
-
-            # 모든 웹소켓이 끊겼으면 room 정리 여부 확인
             if not room.websockets:
-                # Redis에서 회의가 아직 진행 중인지 확인 (백엔드가 meeting:active Set에 관리)
                 is_meeting_active = False
                 try:
                     if redis_manager.client and redis_manager.is_connected:
@@ -769,20 +801,26 @@ async def websocket_endpoint(websocket: WebSocket):
                     logger.warning("Failed to check meeting:active status: %s", e)
 
                 if is_meeting_active:
-                    # 회의는 아직 진행 중 - room 유지 (마이크만 꺼진 상태)
                     logger.info("All WebSockets disconnected but meeting %s is still active, keeping room", meeting_id)
                 else:
-                    # 회의 종료됨 - room 정리
-                    if room.idle_close_task and not room.idle_close_task.done():
-                        room.idle_close_task.cancel()
-                    room.idle_close_task = asyncio.create_task(
-                        schedule_room_cleanup(meeting_id, ROOM_IDLE_GRACE_SEC)
-                    )
-                    logger.info(
-                        "All WebSockets disconnected for meeting %s. Scheduling cleanup in %.0fs",
-                        meeting_id,
-                        ROOM_IDLE_GRACE_SEC,
-                    )
+                    should_schedule_cleanup = True
+
+        # lock 밖에서 cleanup 스케줄링
+        if should_schedule_cleanup:
+            if room.idle_close_task and not room.idle_close_task.done():
+                room.idle_close_task.cancel()
+                try:
+                    await room.idle_close_task
+                except asyncio.CancelledError:
+                    pass
+            room.idle_close_task = asyncio.create_task(
+                schedule_room_cleanup(meeting_id, ROOM_IDLE_GRACE_SEC)
+            )
+            logger.info(
+                "All WebSockets disconnected for meeting %s. Scheduling cleanup in %.0fs",
+                meeting_id,
+                ROOM_IDLE_GRACE_SEC,
+            )
 
 
 def main():

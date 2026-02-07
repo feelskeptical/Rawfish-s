@@ -1,9 +1,10 @@
 # stt_stream_publisher.py (patch)
 
+import asyncio
 import json
 import time
 import re
-from collections import OrderedDict
+from collections import Counter, OrderedDict
 from typing import Dict, Tuple
 import logging
 
@@ -22,6 +23,9 @@ class STTStreamPublisher:
     3) Redis Stream : final 전용 로그
     4) Redis Hash   : final 전용 최신 스냅샷
     """
+
+    # 세그먼트 딕셔너리 최대 크기 (context-trim에 의한 무한 성장 방지)
+    _MAX_SEGMENT_DICTS = 500
 
     def __init__(self, redis_client, meeting_id: str, speaker_id: str, maxlen: int = 20000, finalize_after_sec: float = 3.0, auto_tick_interval: float = 0.3, max_emitted_chunks: int = 10000):
         # redis_client가 RedisManager일 경우 property로 최신 client 조회
@@ -51,7 +55,7 @@ class STTStreamPublisher:
         # 크로스 세그먼트 중복 방지: (speaker, chunk_text) -> last_relative_time
         # Whisper가 context trimming 후 같은 텍스트를 다른 start_cs로 재생성하는 패턴 차단
         self._cross_segment_dedup: OrderedDict = OrderedDict()
-        self._cross_dedup_window_sec: int = 30  # 같은 텍스트가 30초 이내 재등장 시 스킵
+        self._cross_dedup_window_sec: int = max(1, 30)  # 같은 텍스트가 30초 이내 재등장 시 스킵 (최소 1초)
 
         # (제거됨) 후보정 차단/시간 단조 증가는 Whisper context-trim 후
         # 새 세그먼트를 영구 블로킹하는 치명적 버그를 유발하여 제거.
@@ -68,6 +72,7 @@ class STTStreamPublisher:
         self.auto_tick_interval = auto_tick_interval
         self._tick_task = None  # 자동 tick Task 저장용
         self._is_closed = False  # 종료 플래그
+        self._last_gc_time: float = 0.0  # 마지막 GC 실행 시각
 
         # 추가: final 전용 키
         self.final_stream_key = f"meeting:{meeting_id}:stt:stream"
@@ -87,10 +92,7 @@ class STTStreamPublisher:
         """
         자동으로 주기적인 tick()을 시작합니다.
         별도 Task를 생성하여 백그라운드에서 실행됩니다.
-        
-        주의: asyncio 이벤트 루프가 실행 중인 상태에서 호출해야 합니다.
         """
-        import asyncio
         if self._tick_task is None or self._tick_task.done():
             self._tick_task = asyncio.create_task(self._auto_tick_loop())
             logger.info(
@@ -100,10 +102,7 @@ class STTStreamPublisher:
             )
 
     async def _auto_tick_loop(self):
-        """
-        내부 자동 tick 루프. start_auto_tick()에서 호출됩니다.
-        """
-        import asyncio
+        """내부 자동 tick 루프."""
         while not self._is_closed:
             await asyncio.sleep(self.auto_tick_interval)
             if not self._is_closed:
@@ -125,7 +124,6 @@ class STTStreamPublisher:
         words = text.split()
         if len(words) < 6:
             return False
-        from collections import Counter
         counts = Counter(words)
         most_common_word, freq = counts.most_common(1)[0]
         # 2글자 이상 단어가 전체의 70% 이상 → 확실한 할루시네이션
@@ -279,33 +277,7 @@ class STTStreamPublisher:
             self._last[key] = (end_cs, text)
             self._pending_ts[key] = now  # 변경 시각 갱신
 
-            # await self.redis.xadd(
-            #     self.stream_key,
-            #     {
-            #         "event": event,
-            #         "meeting_id": self.meeting_id,
-            #         "userId": str(speaker),
-            #         "start_cs": str(start_cs),
-            #         "end_cs": str(end_cs),
-            #         "stt": text,
-            #         "status": status,
-            #     },
-            #     maxlen=self.maxlen,
-            # )
-
-            field = f"{speaker}:{start_cs}"
-            value = json.dumps(
-                {
-                    "userId": speaker,
-                    "start_cs": start_cs,
-                    "end_cs": end_cs,
-                    "stt": text,
-                    "status": status,
-                    "ts": int(now),
-                },
-                ensure_ascii=False,
-            )
-            # await self.redis.hset(self.latest_key, field, value)
+            pass  # partial 기록은 final stream에서 처리
 
         # ---- 2) 추가 로직: final 전용으로 확정된 것만 별도 기록 ----
         # (A) status가 final로 명확하면: 지금 보이는 세그먼트를 final로 내보냄
@@ -320,14 +292,12 @@ class STTStreamPublisher:
         """
         주기적으로 호출하여 silence 상태에서도 debounce flush가 동작하도록 함.
         publish()가 호출되지 않아도 finalize_after_sec 이후 STT 결과를 Redis에 기록.
-        
-        사용 예시:
-            - 별도 asyncio.Task로 1초마다 tick() 호출
-            - 또는 메인 루프에서 주기적으로 호출
         """
         now = time.time()
         # status는 "auto-finalized"로 표시 (debounce에 의한 자동 확정임을 명시)
         await self._flush_debounced_final(status="auto-finalized", now=now)
+        # 세그먼트 딕셔너리 크기 제한 (10초마다)
+        self._gc_segment_dicts(now)
 
     async def flush_on_close(self):
         """
@@ -373,6 +343,57 @@ class STTStreamPublisher:
         self._cross_segment_dedup.clear()
         self._speaker_emitted_text.clear()
         self._last_log_ts.clear()
+
+    def _gc_segment_dicts(self, now: float):
+        """
+        세그먼트 딕셔너리 크기 제한 (무한 성장 방지).
+        Whisper context-trim이 새 start_cs를 계속 생성하므로,
+        이미 finalized된 오래된 세그먼트 키를 주기적으로 정리.
+        10초마다 실행.
+        """
+        if now - self._last_gc_time < 10.0:
+            return
+        self._last_gc_time = now
+
+        max_size = self._MAX_SEGMENT_DICTS
+        gc_ran = False
+
+        # _finalized: 이미 emit 완료된 세그먼트 중 오래된 것 제거
+        if len(self._finalized) > max_size:
+            # pending에 없는 finalized 키 = 완전 종료된 세그먼트
+            removable = [k for k in self._finalized if k not in self._pending_ts]
+            # 오래된 것부터 제거 (start_cs 기준)
+            removable.sort(key=lambda k: k[1])
+            to_remove = len(self._finalized) - max_size
+            for k in removable[:to_remove]:
+                self._finalized.pop(k, None)
+                self._tail_buf.pop(k, None)
+                self._last.pop(k, None)
+                self._last_log_ts.pop(k, None)
+            gc_ran = True
+
+        # _last: finalized에 없고 pending에도 없는 = 이미 처리 완료
+        if len(self._last) > max_size:
+            removable = [k for k in self._last if k not in self._pending_ts and k not in self._finalized]
+            removable.sort(key=lambda k: k[1])
+            to_remove = len(self._last) - max_size
+            for k in removable[:to_remove]:
+                self._last.pop(k, None)
+                self._last_log_ts.pop(k, None)
+            gc_ran = True
+
+        # _last_log_ts: _last에 없는 키 정리
+        if len(self._last_log_ts) > max_size:
+            stale = [k for k in self._last_log_ts if k not in self._last]
+            for k in stale:
+                self._last_log_ts.pop(k, None)
+            gc_ran = True
+
+        if gc_ran:
+            logger.debug(
+                "[GC] segment dicts trimmed | _last=%d _finalized=%d _pending=%d _tail=%d",
+                len(self._last), len(self._finalized), len(self._pending_ts), len(self._tail_buf),
+            )
 
     async def _flush_all_as_final(self, status: str, now: float):
         # 현재 _last에 있는 모든 세그먼트 중, 아직 final로 안 나간 것만 내보냄
@@ -481,7 +502,7 @@ class STTStreamPublisher:
                 chunk_end_cs = start_cs + time_range * (i + 1) // total_chunks
             else:
                 chunk_end_cs = end_cs
-            chunk_relative_time = chunk_end_cs // 100
+            chunk_relative_time = round(chunk_end_cs / 100)
 
             # Dedup Layer 1: 같은 세그먼트 내 중복 (speaker + start_cs + text)
             chunk_key = (str(speaker), int(start_cs), chunk)
@@ -498,7 +519,9 @@ class STTStreamPublisher:
                 continue
 
             # UTF-8 깨진 문자(U+FFFD) 제거 — 한글 3바이트 토큰 경계 깨짐 방지
-            chunk = chunk.replace("\ufffd", "").strip()
+            if "\ufffd" in chunk:
+                logger.debug("Removing U+FFFD from chunk: speaker=%s, chunk=%s...", speaker, chunk[:30])
+                chunk = chunk.replace("\ufffd", "").strip()
             if not chunk:
                 continue
 
@@ -555,7 +578,6 @@ class STTStreamPublisher:
                             self.meeting_id,
                             repr(e),
                         )
-                        import asyncio
                         await asyncio.sleep(0.1)
                     else:
                         logger.error(
@@ -569,17 +591,3 @@ class STTStreamPublisher:
                 self._emitted_chunks.pop(chunk_key, None)
 
 
-        # # hash에는 최신 스냅샷(full) 유지 (원하면 delta로 바꿔도 됨)
-        # field = f"{speaker}:{start_cs}"
-        # value = json.dumps(
-        #     {
-        #         "userId": speaker,
-        #         "start_cs": start_cs,
-        #         "end_cs": end_cs,
-        #         "stt": text,   # ✅ 스냅샷은 full 유지
-        #         "status": status,
-        #         "ts": int(now),
-        #     },
-        #     ensure_ascii=False,
-        # )
-        # await self.redis.hset(self.final_latest_key, field, value)
