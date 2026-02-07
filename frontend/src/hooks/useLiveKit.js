@@ -36,11 +36,11 @@ export const useLiveKit = () => {
   const parseParticipant = useCallback((participant, isLocal = false) => {
     const metadata = participant.metadata ? JSON.parse(participant.metadata) : {};
 
-    // Check if audio track is published AND not muted
+    // Check if audio track is published AND not muted (exclude screen share audio)
     let isMicOn = false;
     if (participant.audioTrackPublications) {
       participant.audioTrackPublications.forEach((pub) => {
-        if (pub.track && !pub.isMuted) {
+        if (pub.track && !pub.isMuted && pub.source !== 'screen_share_audio') {
           isMicOn = true;
         }
       });
@@ -255,8 +255,8 @@ export const useLiveKit = () => {
           if (p.id === participant.sid) {
             return {
               ...p,
-              // Only set to true if track is not muted
-              isMicOn: track.kind === Track.Kind.Audio ? !isMuted : p.isMicOn,
+              // Only set to true if track is not muted (화면 공유 오디오 제외)
+              isMicOn: (track.kind === Track.Kind.Audio && publication.source !== 'screen_share_audio') ? !isMuted : p.isMicOn,
               // 화면 공유 트랙은 카메라로 간주하지 않음
               isCameraOn: track.kind === Track.Kind.Video && publication.source !== 'screen_share' ? !isMuted : p.isCameraOn,
             };
@@ -289,7 +289,8 @@ export const useLiveKit = () => {
           if (p.id === participant.sid) {
             return {
               ...p,
-              isMicOn: track.kind === Track.Kind.Audio ? false : p.isMicOn,
+              // 화면 공유 오디오 트랙은 마이크로 간주하지 않음
+              isMicOn: (track.kind === Track.Kind.Audio && publication.source !== 'screen_share_audio') ? false : p.isMicOn,
               // 화면 공유 트랙은 카메라로 간주하지 않음
               isCameraOn: track.kind === Track.Kind.Video && publication.source !== 'screen_share' ? false : p.isCameraOn,
             };
@@ -321,7 +322,8 @@ export const useLiveKit = () => {
           if (p.isLocal) {
             return {
               ...p,
-              isMicOn: publication.kind === Track.Kind.Audio ? true : p.isMicOn,
+              // 화면 공유 오디오 트랙은 마이크로 간주하지 않음
+              isMicOn: (publication.kind === Track.Kind.Audio && publication.source !== 'screen_share_audio') ? true : p.isMicOn,
               // 화면 공유 트랙은 카메라로 간주하지 않음
               isCameraOn: publication.kind === Track.Kind.Video && publication.source !== 'screen_share' ? true : p.isCameraOn,
             };
@@ -345,7 +347,8 @@ export const useLiveKit = () => {
           if (p.isLocal) {
             return {
               ...p,
-              isMicOn: publication.kind === Track.Kind.Audio ? false : p.isMicOn,
+              // 화면 공유 오디오 트랙은 마이크로 간주하지 않음
+              isMicOn: (publication.kind === Track.Kind.Audio && publication.source !== 'screen_share_audio') ? false : p.isMicOn,
               // 화면 공유 트랙은 카메라로 간주하지 않음
               isCameraOn: publication.kind === Track.Kind.Video && publication.source !== 'screen_share' ? false : p.isCameraOn,
             };
@@ -374,7 +377,8 @@ export const useLiveKit = () => {
           if (p.id === participant.sid) {
             return {
               ...p,
-              isMicOn: publication.kind === Track.Kind.Audio ? false : p.isMicOn,
+              // 화면 공유 오디오 트랙은 마이크로 간주하지 않음
+              isMicOn: (publication.kind === Track.Kind.Audio && publication.source !== 'screen_share_audio') ? false : p.isMicOn,
               isCameraOn: publication.kind === Track.Kind.Video && publication.source !== 'screen_share' ? false : p.isCameraOn,
             };
           }
@@ -407,7 +411,8 @@ export const useLiveKit = () => {
           if (p.id === participant.sid) {
             return {
               ...p,
-              isMicOn: publication.kind === Track.Kind.Audio ? true : p.isMicOn,
+              // 화면 공유 오디오 트랙은 마이크로 간주하지 않음
+              isMicOn: (publication.kind === Track.Kind.Audio && publication.source !== 'screen_share_audio') ? true : p.isMicOn,
               isCameraOn: publication.kind === Track.Kind.Video && publication.source !== 'screen_share' ? true : p.isCameraOn,
             };
           }
@@ -846,13 +851,32 @@ export const useLiveKit = () => {
         }
 
         const success = await livekitService.toggleScreenShare(enabled);
+
+        // 화면 공유 토글 후 마이크/카메라 상태 재동기화
+        // (ensureCameraAndMicPublished에서 트랙이 복구될 수 있으므로)
+        if (success !== false) {
+          const audioTrack = livekitService.getLocalAudioTrack();
+          const videoTrack = livekitService.getLocalVideoTrack();
+          const isMicOn = !!audioTrack && audioTrack.mediaStreamTrack?.readyState === 'live';
+          const isCameraOn = !!videoTrack && videoTrack.mediaStreamTrack?.readyState === 'live';
+
+          setMediaDevice((prev) => ({
+            ...prev,
+            audioEnabled: isMicOn,
+            videoEnabled: isCameraOn,
+          }));
+          setParticipants((prev) =>
+            prev.map((p) => (p.isLocal ? { ...p, isMicOn, isCameraOn } : p))
+          );
+        }
+
         return success;
       } catch (error) {
         console.error('❌ Error toggling screen share:', error);
         throw error;
       }
     },
-    []
+    [setMediaDevice, setParticipants]
   );
 
   // Cleanup on unmount

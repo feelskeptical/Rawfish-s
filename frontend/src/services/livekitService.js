@@ -631,9 +631,15 @@ class LiveKitService {
 
       if (enabled) {
         try {
+          // 화면공유 시작 전 카메라/마이크 상태 저장
+          this._preScreenShareState = {
+            cameraEnabled: this.room.localParticipant.isCameraEnabled,
+            micEnabled: this.room.localParticipant.isMicrophoneEnabled,
+          };
+
           // LiveKit 2.x: Use setScreenShareEnabled method
           const tracks = await this.room.localParticipant.setScreenShareEnabled(true, {
-            audio: true, // 화면 오디오도 공유 (브라우저 탭/시스템 소리)
+            audio: false, // 시스템 오디오 공유 비활성화 (마이크와 중복되어 하울링 발생 방지)
             resolution: VideoPresets.h1080.resolution, // 1080p 화면 공유
           });
 
@@ -694,22 +700,24 @@ class LiveKitService {
 
       console.log('🔍 ensureCameraAndMicPublished called');
 
-      // LiveKit 내장 메서드의 상태 확인
-      const isCameraEnabled = localParticipant.isCameraEnabled;
-      const isMicEnabled = localParticipant.isMicrophoneEnabled;
+      // 화면공유 시작 전 저장된 상태 확인
+      const preState = this._preScreenShareState || {
+        cameraEnabled: localParticipant.isCameraEnabled,
+        micEnabled: localParticipant.isMicrophoneEnabled,
+      };
 
       // 실제 MediaStreamTrack 상태 확인 (isCameraEnabled가 true여도 track이 ended일 수 있음)
       const videoTrackState = this.localVideoTrack?.mediaStreamTrack?.readyState;
       const audioTrackState = this.localAudioTrack?.mediaStreamTrack?.readyState;
 
-      console.log('  - isCameraEnabled:', isCameraEnabled);
-      console.log('  - isMicEnabled:', isMicEnabled);
+      console.log('  - preState.cameraEnabled:', preState.cameraEnabled);
+      console.log('  - preState.micEnabled:', preState.micEnabled);
       console.log('  - Video track state:', videoTrackState || 'no track');
       console.log('  - Audio track state:', audioTrackState || 'no track');
 
-      // 카메라 트랙이 ended 상태이거나 없으면 다시 생성
-      const needCameraRestore = this.localVideoTrack &&
-        (videoTrackState === 'ended' || !isCameraEnabled);
+      // 화면공유 전 카메라가 켜져 있었고, 트랙이 ended 상태이면 복구
+      const needCameraRestore = preState.cameraEnabled && this.localVideoTrack &&
+        (videoTrackState === 'ended');
 
       if (needCameraRestore) {
         console.log('🔄 Camera track needs restore (state:', videoTrackState, ')');
@@ -753,9 +761,9 @@ class LiveKitService {
         }
       }
 
-      // 마이크 트랙이 ended 상태이거나 없으면 다시 생성
-      const needMicRestore = this.localAudioTrack &&
-        (audioTrackState === 'ended' || !isMicEnabled);
+      // 화면공유 전 마이크가 켜져 있었고, 트랙이 ended 상태이면 복구
+      const needMicRestore = preState.micEnabled && this.localAudioTrack &&
+        (audioTrackState === 'ended');
 
       if (needMicRestore) {
         console.log('🔄 Microphone track needs restore (state:', audioTrackState, ')');
@@ -787,8 +795,12 @@ class LiveKitService {
       if (!needCameraRestore && !needMicRestore) {
         console.log('✅ Camera and microphone are already working properly');
       }
+
+      // 저장된 상태 정리
+      this._preScreenShareState = null;
     } catch (error) {
       console.error('❌ Error ensuring camera/mic published:', error);
+      this._preScreenShareState = null;
     }
   }
 
