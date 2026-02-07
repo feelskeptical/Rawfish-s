@@ -35,22 +35,26 @@ from redis.asyncio import Redis
 # -----------------------------
 # Output schema
 # -----------------------------
-class AgendaSummary(BaseModel):
-    agenda_key: str
-    agenda_title: str
-    summary: str
+from pydantic import BaseModel, Field, ConfigDict
 
+class AgendaSummary(BaseModel):
+    model_config = ConfigDict(populate_by_name=True)
+    agenda_key: str = Field(alias="agendaKey")
+    agenda_title: str = Field(alias="agendaTitle")
+    summary: str
 
 class ActionItem(BaseModel):
-    agenda_key: str
-    action_item: str
-
+    model_config = ConfigDict(populate_by_name=True)
+    agenda_key: str = Field(alias="agendaKey")
+    action_item: str = Field(alias="actionItem")
 
 class MeetingMinutes(BaseModel):
+    model_config = ConfigDict(populate_by_name=True)
     summary: str
-    key_decisions: str
-    agenda_summaries: List[AgendaSummary]
-    action_items: List[ActionItem]
+    key_decisions: str = Field(alias="keyDecisions")
+    agenda_summaries: list[AgendaSummary] = Field(alias="agendaSummaries")
+    action_items: list[ActionItem] = Field(alias="actionItems")
+
 
 
 # -----------------------------
@@ -144,7 +148,7 @@ def _build_minutes_prompt(
     - keyDecisions는 반드시 '1) ... 2) ...' 형식 강제
     - action_items는 agendaKey(stream msg_id)에만 매핑
     """
-    agenda_lines = "\n".join([f"- agendaKey={key} | title={title}" for key, title in agendas]) if agendas else "(없음)"
+    agenda_lines = "\n".join([f"- agenda_key={key} | title={title}" for key, title in agendas]) if agendas else "(없음)"
     rollup_text = "\n".join(rollups) if rollups else "(없음)"
     stt_text = "\n".join(recent_stt) if recent_stt else "(없음)"
 
