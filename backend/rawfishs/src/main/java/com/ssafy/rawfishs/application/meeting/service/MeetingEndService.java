@@ -162,9 +162,18 @@ public class MeetingEndService {
 
             meeting.updateReport(response.summary(), response.keyDecisions());
 
-            Map<Long, Agenda> agendaMap = new HashMap<>();
+            Map<Integer, Agenda> agendaMap = new HashMap<>();
             for (Agenda agenda : agendas) {
-                agendaMap.put(agenda.getId(), agenda);
+                if (agenda.getMeeting() == null || agenda.getMeeting().getId() == null) {
+                    continue;
+                }
+                if (!meetingId.equals(agenda.getMeeting().getId())) {
+                    continue;
+                }
+                Integer redisAgendaId = agenda.getRedisAgendaId();
+                if (redisAgendaId != null) {
+                    agendaMap.put(redisAgendaId, agenda);
+                }
             }
             log.info("[AI 리포트] agendaMap keys={}", agendaMap.keySet());
 
@@ -175,7 +184,8 @@ public class MeetingEndService {
                                 .toList()
                 );
                 for (MeetingReportDto.AiAgendaSummary item : response.agendaSummaries()) {
-                    Agenda agenda = agendaMap.get(item.agendaKey());
+                    Integer agendaKey = item.agendaKey() == null ? null : item.agendaKey().intValue();
+                    Agenda agenda = agendaKey == null ? null : agendaMap.get(agendaKey);
                     log.info("[AI 리포트] agendaSummary: agendaKey={}, matched={}, summaryNull={}",
                             item.agendaKey(),
                             agenda != null,
@@ -194,7 +204,8 @@ public class MeetingEndService {
                                 .toList()
                 );
                 for (MeetingReportDto.AiActionItem item : response.actionItems()) {
-                    Agenda agenda = agendaMap.get(item.agendaKey());
+                    Integer agendaKey = item.agendaKey() == null ? null : item.agendaKey().intValue();
+                    Agenda agenda = agendaKey == null ? null : agendaMap.get(agendaKey);
                     log.info("[AI 리포트] actionItem: agendaKey={}, matched={}, actionItemNull={}",
                             item.agendaKey(),
                             agenda != null,
