@@ -50,6 +50,8 @@ const DesktopMeetingLayout = ({
   onSidePanelToggle,
   transcriptItems,
   speakQueue,
+  chatMessages,
+  onSendChat,
 
   // InteractionArea props
   isMicOn,
@@ -153,6 +155,8 @@ const DesktopMeetingLayout = ({
           transcript={transcriptItems}
           speakQueue={speakQueue}
           participants={participants}
+          chatMessages={chatMessages}
+          onSendChat={onSendChat}
         />
       </Box>
 

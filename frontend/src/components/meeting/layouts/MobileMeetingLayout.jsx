@@ -55,6 +55,8 @@ const MobileMeetingLayout = ({
   onSidePanelToggle,
   transcriptItems,
   speakQueue,
+  chatMessages,
+  onSendChat,
 
   // InteractionArea props
   isMicOn,
@@ -85,7 +87,7 @@ const MobileMeetingLayout = ({
 
   // 바텀 시트 상태 (One UI: 바텀 시트 기반 네비게이션)
   const [bottomSheetOpen, setBottomSheetOpen] = useState(false);
-  const [activeSheet, setActiveSheet] = useState("agenda"); // "agenda" | "transcript" | "queue"
+  const [activeSheet, setActiveSheet] = useState("agenda"); // "agenda" | "transcript" | "queue" | "chat"
 
   // 스크립트 자동 스크롤을 위한 ref
   const sheetContentRef = useRef(null);
@@ -140,8 +142,9 @@ const MobileMeetingLayout = ({
   // 바텀 시트 퀵 액세스 버튼들
   const sheetButtons = [
     { id: "agenda", icon: FileText, label: "안건", count: agendas?.length || 0 },
-    { id: "transcript", icon: MessageSquare, label: "스크립트", count: transcriptItems?.length || 0 },
+    { id: "transcript", icon: FileText, label: "스크립트", count: transcriptItems?.length || 0 },
     { id: "queue", icon: Users, label: "발언 대기", count: speakQueue?.length || 0 },
+    { id: "chat", icon: MessageSquare, label: "채팅", count: chatMessages?.length || 0 },
   ];
 
   return (
@@ -199,6 +202,12 @@ const MobileMeetingLayout = ({
           flexDirection: "column",
           minHeight: 0,
           overflow: "hidden",
+          "&::-webkit-scrollbar": { width: "6px" },
+          "&::-webkit-scrollbar-track": { background: "transparent" },
+          "&::-webkit-scrollbar-thumb": {
+            background: "#374151",
+            borderRadius: "3px",
+          },
         }}
       >
         <VideoPanel
@@ -217,10 +226,13 @@ const MobileMeetingLayout = ({
           display: "flex",
           justifyContent: "center",
           alignItems: "center",
-          gap: 1,
-          px: 2,
+          gap: 0.75,
+          px: 1.5,
+          overflowX: "auto",
+          flexShrink: 0,
           bgcolor: alpha(theme.palette.background.paper, 0.95),
           borderTop: `1px solid ${theme.palette.divider}`,
+          "&::-webkit-scrollbar": { height: "0px" },
         }}
       >
         {sheetButtons.map((btn) => (
@@ -253,6 +265,7 @@ const MobileMeetingLayout = ({
             onClick={() => handleSheetOpen(btn.id)}
             sx={{
               height: "36px",
+              flexShrink: 0,
               bgcolor: activeSheet === btn.id && bottomSheetOpen
                 ? alpha(theme.palette.primary.main, 0.15)
                 : theme.palette.background.card,
@@ -308,6 +321,8 @@ const MobileMeetingLayout = ({
             borderTopLeftRadius: "16px",
             borderTopRightRadius: "16px",
             bgcolor: theme.palette.background.paper,
+            display: "flex",
+            flexDirection: "column",
           },
         }}
       >
@@ -346,6 +361,7 @@ const MobileMeetingLayout = ({
               {activeSheet === "agenda" && "안건 목록"}
               {activeSheet === "transcript" && "실시간 스크립트"}
               {activeSheet === "queue" && "발언 대기열"}
+              {activeSheet === "chat" && "채팅"}
             </Typography>
             {/* 스크립트 탭일 때 LIVE 표시 */}
             {activeSheet === "transcript" && (
@@ -397,8 +413,16 @@ const MobileMeetingLayout = ({
           onScroll={updateAutoScrollState}
           sx={{
             flex: 1,
-            overflow: "auto",
-            p: 2,
+            overflow: activeSheet === "chat" ? "hidden" : "auto",
+            p: activeSheet === "chat" ? 0 : 2,
+            display: "flex",
+            flexDirection: "column",
+            "&::-webkit-scrollbar": { width: "6px" },
+            "&::-webkit-scrollbar-track": { background: "transparent" },
+            "&::-webkit-scrollbar-thumb": {
+              background: "#374151",
+              borderRadius: "3px",
+            },
           }}
         >
           {activeSheet === "agenda" && (
@@ -439,6 +463,21 @@ const MobileMeetingLayout = ({
               participants={participants}
               embedded // 바텀시트 내장 모드
               hideTitle // 헤더에 타이틀이 이미 있음
+            />
+          )}
+          {activeSheet === "chat" && (
+            <SidePanel
+              activeTab="chat"
+              onTabChange={() => {}}
+              isOpen={true}
+              onToggle={() => {}}
+              transcript={transcriptItems}
+              speakQueue={speakQueue}
+              participants={participants}
+              chatMessages={chatMessages}
+              onSendChat={onSendChat}
+              embedded
+              hideTitle
             />
           )}
         </Box>

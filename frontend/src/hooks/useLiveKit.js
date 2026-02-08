@@ -10,6 +10,7 @@ import {
   participantsState,
   meetingSessionState,
   mediaDeviceState,
+  chatMessagesState,
 } from '../store/openViduState';
 
 const LIVEKIT_SERVER_URL = import.meta.env.VITE_OPENVIDU_SERVER_URL || 'ws://localhost:7880';
@@ -23,6 +24,7 @@ export const useLiveKit = () => {
   const [participants, setParticipants] = useRecoilState(participantsState);
   const [sessionState, setSessionState] = useRecoilState(meetingSessionState);
   const [mediaDevice, setMediaDevice] = useRecoilState(mediaDeviceState);
+  const [chatMessages, setChatMessages] = useRecoilState(chatMessagesState);
 
   const audioMonitorsRef = useRef(new Map());
   const speakingThresholdRef = useRef(15); // VAD 임계값과 동기화 가능
@@ -430,6 +432,60 @@ export const useLiveKit = () => {
   );
 
   /**
+   * Handle data received event (for chat messages via Data Channel)
+   */
+  const handleDataReceived = useCallback(
+    (payload, participant) => {
+      try {
+        const text = new TextDecoder().decode(payload);
+        const data = JSON.parse(text);
+        if (data.type === 'chat') {
+          setChatMessages((prev) => [
+            ...prev,
+            {
+              id: `${data.timestamp}-${participant?.identity || 'unknown'}`,
+              sender: data.sender,
+              message: data.message,
+              timestamp: data.timestamp,
+              isLocal: false,
+            },
+          ]);
+        }
+      } catch (e) {
+        // Ignore non-chat data
+      }
+    },
+    [setChatMessages]
+  );
+
+  /**
+   * Send chat message via Data Channel
+   */
+  const sendChatMessage = useCallback(
+    async (text) => {
+      const localParticipant = livekitService.getLocalParticipant();
+      const senderName = localParticipant?.identity || 'Unknown';
+      const timestamp = Date.now();
+
+      // Add to local state immediately
+      setChatMessages((prev) => [
+        ...prev,
+        {
+          id: `${timestamp}-local`,
+          sender: senderName,
+          message: text,
+          timestamp,
+          isLocal: true,
+        },
+      ]);
+
+      // Send via Data Channel
+      await livekitService.sendChatMessage(text, senderName);
+    },
+    [setChatMessages]
+  );
+
+  /**
    * Handle disconnected event
    */
   const handleDisconnected = useCallback(() => {
@@ -440,12 +496,13 @@ export const useLiveKit = () => {
     audioMonitorsRef.current.clear();
 
     setParticipants([]);
+    setChatMessages([]);
     setSessionState({
       isConnected: false,
       meetingCode: null,
       nickname: null,
     });
-  }, [setParticipants, setSessionState]);
+  }, [setParticipants, setChatMessages, setSessionState]);
 
   /**
    * Connect to LiveKit room
@@ -485,6 +542,7 @@ export const useLiveKit = () => {
           trackMuted: handleTrackMuted,
           trackUnmuted: handleTrackUnmuted,
           disconnected: handleDisconnected,
+          dataReceived: handleDataReceived,
         });
 
         // Create and publish local tracks - use passed deviceId directly (not from state)
@@ -570,6 +628,7 @@ export const useLiveKit = () => {
       handleTrackMuted,
       handleTrackUnmuted,
       handleDisconnected,
+      handleDataReceived,
       parseParticipant,
       setParticipants,
       mediaDevice.audioDeviceId,
@@ -714,6 +773,7 @@ export const useLiveKit = () => {
         await livekitService.disconnect();
 
         setParticipants([]);
+        setChatMessages([]);
         setSessionState({
           isConnected: false,
           meetingCode: null,
@@ -725,7 +785,7 @@ export const useLiveKit = () => {
         console.error('Error leaving session:', error);
       }
     },
-    [setParticipants, setSessionState]
+    [setParticipants, setChatMessages, setSessionState]
   );
 
   /**
@@ -901,6 +961,7 @@ export const useLiveKit = () => {
     participants,
     sessionState,
     mediaDevice,
+    chatMessages,
     joinSession,
     leaveSession,
     toggleMicrophone,
@@ -910,5 +971,6 @@ export const useLiveKit = () => {
     switchVideoDevice,
     switchAudioDevice,
     setSpeakingThreshold,
+    sendChatMessage,
   };
 };
