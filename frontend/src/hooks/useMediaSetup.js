@@ -107,13 +107,17 @@ export const useMediaSetup = () => {
 
     microphone.connect(analyser);
     analyser.fftSize = 256;
+    analyser.smoothingTimeConstant = 0.8;
 
     const detectAudio = () => {
       if (audioContext.state === "closed") return;
 
       analyser.getByteFrequencyData(dataArray);
-      const average = dataArray.reduce((a, b) => a + b, 0) / dataArray.length;
-      setAudioLevel(Math.min((average / 128) * 100, 100));
+      const sum = dataArray.reduce((a, b) => a + b, 0);
+      const average = sum / dataArray.length;
+      // MediaStream은 LiveKit보다 레벨이 낮아서 10배 증폭 적용
+      const level = Math.min(100, Math.round(average * 10));
+      setAudioLevel(level);
       requestAnimationFrame(detectAudio);
     };
 
@@ -132,9 +136,14 @@ export const useMediaSetup = () => {
 
     try {
       // Request permission first so device labels are populated.
+      // LiveKit과 동일한 오디오 설정 사용 (autoGainControl로 볼륨 자동 증폭)
       mediaStream = await navigator.mediaDevices.getUserMedia({
         video: true,
-        audio: true,
+        audio: {
+          echoCancellation: true,
+          noiseSuppression: true,
+          autoGainControl: true,
+        },
       });
     } catch (err) {
       const isPermissionError =
@@ -176,7 +185,11 @@ export const useMediaSetup = () => {
       try {
         mediaStream = await navigator.mediaDevices.getUserMedia({
           video: hasVideo,
-          audio: hasAudio,
+          audio: hasAudio ? {
+            echoCancellation: true,
+            noiseSuppression: true,
+            autoGainControl: true,
+          } : false,
         });
       } catch (fallbackErr) {
         const isFallbackPermissionError =
@@ -272,17 +285,22 @@ export const useMediaSetup = () => {
         return;
       }
 
+      const audioConstraints = canUseAudio
+        ? {
+            deviceId: selectedDevices.audio ? { exact: selectedDevices.audio } : undefined,
+            echoCancellation: true,
+            noiseSuppression: true,
+            autoGainControl: true,
+          }
+        : false;
+
       const constraints = {
         video: canUseVideo
           ? selectedDevices.video
             ? { deviceId: { exact: selectedDevices.video } }
             : true
           : false,
-        audio: canUseAudio
-          ? selectedDevices.audio
-            ? { deviceId: { exact: selectedDevices.audio } }
-            : true
-          : false,
+        audio: audioConstraints,
       };
 
       const newStream = await navigator.mediaDevices.getUserMedia(constraints);
@@ -353,6 +371,16 @@ export const useMediaSetup = () => {
         return;
       }
 
+      const audioDeviceId = type === "audio" ? deviceId : newSelectedDevices.audio;
+      const audioConstraints = canUseAudio
+        ? {
+            deviceId: audioDeviceId ? { exact: audioDeviceId } : undefined,
+            echoCancellation: true,
+            noiseSuppression: true,
+            autoGainControl: true,
+          }
+        : false;
+
       const constraints = {
         video: canUseVideo
           ? type === "video"
@@ -361,13 +389,7 @@ export const useMediaSetup = () => {
               ? { deviceId: { exact: newSelectedDevices.video } }
               : true
           : false,
-        audio: canUseAudio
-          ? type === "audio"
-            ? { deviceId: { exact: deviceId } }
-            : newSelectedDevices.audio
-              ? { deviceId: { exact: newSelectedDevices.audio } }
-              : true
-          : false,
+        audio: audioConstraints,
       };
 
       const newStream = await navigator.mediaDevices.getUserMedia(constraints);

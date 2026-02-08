@@ -1,8 +1,8 @@
 ﻿/* eslint-disable react-hooks/set-state-in-effect */
 // useMeetingSocket.js
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, useMemo } from "react";
 import { MeetingWsClient } from "../services/meetingWsClient";
-import MeetingWsService from "../services/meetingWsService";
+import MeetingWsService, { MEETING_EVENT } from "../services/meetingWsService";
 import { authService } from "../services/authService";
 import { getAccessToken, isTokenExpired } from "../utils/authUtils";
 
@@ -42,14 +42,47 @@ const mergeSttItems = (prev, incoming) => {
   return merged;
 };
 
-const appendSttItem = (prev, incoming) => {
-  const item = normalizeSttItem(incoming);
-  if (!item) return prev;
-  const key = buildSttKey(item);
-  for (const existing of prev) {
-    if (buildSttKey(existing) === key) return prev;
-  }
-  return [...prev, item];
+// appendSttItem은 sttKeySetRef 기반 O(1) 체크로 대체됨 (hook 내부)
+
+const parseTimerTime = (value) => {
+  if (!value) return null;
+  if (typeof value === "number") return value;
+  const parsed = Date.parse(value);
+  return Number.isNaN(parsed) ? null : parsed;
+};
+
+const normalizeNumber = (value, fallback = 0) => {
+  const num = Number(value);
+  if (Number.isFinite(num)) return num;
+  return fallback;
+};
+
+const getRemainingSeconds = ({
+  durationSeconds,
+  serverStartAtMs,
+  serverNowMs,
+}) => {
+  if (!durationSeconds || !serverStartAtMs || !serverNowMs) return 0;
+  const durationMs = durationSeconds * 1000;
+  const elapsedMs = Math.max(0, serverNowMs - serverStartAtMs);
+  const remainingMs = durationMs - elapsedMs;
+  return Math.max(0, Math.ceil(remainingMs / 1000));
+};
+
+const EMPTY_TIMER_STATE = {
+  eventType: null,
+  eventId: 0,
+  active: false,
+  durationSeconds: 0,
+  remainingSeconds: 0,
+  serverNow: null,
+  serverStartAt: null,
+};
+
+const EMPTY_OFF_AGENDA_STATE = {
+  eventId: 0,
+  payload: null,
+  receivedAt: null,
 };
 
 export const useMeetingSocket = ({
@@ -64,6 +97,9 @@ export const useMeetingSocket = ({
   const [queueUsers, setQueueUsers] = useState([]);
   const [agendas, setAgendas] = useState([]);
   const [sttItems, setSttItems] = useState([]);
+  const [meetingInfo, setMeetingInfo] = useState(null);
+  const [timerState, setTimerState] = useState(EMPTY_TIMER_STATE);
+  const [offAgenda, setOffAgenda] = useState(EMPTY_OFF_AGENDA_STATE);
   const [authToken, setAuthToken] = useState(null);
   const [authReady, setAuthReady] = useState(false);
 
@@ -73,6 +109,76 @@ export const useMeetingSocket = ({
   const refreshInFlightRef = useRef(null);
   const sttSyncRequestedRef = useRef(false);
   const lastMeetingIdRef = useRef(meetingId);
+  const timerOffsetRef = useRef(0);
+  const timerEventIdRef = useRef(0);
+  const offAgendaEventIdRef = useRef(0);
+
+  // STT 성능 최적화: Set 기반 O(1) 중복 체크 + 배칭
+  const sttKeySetRef = useRef(new Set());
+  const sttBufferRef = useRef([]);
+  const sttFlushTimerRef = useRef(null);
+
+  const flushSttBuffer = useCallback(() => {
+    sttFlushTimerRef.current = null;
+    if (sttBufferRef.current.length === 0) return;
+    const batch = sttBufferRef.current;
+    sttBufferRef.current = [];
+    setSttItems((prev) => [...prev, ...batch]);
+  }, []);
+
+  const applyTimerEvent = useCallback((timerMessage) => {
+    const eventType = timerMessage?.eventType ?? null;
+    const payload = timerMessage?.payload ?? null;
+    const rawDuration = normalizeNumber(payload?.durationSeconds, 0);
+    const durationSeconds = Math.max(0, rawDuration);
+    const serverNowMs = parseTimerTime(payload?.serverNow);
+    const serverStartAtMs = parseTimerTime(payload?.serverStartAt);
+
+    setTimerState((prev) => {
+      const effectiveDurationSeconds = durationSeconds || prev.durationSeconds;
+      const nextServerNowMs = serverNowMs ?? prev.serverNow;
+      const nextServerStartAtMs =
+        serverStartAtMs ??
+        prev.serverStartAt ??
+        (eventType === MEETING_EVENT.TIMER_START
+          ? nextServerNowMs ?? Date.now() + timerOffsetRef.current
+          : null);
+      const payloadActive = payload?.active;
+      const active =
+        typeof payloadActive === "boolean"
+          ? payloadActive
+          : eventType === MEETING_EVENT.TIMER_END || eventType === MEETING_EVENT.TIMER_STOP
+            ? false
+            : eventType === MEETING_EVENT.TIMER_START
+              ? true
+              : prev.active;
+
+      if (nextServerNowMs !== null) {
+        timerOffsetRef.current = nextServerNowMs - Date.now();
+      }
+
+      const effectiveServerNowMs =
+        nextServerNowMs ?? Date.now() + timerOffsetRef.current;
+      const remainingSeconds = active
+        ? getRemainingSeconds({
+            durationSeconds: effectiveDurationSeconds,
+            serverStartAtMs: nextServerStartAtMs,
+            serverNowMs: effectiveServerNowMs,
+          })
+        : 0;
+
+      timerEventIdRef.current += 1;
+      return {
+        eventType: eventType,
+        eventId: timerEventIdRef.current,
+        active,
+        durationSeconds: effectiveDurationSeconds,
+        remainingSeconds,
+        serverNow: nextServerNowMs,
+        serverStartAt: nextServerStartAtMs,
+      };
+    });
+  }, []);
 
   const handleAuthError = useCallback(
     async (authError) => {
@@ -80,26 +186,52 @@ export const useMeetingSocket = ({
       setAuthReady(false);
 
       if (authError?.code === "AUTH_005") {
-        if (!refreshInFlightRef.current) {
-          refreshInFlightRef.current = authService
-            .reissue()
-            .then(({ accessToken }) => {
-              setAuthToken(accessToken);
-              setAuthReady(true);
-              clientRef.current?.setAuthToken?.(accessToken);
-            })
-            .catch((e) => {
-              setAuthToken(null);
-              setAuthReady(false);
-              setError(e);
-            })
-            .finally(() => {
-              refreshInFlightRef.current = null;
-            });
+        // 이미 갱신 중이면 그 Promise를 기다림
+        if (refreshInFlightRef.current) {
+          console.log('[Auth] Token refresh already in progress, waiting...');
+          try {
+            await refreshInFlightRef.current;
+            // 갱신 완료 후 authReady 변경으로 useEffect가 재연결 트리거
+            console.log('[Auth] Token refreshed, reconnection will be triggered');
+            return;
+          } catch {
+            // 갱신 실패 - 에러는 이미 처리됨
+            return;
+          }
+        }
+
+        // 새로운 갱신 시작
+        console.log('[Auth] Starting token refresh...');
+        refreshInFlightRef.current = (async () => {
+          try {
+            const { accessToken } = await authService.reissue();
+
+            setAuthToken(accessToken);
+            clientRef.current?.setAuthToken?.(accessToken);
+            setAuthReady(true);
+
+            console.log('[Auth] Token refresh successful');
+            return accessToken;
+          } catch (e) {
+            console.error('[Auth] Token refresh failed:', e);
+            setAuthToken(null);
+            setAuthReady(false);
+            setError(e);
+            throw e;
+          } finally {
+            refreshInFlightRef.current = null;
+          }
+        })();
+
+        try {
+          await refreshInFlightRef.current;
+        } catch {
+          // 에러는 위에서 이미 처리됨
         }
         return;
       }
 
+      // 다른 인증 에러는 즉시 실패
       setAuthToken(null);
       setAuthReady(false);
       setError(new Error(authError?.message || "Authentication failed"));
@@ -111,6 +243,12 @@ export const useMeetingSocket = ({
     if (!enabled) {
       setAuthReady(false);
       setAuthToken(null);
+      setMeetingInfo(null);
+      timerEventIdRef.current = 0;
+      timerOffsetRef.current = 0;
+      setTimerState(EMPTY_TIMER_STATE);
+      offAgendaEventIdRef.current = 0;
+      setOffAgenda(EMPTY_OFF_AGENDA_STATE);
       return;
     }
 
@@ -209,18 +347,63 @@ export const useMeetingSocket = ({
       meetingId,
       onQueue: setQueueUsers,
       onAgendas: setAgendas,
-      onSttLive: (item) => setSttItems((prev) => appendSttItem(prev, item)),
-      onSttSync: (items) => setSttItems((prev) => mergeSttItems(prev, items)),
+      onSttLive: (item) => {
+        const normalized = normalizeSttItem(item);
+        if (!normalized) return;
+        const key = buildSttKey(normalized);
+        if (sttKeySetRef.current.has(key)) return;
+        sttKeySetRef.current.add(key);
+        sttBufferRef.current.push(normalized);
+        if (!sttFlushTimerRef.current) {
+          sttFlushTimerRef.current = setTimeout(flushSttBuffer, 150);
+        }
+      },
+      onSttSync: (items) => {
+        // sync 시 버퍼 즉시 플러시
+        if (sttFlushTimerRef.current) {
+          clearTimeout(sttFlushTimerRef.current);
+          sttFlushTimerRef.current = null;
+        }
+        const buffered = sttBufferRef.current;
+        sttBufferRef.current = [];
+        setSttItems((prev) => {
+          const merged = mergeSttItems([...prev, ...buffered], items);
+          sttKeySetRef.current = new Set(merged.map(buildSttKey));
+          return merged;
+        });
+      },
+      onTimer: applyTimerEvent,
+      onMeetingInfo: (info) => setMeetingInfo(info),
+      onOffAgenda: (payload) => {
+        offAgendaEventIdRef.current += 1;
+        setOffAgenda({
+          eventId: offAgendaEventIdRef.current,
+          payload: payload ?? null,
+          receivedAt: Date.now(),
+        });
+      },
       onErrorMessage: (err) => setError(err),
       onMeetingEnd,
     });
-  }, [meetingId, onMeetingEnd]);
+  }, [meetingId, onMeetingEnd, applyTimerEvent, flushSttBuffer]);
 
   useEffect(() => {
     if (lastMeetingIdRef.current === meetingId) return;
     lastMeetingIdRef.current = meetingId;
     sttSyncRequestedRef.current = false;
+    sttKeySetRef.current.clear();
+    sttBufferRef.current = [];
+    if (sttFlushTimerRef.current) {
+      clearTimeout(sttFlushTimerRef.current);
+      sttFlushTimerRef.current = null;
+    }
     setSttItems([]);
+    setMeetingInfo(null);
+    timerEventIdRef.current = 0;
+    timerOffsetRef.current = 0;
+    setTimerState(EMPTY_TIMER_STATE);
+    offAgendaEventIdRef.current = 0;
+    setOffAgenda(EMPTY_OFF_AGENDA_STATE);
   }, [meetingId]);
 
   useEffect(() => {
@@ -228,36 +411,133 @@ export const useMeetingSocket = ({
     const service = serviceRef.current;
     if (!client || !service) return;
 
-    if (!enabled || !authReady) {
-      setIsConnected(false);
-      void client.disconnect();
-      return;
-    }
+    let isCancelled = false;
+    let retryCount = 0;
+    let retryTimeoutId = null;
+    let connectedAt = 0; // 연결 성공 시각
 
-    client.connect({
-      onConnected: () => {
-        setIsConnected(true);
-        try {
-          service.subscribe();
-          if (!sttSyncRequestedRef.current) {
-            const sent = service.sttSync?.();
-            if (sent !== false) {
-              sttSyncRequestedRef.current = true;
+    const MAX_RETRIES = 3;
+    const RETRY_DELAY_MS = 1000; // 1초
+    const MIN_STABLE_CONNECTION_MS = 3000; // 3초 이상 유지되어야 안정적 연결로 간주
+
+    const attemptConnect = () => {
+      if (isCancelled) return;
+
+      client.connect({
+        onConnected: () => {
+          if (isCancelled) return;
+          connectedAt = Date.now();
+          setIsConnected(true);
+          try {
+            service.subscribe();
+            if (!sttSyncRequestedRef.current) {
+              const sent = service.sttSync?.();
+              if (sent !== false) {
+                sttSyncRequestedRef.current = true;
+              }
             }
+          } catch (e) {
+            setError(e);
           }
-        } catch (e) {
-          setError(e);
+        },
+        onDisconnected: () => {
+          if (isCancelled) return;
+          setIsConnected(false);
+
+          // ✅ 연결이 3초 이내에 끊긴 경우 = 연결 실패 (1002 에러 등)
+          // 백엔드 세션 정리 대기 후 재시도
+          const connectionDuration = connectedAt ? Date.now() - connectedAt : 0;
+          const wasUnstableConnection = connectedAt === 0 || connectionDuration < MIN_STABLE_CONNECTION_MS;
+
+          if (wasUnstableConnection && retryCount < MAX_RETRIES && enabled && authReady) {
+            retryCount++;
+            console.log(`[useMeetingSocket] Connection unstable (${connectionDuration}ms), retrying... (${retryCount}/${MAX_RETRIES})`);
+            retryTimeoutId = setTimeout(attemptConnect, RETRY_DELAY_MS);
+          } else if (retryCount >= MAX_RETRIES) {
+            // 재시도 후에도 실패하면 리셋 (다음 시도를 위해)
+            connectedAt = 0;
+            retryCount = 0;
+            console.log(`[useMeetingSocket] Max retries reached, giving up`);
+          }
+        },
+      });
+    };
+
+    const initConnection = async () => {
+      if (!enabled || !authReady) {
+        setIsConnected(false);
+        await client.disconnect();
+        return;
+      }
+
+      // 이전 연결 정리 후 새 연결
+      await client.disconnect();
+
+      if (isCancelled) return;
+
+      // 재시도 상태 리셋
+      retryCount = 0;
+      connectedAt = 0;
+
+      attemptConnect();
+    };
+
+    // ✅ 페이지 새로고침/종료 시 명시적으로 연결 해제
+    // 백엔드에서 이전 세션 정리 전에 새 연결이 들어오는 것을 방지
+    const handleBeforeUnload = () => {
+      service?.unsubscribe?.();
+      // sync disconnect (deactivate는 내부적으로 sync 처리됨)
+      if (client?.client?.connected) {
+        try {
+          client.client.deactivate();
+        } catch {
+          // ignore
         }
-      },
-      onDisconnected: () => setIsConnected(false),
-    });
+      }
+    };
+
+    window.addEventListener("beforeunload", handleBeforeUnload);
+
+    initConnection();
 
     return () => {
+      isCancelled = true;
+      if (retryTimeoutId) {
+        clearTimeout(retryTimeoutId);
+      }
       setIsConnected(false);
+      window.removeEventListener("beforeunload", handleBeforeUnload);
       service?.unsubscribe?.();
-      void client.disconnect();
+      // cleanup에서는 fire-and-forget (컴포넌트 unmount 지연 방지)
+      client.disconnect();
     };
   }, [enabled, meetingId, authReady]);
+
+  useEffect(() => {
+    if (!timerState.active || !timerState.durationSeconds) return;
+    if (!timerState.serverStartAt) return;
+
+    const tick = () => {
+      const serverNowMs = Date.now() + timerOffsetRef.current;
+      const remainingSeconds = getRemainingSeconds({
+        durationSeconds: timerState.durationSeconds,
+        serverStartAtMs: timerState.serverStartAt,
+        serverNowMs,
+      });
+      setTimerState((prev) => {
+        if (prev.remainingSeconds === remainingSeconds) return prev;
+        // 0초 도달 시 active도 false로 전환 (자동 펼침 등 후속 처리용)
+        if (remainingSeconds === 0) {
+          return { ...prev, remainingSeconds: 0, active: false };
+        }
+        return { ...prev, remainingSeconds };
+      });
+    };
+
+    tick();
+    const intervalId = setInterval(tick, 1000);
+    return () => clearInterval(intervalId);
+  }, [timerState.active, timerState.durationSeconds, timerState.serverStartAt]);
 
   const enqueue = useCallback(() => {
     if (!enabled) return;
@@ -310,6 +590,29 @@ export const useMeetingSocket = ({
     return serviceRef.current?.sttSync?.();
   }, [enabled]);
 
+  const meetingInfoSync = useCallback(() => {
+    if (!enabled) return false;
+    return serviceRef.current?.meetingInfoSync?.();
+  }, [enabled]);
+
+  const timerStart = useCallback(
+    (durationSeconds) => {
+      if (!enabled) return false;
+      return serviceRef.current?.timerStart?.(durationSeconds);
+    },
+    [enabled],
+  );
+
+  const timerSync = useCallback(() => {
+    if (!enabled) return false;
+    return serviceRef.current?.timerSync?.();
+  }, [enabled]);
+
+  const timerStop = useCallback(() => {
+    if (!enabled) return false;
+    return serviceRef.current?.timerStop?.();
+  }, [enabled]);
+
   const endMeeting = useCallback(() => {
     if (!enabled) return;
     return serviceRef.current?.endMeeting?.();
@@ -320,6 +623,9 @@ export const useMeetingSocket = ({
   const effectiveQueueUsers = enabled ? queueUsers : [];
   const effectiveAgendas = enabled ? agendas : [];
   const effectiveSttItems = enabled ? sttItems : [];
+  const effectiveMeetingInfo = enabled ? meetingInfo : null;
+  const effectiveTimerState = enabled ? timerState : EMPTY_TIMER_STATE;
+  const effectiveOffAgenda = enabled ? offAgenda : EMPTY_OFF_AGENDA_STATE;
 
   return {
     isConnected: effectiveConnected,
@@ -327,6 +633,9 @@ export const useMeetingSocket = ({
     queueUsers: effectiveQueueUsers,
     agendas: effectiveAgendas,
     sttItems: effectiveSttItems,
+    meetingInfo: effectiveMeetingInfo,
+    timer: effectiveTimerState,
+    offAgenda: effectiveOffAgenda,
     enqueue,
     getQueue,
     dequeue,
@@ -337,6 +646,10 @@ export const useMeetingSocket = ({
     agendaCheck,
     agendaReorder,
     sttSync,
+    meetingInfoSync,
+    timerStart,
+    timerSync,
+    timerStop,
     endMeeting,
   };
 };

@@ -11,10 +11,30 @@ import {
   Button,
   useTheme,
   Alert,
+  InputAdornment,
 } from "@mui/material";
 import { alpha } from "@mui/material/styles";
 import { Copy, Check, Users, Link as LinkIcon } from "lucide-react";
-import { motion, AnimatePresence } from "framer-motion";
+
+// CopyButton을 외부로 분리하여 리렌더 방지
+const CopyButton = ({ copied, onClick, theme }) => (
+  <IconButton
+    onClick={onClick}
+    size="small"
+    sx={{
+      color: copied
+        ? theme.palette.success.main
+        : theme.palette.text.secondary,
+      "&:hover": {
+        bgcolor: alpha(theme.palette.primary.main, 0.1),
+        color: theme.palette.primary.main,
+      },
+      transition: "color 0.2s",
+    }}
+  >
+    {copied ? <Check size={18} /> : <Copy size={18} />}
+  </IconButton>
+);
 
 const InviteCodeModal = ({ open, onClose, joinCode, title }) => {
   const theme = useTheme();
@@ -44,17 +64,21 @@ const InviteCodeModal = ({ open, onClose, joinCode, title }) => {
     }
   };
 
+
   return (
     <Dialog
       open={open}
       onClose={onClose}
       maxWidth="sm"
       fullWidth
+      disableScrollLock
+      scroll="body"
       PaperProps={{
         sx: {
           borderRadius: 3,
           bgcolor: theme.palette.background.paper,
           border: `1px solid ${theme.palette.border.primary}`,
+          mt: -8, // 모달을 살짝 위로 이동
         },
       }}
     >
@@ -79,7 +103,7 @@ const InviteCodeModal = ({ open, onClose, joinCode, title }) => {
             <Users size={24} color={theme.palette.primary.main} />
           </Box>
           <Box>
-            <Typography variant="h6" sx={{ fontWeight: 600 }}>
+            <Typography variant="h5" sx={{ fontWeight: 600 }}>
               회의가 생성되었습니다!
             </Typography>
             <Typography
@@ -97,6 +121,7 @@ const InviteCodeModal = ({ open, onClose, joinCode, title }) => {
           severity="info"
           sx={{
             mb: 3,
+            mt: 1, // 안내 카드와 상단 라인 사이 여백 추가
             bgcolor: alpha(theme.palette.info.main, 0.1),
             border: `1px solid ${alpha(theme.palette.info.main, 0.3)}`,
             "& .MuiAlert-icon": {
@@ -110,7 +135,7 @@ const InviteCodeModal = ({ open, onClose, joinCode, title }) => {
         {/* Join Code Section */}
         <Box sx={{ mb: 3 }}>
           <Typography
-            variant="subtitle2"
+            variant="subtitle1"
             sx={{
               fontWeight: 600,
               mb: 1,
@@ -119,67 +144,32 @@ const InviteCodeModal = ({ open, onClose, joinCode, title }) => {
           >
             초대 코드
           </Typography>
-          <Box sx={{ display: "flex", gap: 1 }}>
-            <TextField
-              fullWidth
-              value={joinCode}
-              InputProps={{
-                readOnly: true,
-                sx: {
-                  fontFamily: "monospace",
-                  fontSize: "1.1rem",
-                  fontWeight: 600,
-                  letterSpacing: 2,
-                  bgcolor: theme.palette.background.default,
-                },
-              }}
-            />
-            <IconButton
-              onClick={handleCopyCode}
-              sx={{
-                bgcolor: copiedCode
-                  ? alpha(theme.palette.success.main, 0.15)
-                  : alpha(theme.palette.primary.main, 0.1),
-                color: copiedCode
-                  ? theme.palette.success.main
-                  : theme.palette.primary.main,
-                "&:hover": {
-                  bgcolor: copiedCode
-                    ? alpha(theme.palette.success.main, 0.2)
-                    : alpha(theme.palette.primary.main, 0.15),
-                },
-                transition: "all 0.2s",
-              }}
-            >
-              <AnimatePresence mode="wait">
-                {copiedCode ? (
-                  <motion.div
-                    key="check"
-                    initial={{ scale: 0 }}
-                    animate={{ scale: 1 }}
-                    exit={{ scale: 0 }}
-                  >
-                    <Check size={20} />
-                  </motion.div>
-                ) : (
-                  <motion.div
-                    key="copy"
-                    initial={{ scale: 0 }}
-                    animate={{ scale: 1 }}
-                    exit={{ scale: 0 }}
-                  >
-                    <Copy size={20} />
-                  </motion.div>
-                )}
-              </AnimatePresence>
-            </IconButton>
-          </Box>
+          <TextField
+            fullWidth
+            value={joinCode}
+            InputProps={{
+              readOnly: true,
+              endAdornment: (
+                <InputAdornment position="end">
+                  <CopyButton copied={copiedCode} onClick={handleCopyCode} theme={theme} />
+                </InputAdornment>
+              ),
+              sx: {
+                fontFamily: "monospace",
+                fontSize: "1.2rem",
+                fontWeight: 600,
+                letterSpacing: 2,
+                bgcolor: theme.palette.background.default,
+                py: 0.25,
+              },
+            }}
+          />
         </Box>
 
         {/* Meeting Link Section */}
         <Box>
           <Typography
-            variant="subtitle2"
+            variant="subtitle1"
             sx={{
               fontWeight: 600,
               mb: 1,
@@ -188,64 +178,28 @@ const InviteCodeModal = ({ open, onClose, joinCode, title }) => {
           >
             회의 링크
           </Typography>
-          <Box sx={{ display: "flex", gap: 1 }}>
-            <TextField
-              fullWidth
-              value={meetingLink}
-              InputProps={{
-                readOnly: true,
-                startAdornment: (
-                  <LinkIcon
-                    size={18}
-                    style={{ marginRight: 8, opacity: 0.6 }}
-                  />
-                ),
-                sx: {
-                  fontSize: "0.9rem",
-                  bgcolor: theme.palette.background.default,
-                },
-              }}
-            />
-            <IconButton
-              onClick={handleCopyLink}
-              sx={{
-                bgcolor: copiedLink
-                  ? alpha(theme.palette.success.main, 0.15)
-                  : alpha(theme.palette.primary.main, 0.1),
-                color: copiedLink
-                  ? theme.palette.success.main
-                  : theme.palette.primary.main,
-                "&:hover": {
-                  bgcolor: copiedLink
-                    ? alpha(theme.palette.success.main, 0.2)
-                    : alpha(theme.palette.primary.main, 0.15),
-                },
-                transition: "all 0.2s",
-              }}
-            >
-              <AnimatePresence mode="wait">
-                {copiedLink ? (
-                  <motion.div
-                    key="check"
-                    initial={{ scale: 0 }}
-                    animate={{ scale: 1 }}
-                    exit={{ scale: 0 }}
-                  >
-                    <Check size={20} />
-                  </motion.div>
-                ) : (
-                  <motion.div
-                    key="copy"
-                    initial={{ scale: 0 }}
-                    animate={{ scale: 1 }}
-                    exit={{ scale: 0 }}
-                  >
-                    <Copy size={20} />
-                  </motion.div>
-                )}
-              </AnimatePresence>
-            </IconButton>
-          </Box>
+          <TextField
+            fullWidth
+            value={meetingLink}
+            InputProps={{
+              readOnly: true,
+              startAdornment: (
+                <InputAdornment position="start">
+                  <LinkIcon size={18} style={{ opacity: 0.6 }} />
+                </InputAdornment>
+              ),
+              endAdornment: (
+                <InputAdornment position="end">
+                  <CopyButton copied={copiedLink} onClick={handleCopyLink} theme={theme} />
+                </InputAdornment>
+              ),
+              sx: {
+                fontSize: "1.2rem",
+                bgcolor: theme.palette.background.default,
+                py: 0.25,
+              },
+            }}
+          />
         </Box>
       </DialogContent>
 

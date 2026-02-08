@@ -10,6 +10,7 @@ import {
   participantsState,
   meetingSessionState,
   mediaDeviceState,
+  chatMessagesState,
 } from '../store/openViduState';
 
 const LIVEKIT_SERVER_URL = import.meta.env.VITE_OPENVIDU_SERVER_URL || 'ws://localhost:7880';
@@ -23,8 +24,10 @@ export const useLiveKit = () => {
   const [participants, setParticipants] = useRecoilState(participantsState);
   const [sessionState, setSessionState] = useRecoilState(meetingSessionState);
   const [mediaDevice, setMediaDevice] = useRecoilState(mediaDeviceState);
+  const [chatMessages, setChatMessages] = useRecoilState(chatMessagesState);
 
   const audioMonitorsRef = useRef(new Map());
+  const speakingThresholdRef = useRef(15); // VAD 임계값과 동기화 가능
 
   /**
    * Parse participant data from LiveKit participant
@@ -35,11 +38,11 @@ export const useLiveKit = () => {
   const parseParticipant = useCallback((participant, isLocal = false) => {
     const metadata = participant.metadata ? JSON.parse(participant.metadata) : {};
 
-    // Check if audio track is published AND not muted
+    // Check if audio track is published AND not muted (exclude screen share audio)
     let isMicOn = false;
     if (participant.audioTrackPublications) {
       participant.audioTrackPublications.forEach((pub) => {
-        if (pub.track && !pub.isMuted) {
+        if (pub.track && !pub.isMuted && pub.source !== 'screen_share_audio') {
           isMicOn = true;
         }
       });
@@ -81,7 +84,7 @@ export const useLiveKit = () => {
     const THROTTLE_MS = 100; // 100ms마다만 상태 업데이트
 
     const stopMonitoring = livekitService.monitorAudioLevel(track, (volume) => {
-      const isSpeaking = volume > 15;
+      const isSpeaking = volume > speakingThresholdRef.current;
       const now = Date.now();
 
       // ✅ 상태가 변경되었고 AND 마지막 업데이트로부터 100ms 이상 지났을 때만 업데이트
@@ -227,8 +230,8 @@ export const useLiveKit = () => {
         pendingParticipantsRef.current.delete(participant.identity);
 
         const newParticipant = parseParticipant(participant, false);
-        // Only set to true if track is not muted
-        if (track.kind === Track.Kind.Audio && !isMuted) {
+        // screen_share_audio는 마이크로 간주하지 않음
+        if (track.kind === Track.Kind.Audio && !isMuted && publication.source !== 'screen_share_audio') {
           newParticipant.isMicOn = true;
         }
         if (track.kind === Track.Kind.Video && publication.source !== 'screen_share' && !isMuted) {
@@ -241,8 +244,8 @@ export const useLiveKit = () => {
           return [...filtered, newParticipant];
         });
 
-        // Start audio monitoring for audio tracks (only if not muted)
-        if (track.kind === Track.Kind.Audio && !isMuted) {
+        // 마이크 트랙에 대해서만 발화 감지 시작 (screen_share_audio 제외)
+        if (track.kind === Track.Kind.Audio && !isMuted && publication.source !== 'screen_share_audio') {
           startAudioMonitoring(track, participant.sid);
         }
         return;
@@ -254,9 +257,9 @@ export const useLiveKit = () => {
           if (p.id === participant.sid) {
             return {
               ...p,
-              // Only set to true if track is not muted
-              isMicOn: track.kind === Track.Kind.Audio ? !isMuted : p.isMicOn,
-              // 화면 공유 트랙은 카메라로 간주하지 않음
+              // screen_share_audio는 마이크 상태에 영향 안 줌
+              isMicOn: (track.kind === Track.Kind.Audio && publication.source !== 'screen_share_audio') ? !isMuted : p.isMicOn,
+              // screen_share는 카메라 상태에 영향 안 줌
               isCameraOn: track.kind === Track.Kind.Video && publication.source !== 'screen_share' ? !isMuted : p.isCameraOn,
             };
           }
@@ -264,8 +267,8 @@ export const useLiveKit = () => {
         })
       );
 
-      // Start audio monitoring for audio tracks (only if not muted)
-      if (track.kind === Track.Kind.Audio && !isMuted) {
+      // 마이크 트랙에 대해서만 발화 감지 시작 (screen_share_audio 제외)
+      if (track.kind === Track.Kind.Audio && !isMuted && publication.source !== 'screen_share_audio') {
         startAudioMonitoring(track, participant.sid);
       }
     },
@@ -279,7 +282,8 @@ export const useLiveKit = () => {
     (track, publication, participant) => {
       if (DEBUG_MODE) console.log('Track unsubscribed:', track.kind, participant.identity);
 
-      if (track.kind === Track.Kind.Audio) {
+      // 마이크 트랙 unsubscribe 시에만 발화 감지 중지 (screen_share_audio 제외)
+      if (track.kind === Track.Kind.Audio && publication.source !== 'screen_share_audio') {
         stopAudioMonitoring(participant.sid);
       }
 
@@ -288,7 +292,8 @@ export const useLiveKit = () => {
           if (p.id === participant.sid) {
             return {
               ...p,
-              isMicOn: track.kind === Track.Kind.Audio ? false : p.isMicOn,
+              // 화면 공유 오디오 트랙은 마이크로 간주하지 않음
+              isMicOn: (track.kind === Track.Kind.Audio && publication.source !== 'screen_share_audio') ? false : p.isMicOn,
               // 화면 공유 트랙은 카메라로 간주하지 않음
               isCameraOn: track.kind === Track.Kind.Video && publication.source !== 'screen_share' ? false : p.isCameraOn,
             };
@@ -307,8 +312,8 @@ export const useLiveKit = () => {
     (publication) => {
       if (DEBUG_MODE) console.log('Local track published:', publication.kind);
 
-      // Start audio monitoring for local audio track
-      if (publication.kind === Track.Kind.Audio && publication.track) {
+      // 마이크 트랙에 대해서만 발화 감지 시작 (screen_share_audio 제외)
+      if (publication.kind === Track.Kind.Audio && publication.track && publication.source !== 'screen_share_audio') {
         const localParticipant = livekitService.getLocalParticipant();
         if (localParticipant) {
           startAudioMonitoring(publication.track, localParticipant.sid);
@@ -320,7 +325,8 @@ export const useLiveKit = () => {
           if (p.isLocal) {
             return {
               ...p,
-              isMicOn: publication.kind === Track.Kind.Audio ? true : p.isMicOn,
+              // 화면 공유 오디오 트랙은 마이크로 간주하지 않음
+              isMicOn: (publication.kind === Track.Kind.Audio && publication.source !== 'screen_share_audio') ? true : p.isMicOn,
               // 화면 공유 트랙은 카메라로 간주하지 않음
               isCameraOn: publication.kind === Track.Kind.Video && publication.source !== 'screen_share' ? true : p.isCameraOn,
             };
@@ -344,7 +350,8 @@ export const useLiveKit = () => {
           if (p.isLocal) {
             return {
               ...p,
-              isMicOn: publication.kind === Track.Kind.Audio ? false : p.isMicOn,
+              // 화면 공유 오디오 트랙은 마이크로 간주하지 않음
+              isMicOn: (publication.kind === Track.Kind.Audio && publication.source !== 'screen_share_audio') ? false : p.isMicOn,
               // 화면 공유 트랙은 카메라로 간주하지 않음
               isCameraOn: publication.kind === Track.Kind.Video && publication.source !== 'screen_share' ? false : p.isCameraOn,
             };
@@ -373,7 +380,8 @@ export const useLiveKit = () => {
           if (p.id === participant.sid) {
             return {
               ...p,
-              isMicOn: publication.kind === Track.Kind.Audio ? false : p.isMicOn,
+              // 화면 공유 오디오 트랙은 마이크로 간주하지 않음
+              isMicOn: (publication.kind === Track.Kind.Audio && publication.source !== 'screen_share_audio') ? false : p.isMicOn,
               isCameraOn: publication.kind === Track.Kind.Video && publication.source !== 'screen_share' ? false : p.isCameraOn,
             };
           }
@@ -381,8 +389,8 @@ export const useLiveKit = () => {
         })
       );
 
-      // Stop audio monitoring when muted
-      if (publication.kind === Track.Kind.Audio) {
+      // 마이크 mute 시에만 발화 감지 중지 (screen_share_audio mute는 무시)
+      if (publication.kind === Track.Kind.Audio && publication.source !== 'screen_share_audio') {
         stopAudioMonitoring(participant.sid);
       }
     },
@@ -406,7 +414,8 @@ export const useLiveKit = () => {
           if (p.id === participant.sid) {
             return {
               ...p,
-              isMicOn: publication.kind === Track.Kind.Audio ? true : p.isMicOn,
+              // 화면 공유 오디오 트랙은 마이크로 간주하지 않음
+              isMicOn: (publication.kind === Track.Kind.Audio && publication.source !== 'screen_share_audio') ? true : p.isMicOn,
               isCameraOn: publication.kind === Track.Kind.Video && publication.source !== 'screen_share' ? true : p.isCameraOn,
             };
           }
@@ -414,12 +423,66 @@ export const useLiveKit = () => {
         })
       );
 
-      // Start audio monitoring when unmuted
-      if (publication.kind === Track.Kind.Audio && publication.track) {
+      // 마이크 unmute 시에만 발화 감지 시작 (screen_share_audio 제외)
+      if (publication.kind === Track.Kind.Audio && publication.track && publication.source !== 'screen_share_audio') {
         startAudioMonitoring(publication.track, participant.sid);
       }
     },
     [setParticipants, startAudioMonitoring]
+  );
+
+  /**
+   * Handle data received event (for chat messages via Data Channel)
+   */
+  const handleDataReceived = useCallback(
+    (payload, participant) => {
+      try {
+        const text = new TextDecoder().decode(payload);
+        const data = JSON.parse(text);
+        if (data.type === 'chat') {
+          setChatMessages((prev) => [
+            ...prev,
+            {
+              id: `${data.timestamp}-${participant?.identity || 'unknown'}`,
+              sender: data.sender,
+              message: data.message,
+              timestamp: data.timestamp,
+              isLocal: false,
+            },
+          ]);
+        }
+      } catch (e) {
+        // Ignore non-chat data
+      }
+    },
+    [setChatMessages]
+  );
+
+  /**
+   * Send chat message via Data Channel
+   */
+  const sendChatMessage = useCallback(
+    async (text) => {
+      const localParticipant = livekitService.getLocalParticipant();
+      const senderName = localParticipant?.identity || 'Unknown';
+      const timestamp = Date.now();
+
+      // Add to local state immediately
+      setChatMessages((prev) => [
+        ...prev,
+        {
+          id: `${timestamp}-local`,
+          sender: senderName,
+          message: text,
+          timestamp,
+          isLocal: true,
+        },
+      ]);
+
+      // Send via Data Channel
+      await livekitService.sendChatMessage(text, senderName);
+    },
+    [setChatMessages]
   );
 
   /**
@@ -433,22 +496,25 @@ export const useLiveKit = () => {
     audioMonitorsRef.current.clear();
 
     setParticipants([]);
+    setChatMessages([]);
     setSessionState({
       isConnected: false,
       meetingCode: null,
       nickname: null,
     });
-  }, [setParticipants, setSessionState]);
+  }, [setParticipants, setChatMessages, setSessionState]);
 
   /**
    * Connect to LiveKit room
    */
   const connectToLiveKitRoom = useCallback(
-    async (token, videoEnabled, audioEnabled) => {
+    async (token, videoEnabled, audioEnabled, videoDeviceId = null, audioDeviceId = null) => {
       try {
         console.log('🔌 [useLiveKit] connectToLiveKitRoom called:', {
           videoEnabled,
           audioEnabled,
+          videoDeviceId,
+          audioDeviceId,
           tokenPresent: !!token,
         });
 
@@ -457,8 +523,10 @@ export const useLiveKit = () => {
           ...prev,
           audioEnabled,
           videoEnabled,
+          videoDeviceId: videoDeviceId || prev.videoDeviceId,
+          audioDeviceId: audioDeviceId || prev.audioDeviceId,
         }));
-        console.log('🔌 [useLiveKit] mediaDevice state updated:', { audioEnabled, videoEnabled });
+        console.log('🔌 [useLiveKit] mediaDevice state updated:', { audioEnabled, videoEnabled, videoDeviceId, audioDeviceId });
 
         // Connect to room
         const room = await livekitService.connectToRoom(LIVEKIT_SERVER_URL, token);
@@ -474,15 +542,25 @@ export const useLiveKit = () => {
           trackMuted: handleTrackMuted,
           trackUnmuted: handleTrackUnmuted,
           disconnected: handleDisconnected,
+          dataReceived: handleDataReceived,
         });
 
-        // Create and publish local tracks
-        await livekitService.createAndPublishLocalTracks(
+        // Create and publish local tracks - use passed deviceId directly (not from state)
+        const { actualVideoDeviceId, actualAudioDeviceId } = await livekitService.createAndPublishLocalTracks(
           audioEnabled,
           videoEnabled,
-          mediaDevice.selectedAudioDevice,
-          mediaDevice.selectedVideoDevice
+          audioDeviceId || mediaDevice.audioDeviceId,
+          videoDeviceId || mediaDevice.videoDeviceId
         );
+
+        // 실제 사용된 장치 ID로 state 업데이트
+        if (actualVideoDeviceId || actualAudioDeviceId) {
+          setMediaDevice((prev) => ({
+            ...prev,
+            videoDeviceId: actualVideoDeviceId || prev.videoDeviceId,
+            audioDeviceId: actualAudioDeviceId || prev.audioDeviceId,
+          }));
+        }
 
         // Add local participant with correct initial state
         const localParticipant = parseParticipant(room.localParticipant, true);
@@ -520,10 +598,10 @@ export const useLiveKit = () => {
             });
           }
 
-          // Process existing audio tracks (muted 상태 확인)
+          // Process existing audio tracks (screen_share_audio 제외, muted 상태 확인)
           if (participant.audioTrackPublications) {
             participant.audioTrackPublications.forEach((publication) => {
-              if (publication.isSubscribed && publication.track && !publication.isMuted) {
+              if (publication.isSubscribed && publication.track && !publication.isMuted && publication.source !== 'screen_share_audio') {
                 remoteParticipant.isMicOn = true;
                 // Start audio monitoring for speaking detection
                 startAudioMonitoring(publication.track, participant.sid);
@@ -550,10 +628,11 @@ export const useLiveKit = () => {
       handleTrackMuted,
       handleTrackUnmuted,
       handleDisconnected,
+      handleDataReceived,
       parseParticipant,
       setParticipants,
-      mediaDevice.selectedAudioDevice,
-      mediaDevice.selectedVideoDevice,
+      mediaDevice.audioDeviceId,
+      mediaDevice.videoDeviceId,
       setMediaDevice,
       startAudioMonitoring,
     ]
@@ -614,7 +693,7 @@ export const useLiveKit = () => {
    * Join session (create or join meeting)
    */
   const joinSession = useCallback(
-    async (meetingCode, nickname, videoEnabled, audioEnabled, existingToken) => {
+    async (meetingCode, nickname, videoEnabled, audioEnabled, existingToken, videoDeviceId = null, audioDeviceId = null) => {
       try {
         console.log('🚀 [useLiveKit] joinSession called:', {
           meetingCode,
@@ -622,7 +701,18 @@ export const useLiveKit = () => {
           videoEnabled,
           audioEnabled,
           hasExistingToken: !!existingToken,
+          videoDeviceId,
+          audioDeviceId,
         });
+
+        // Set initial device IDs before connecting
+        if (videoDeviceId || audioDeviceId) {
+          setMediaDevice((prev) => ({
+            ...prev,
+            videoDeviceId: videoDeviceId || prev.videoDeviceId,
+            audioDeviceId: audioDeviceId || prev.audioDeviceId,
+          }));
+        }
 
         if (MOCK_MODE) {
           return await joinSessionMock(meetingCode, nickname, videoEnabled, audioEnabled);
@@ -640,8 +730,8 @@ export const useLiveKit = () => {
           // joinCode remains the same as meetingCode
         }
 
-        // Connect to LiveKit session
-        await connectToLiveKitRoom(token, videoEnabled, audioEnabled);
+        // Connect to LiveKit session with device IDs
+        await connectToLiveKitRoom(token, videoEnabled, audioEnabled, videoDeviceId, audioDeviceId);
 
         // Update session state
         setSessionState({
@@ -654,7 +744,7 @@ export const useLiveKit = () => {
         throw error;
       }
     },
-    [connectToLiveKitRoom, joinSessionMock, setSessionState]
+    [connectToLiveKitRoom, joinSessionMock, setSessionState, setMediaDevice]
   );
 
   /**
@@ -683,6 +773,7 @@ export const useLiveKit = () => {
         await livekitService.disconnect();
 
         setParticipants([]);
+        setChatMessages([]);
         setSessionState({
           isConnected: false,
           meetingCode: null,
@@ -694,7 +785,7 @@ export const useLiveKit = () => {
         console.error('Error leaving session:', error);
       }
     },
-    [setParticipants, setSessionState]
+    [setParticipants, setChatMessages, setSessionState]
   );
 
   /**
@@ -711,7 +802,7 @@ export const useLiveKit = () => {
           return;
         }
 
-        await livekitService.toggleMicrophone(enabled, mediaDevice.selectedAudioDevice);
+        await livekitService.toggleMicrophone(enabled, mediaDevice.audioDeviceId);
 
         setParticipants((prev) =>
           prev.map((p) => (p.isLocal ? { ...p, isMicOn: enabled } : p))
@@ -723,7 +814,7 @@ export const useLiveKit = () => {
         throw error;
       }
     },
-    [mediaDevice.selectedAudioDevice, setMediaDevice, setParticipants]
+    [mediaDevice.audioDeviceId, setMediaDevice, setParticipants]
   );
 
   /**
@@ -740,7 +831,7 @@ export const useLiveKit = () => {
           return;
         }
 
-        await livekitService.toggleCamera(enabled, mediaDevice.selectedVideoDevice);
+        await livekitService.toggleCamera(enabled, mediaDevice.videoDeviceId);
 
         setParticipants((prev) =>
           prev.map((p) => (p.isLocal ? { ...p, isCameraOn: enabled } : p))
@@ -752,7 +843,7 @@ export const useLiveKit = () => {
         throw error;
       }
     },
-    [mediaDevice.selectedVideoDevice, setMediaDevice, setParticipants]
+    [mediaDevice.videoDeviceId, setMediaDevice, setParticipants]
   );
 
   /**
@@ -775,12 +866,12 @@ export const useLiveKit = () => {
     async (deviceId) => {
       try {
         if (MOCK_MODE) {
-          setMediaDevice((prev) => ({ ...prev, selectedVideoDevice: deviceId }));
+          setMediaDevice((prev) => ({ ...prev, videoDeviceId: deviceId }));
           return;
         }
 
         await livekitService.switchVideoDevice(deviceId);
-        setMediaDevice((prev) => ({ ...prev, selectedVideoDevice: deviceId }));
+        setMediaDevice((prev) => ({ ...prev, videoDeviceId: deviceId }));
       } catch (error) {
         console.error('Error switching video device:', error);
         throw error;
@@ -796,12 +887,12 @@ export const useLiveKit = () => {
     async (deviceId) => {
       try {
         if (MOCK_MODE) {
-          setMediaDevice((prev) => ({ ...prev, selectedAudioDevice: deviceId }));
+          setMediaDevice((prev) => ({ ...prev, audioDeviceId: deviceId }));
           return;
         }
 
         await livekitService.switchAudioDevice(deviceId);
-        setMediaDevice((prev) => ({ ...prev, selectedAudioDevice: deviceId }));
+        setMediaDevice((prev) => ({ ...prev, audioDeviceId: deviceId }));
       } catch (error) {
         console.error('Error switching audio device:', error);
         throw error;
@@ -821,13 +912,32 @@ export const useLiveKit = () => {
         }
 
         const success = await livekitService.toggleScreenShare(enabled);
+
+        // 화면 공유 토글 후 마이크/카메라 상태 재동기화
+        // (ensureCameraAndMicPublished에서 트랙이 복구될 수 있으므로)
+        if (success !== false) {
+          const audioTrack = livekitService.getLocalAudioTrack();
+          const videoTrack = livekitService.getLocalVideoTrack();
+          const isMicOn = !!audioTrack && audioTrack.mediaStreamTrack?.readyState === 'live';
+          const isCameraOn = !!videoTrack && videoTrack.mediaStreamTrack?.readyState === 'live';
+
+          setMediaDevice((prev) => ({
+            ...prev,
+            audioEnabled: isMicOn,
+            videoEnabled: isCameraOn,
+          }));
+          setParticipants((prev) =>
+            prev.map((p) => (p.isLocal ? { ...p, isMicOn, isCameraOn } : p))
+          );
+        }
+
         return success;
       } catch (error) {
         console.error('❌ Error toggling screen share:', error);
         throw error;
       }
     },
-    []
+    [setMediaDevice, setParticipants]
   );
 
   // Cleanup on unmount
@@ -838,10 +948,20 @@ export const useLiveKit = () => {
     };
   }, []);
 
+  /**
+   * 음성 감지 임계값 설정 (VAD와 동기화용)
+   * @param {number} threshold - 새 임계값 (0-100)
+   */
+  const setSpeakingThreshold = useCallback((threshold) => {
+    speakingThresholdRef.current = Math.max(0, Math.min(100, threshold));
+    console.log('[useLiveKit] Speaking threshold updated:', speakingThresholdRef.current);
+  }, []);
+
   return {
     participants,
     sessionState,
     mediaDevice,
+    chatMessages,
     joinSession,
     leaveSession,
     toggleMicrophone,
@@ -850,5 +970,7 @@ export const useLiveKit = () => {
     getDevices,
     switchVideoDevice,
     switchAudioDevice,
+    setSpeakingThreshold,
+    sendChatMessage,
   };
 };

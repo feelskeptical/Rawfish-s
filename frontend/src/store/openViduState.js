@@ -43,6 +43,9 @@ export const mediaDeviceState = atom({
     videoEnabled: true,
     audioDeviceId: null,
     videoDeviceId: null,
+    // Video effects
+    blurEnabled: false,
+    mirrorEnabled: true, // Default to mirrored (like selfie camera)
   },
 });
 
@@ -53,4 +56,10 @@ export const availableDevicesState = atom({
     videoDevices: [],
     audioDevices: [],
   },
+});
+
+// Chat messages (Data Channel, in-memory only)
+export const chatMessagesState = atom({
+  key: 'chatMessagesState',
+  default: [],
 });

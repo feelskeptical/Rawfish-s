@@ -1,7 +1,7 @@
-import { useState } from "react";
-import { useNavigate, Link as RouterLink } from "react-router-dom";
+import { useState, useEffect } from "react";
+import { useNavigate, Link as RouterLink, useSearchParams } from "react-router-dom";
 import { useSetRecoilState } from "recoil";
-import { Stack, Link, Box } from "@mui/material";
+import { Stack, Link, Box, Alert } from "@mui/material";
 import { useTheme } from "@mui/material/styles";
 import AuthLayout from "../../components/auth/AuthLayout";
 import FormField from "../../components/auth/FormField";
@@ -10,11 +10,12 @@ import GuestNotice from "../../components/auth/GuestNotice";
 import LoadingButton from "../../components/common/LoadingButton";
 import { authService } from "../../services/authService";
 import { authState } from "../../store/authState";
-import { setTokens } from "../../utils/authUtils";
+import { setTokens, clearTokens } from "../../utils/authUtils";
 
 const LoginPage = () => {
   const theme = useTheme();
   const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
   const setAuth = useSetRecoilState(authState);
 
   const [formData, setFormData] = useState({
@@ -24,20 +25,26 @@ const LoginPage = () => {
   const [errors, setErrors] = useState({});
   const [loading, setLoading] = useState(false);
   const [serverError, setServerError] = useState("");
+  const [sessionExpiredMsg, setSessionExpiredMsg] = useState("");
+
+  // 세션 만료로 리다이렉트된 경우 메시지 표시
+  useEffect(() => {
+    if (searchParams.get("expired") === "true") {
+      setSessionExpiredMsg("세션이 만료되었습니다. 다시 로그인해주세요.");
+      // URL에서 쿼리 파라미터 제거 (새로고침 시 메시지 안 뜨게)
+      setSearchParams({}, { replace: true });
+    }
+  }, [searchParams, setSearchParams]);
 
   const validateForm = () => {
     const newErrors = {};
 
     if (!formData.username.trim()) {
       newErrors.username = "아이디를 입력해주세요";
-    } else if (formData.username.length < 4) {
-      newErrors.username = "아이디는 최소 4자 이상이어야 합니다";
     }
 
     if (!formData.password) {
       newErrors.password = "비밀번호를 입력해주세요";
-    } else if (formData.password.length < 4) {
-      newErrors.password = "비밀번호는 최소 4자 이상이어야 합니다";
     }
 
     setErrors(newErrors);
@@ -63,6 +70,10 @@ const LoginPage = () => {
     setServerError("");
 
     try {
+      // 이전 세션 데이터 정리 후 로그인
+      clearTokens();
+      sessionStorage.clear();
+
       const response = await authService.login(formData);
       setTokens(response.accessToken);
 
@@ -78,9 +89,9 @@ const LoginPage = () => {
     } catch (error) {
       const status = error.response?.status;
       if (status === 401) {
-        setServerError(`아이디 또는 비밀번호가 올바르지 않습니다. (${status})`);
+        setServerError("아이디 또는 비밀번호가 올바르지 않습니다.");
       } else {
-        setServerError(error.message || "로그인에 실패했습니다");
+        setServerError("로그인에 실패했습니다. 잠시 후 다시 시도해주세요.");
       }
     } finally {
       setLoading(false);
@@ -94,6 +105,15 @@ const LoginPage = () => {
     >
       <Box component="form" onSubmit={handleSubmit}>
         <Stack spacing={2.5}>
+          {sessionExpiredMsg && (
+            <Alert
+              severity="warning"
+              onClose={() => setSessionExpiredMsg("")}
+              sx={{ color: "#fff", "& .MuiAlert-icon": { color: "#fff" } }}
+            >
+              {sessionExpiredMsg}
+            </Alert>
+          )}
           <FormError message={serverError} />
 
           <FormField

@@ -328,17 +328,19 @@ class OpenViduService {
         throw new Error('Publisher not initialized');
       }
 
-      const devices = await this.OV.getDevices();
-      const targetDevice = devices.find(
-        (device) => device.kind === 'videoinput' && device.deviceId === deviceId
-      );
+      // getUserMedia로 새 트랙 가져오기
+      const mediaStream = await navigator.mediaDevices.getUserMedia({
+        video: { deviceId: { exact: deviceId } },
+        audio: false,
+      });
+      const newTrack = mediaStream.getVideoTracks()[0];
 
-      if (!targetDevice) {
-        throw new Error('Video device not found');
+      if (!newTrack) {
+        throw new Error('Failed to get video track from device');
       }
 
-      await this.publisher.replaceTrack(targetDevice);
-      console.log('Switched to video device:', targetDevice.label);
+      await this.publisher.replaceTrack(newTrack);
+      console.log('Switched to video device:', newTrack.label);
     } catch (error) {
       console.error('Error switching video device:', error);
       throw error;
@@ -356,17 +358,19 @@ class OpenViduService {
         throw new Error('Publisher not initialized');
       }
 
-      const devices = await this.OV.getDevices();
-      const targetDevice = devices.find(
-        (device) => device.kind === 'audioinput' && device.deviceId === deviceId
-      );
+      // getUserMedia로 새 트랙 가져오기
+      const mediaStream = await navigator.mediaDevices.getUserMedia({
+        video: false,
+        audio: { deviceId: { exact: deviceId } },
+      });
+      const newTrack = mediaStream.getAudioTracks()[0];
 
-      if (!targetDevice) {
-        throw new Error('Audio device not found');
+      if (!newTrack) {
+        throw new Error('Failed to get audio track from device');
       }
 
-      await this.publisher.replaceTrack(targetDevice);
-      console.log('Switched to audio device:', targetDevice.label);
+      await this.publisher.replaceTrack(newTrack);
+      console.log('Switched to audio device:', newTrack.label);
     } catch (error) {
       console.error('Error switching audio device:', error);
       throw error;

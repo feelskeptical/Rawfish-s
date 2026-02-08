@@ -19,10 +19,20 @@ export const MEETING_EVENT = {
   // meeting
   LEAVE: "LEAVE",
   MEETING_END: "MEETING_END",
+  MEETING_INFO_SYNC: "MEETING_INFO_SYNC",
 
   // stt
   STT_LIVE: "STT_LIVE",
   STT_SYNC: "STT_SYNC",
+
+  // timer
+  TIMER_START: "TIMER_START",
+  TIMER_SYNC: "TIMER_SYNC",
+  TIMER_STOP: "TIMER_STOP",
+  TIMER_END: "TIMER_END",
+
+  // moderation
+  OFF_AGENDA: "OFF_AGENDA",
 };
 
 class MeetingWsService {
@@ -35,6 +45,9 @@ class MeetingWsService {
     onMeetingEnd,
     onSttLive,
     onSttSync,
+    onTimer,
+    onOffAgenda,
+    onMeetingInfo,
   }) {
     if (!client) {
       throw new Error("MeetingWsService requires a client instance");
@@ -47,6 +60,9 @@ class MeetingWsService {
     this.onMeetingEnd = onMeetingEnd;
     this.onSttLive = onSttLive;
     this.onSttSync = onSttSync;
+    this.onTimer = onTimer;
+    this.onOffAgenda = onOffAgenda;
+    this.onMeetingInfo = onMeetingInfo;
 
     this._publicTopic = meetingId ? `/topic/meetings/${meetingId}` : null;
     this._privateTopic = "/user/queue/meeting";
@@ -165,9 +181,27 @@ class MeetingWsService {
     return this.sendEvent(MEETING_EVENT.MEETING_END, null);
   }
 
+  meetingInfoSync() {
+    return this.sendEvent(MEETING_EVENT.MEETING_INFO_SYNC, null);
+  }
+
   // stt
   sttSync() {
     return this.sendEvent(MEETING_EVENT.STT_SYNC, null);
+  }
+
+  // timer
+  timerStart(durationSeconds) {
+    if (!durationSeconds || Number(durationSeconds) <= 0) return false;
+    return this.sendEvent(MEETING_EVENT.TIMER_START, { durationSeconds });
+  }
+
+  timerSync() {
+    return this.sendEvent(MEETING_EVENT.TIMER_SYNC, null);
+  }
+
+  timerStop() {
+    return this.sendEvent(MEETING_EVENT.TIMER_STOP, null);
   }
 
   _handleMessage(message) {
@@ -253,6 +287,13 @@ class MeetingWsService {
         this.onMeetingEnd?.();
         break;
       }
+      case MEETING_EVENT.MEETING_INFO_SYNC: {
+        const info =
+          payloadObject ||
+          (payload && typeof payload === "object" ? payload : null);
+        if (info) this.onMeetingInfo?.(info);
+        break;
+      }
       case MEETING_EVENT.STT_LIVE: {
         const sttItem =
           payloadObject || (payload && typeof payload === "object" ? payload : null);
@@ -262,6 +303,25 @@ class MeetingWsService {
       case MEETING_EVENT.STT_SYNC: {
         const list = Array.isArray(payload) ? payload : null;
         if (Array.isArray(list)) this.onSttSync?.(list);
+        break;
+      }
+      case MEETING_EVENT.TIMER_START:
+      case MEETING_EVENT.TIMER_SYNC:
+      case MEETING_EVENT.TIMER_STOP:
+      case MEETING_EVENT.TIMER_END: {
+        const timerPayload =
+          payloadObject ||
+          (payload && typeof payload === "object" ? payload : null) ||
+          null;
+        this.onTimer?.({ eventType, payload: timerPayload });
+        break;
+      }
+      case MEETING_EVENT.OFF_AGENDA: {
+        const offAgendaPayload =
+          payloadObject ||
+          (payload && typeof payload === "object" ? payload : null) ||
+          null;
+        this.onOffAgenda?.(offAgendaPayload || payload || message);
         break;
       }
       default:

@@ -7,6 +7,7 @@ import {
   createLocalVideoTrack,
   createLocalAudioTrack,
 } from 'livekit-client';
+import { BackgroundBlur, VirtualBackground } from '@livekit/track-processors';
 import { getTurnCredentials } from './turnService';
 
 const DEBUG_MODE = import.meta.env.MODE === 'development' && false; // Set to true to enable debug logs
@@ -18,6 +19,14 @@ class LiveKitService {
     this.localAudioTrack = null;
     this.localScreenTrack = null; // 화면 공유 트랙
     this.participants = new Map(); // Store raw participant instances here
+    this.blurProcessor = null; // Background blur processor
+    this.isBlurEnabled = false;
+    this.virtualBgProcessor = null; // Virtual background processor
+    this.currentVirtualBg = null; // Current virtual background image URL
+
+    // 장치 끊김 감지 콜백
+    this.onDeviceDisconnected = null;
+    this._deviceChangeHandler = null;
   }
 
   /**
@@ -113,6 +122,14 @@ class LiveKitService {
 
       const tracks = [];
 
+      // 이전에 저장된 효과 상태 저장 (재연결 시 복원용)
+      const wasBlurEnabled = this.isBlurEnabled;
+      const currentVirtualBg = this.currentVirtualBg;
+
+      // 프로세서 인스턴스 초기화 (새 트랙에서 새로 생성해야 함)
+      this.blurProcessor = null;
+      this.virtualBgProcessor = null;
+
       // Always create video track (mute if disabled) for faster participant detection
       try {
         const videoTrack = await createLocalVideoTrack({
@@ -121,6 +138,14 @@ class LiveKitService {
         });
         this.localVideoTrack = videoTrack;
         tracks.push(videoTrack);
+
+        // 장치 끊김 감지 (카메라)
+        if (videoTrack.mediaStreamTrack) {
+          videoTrack.mediaStreamTrack.onended = () => {
+            console.log('⚠️ Video device disconnected');
+            this.onDeviceDisconnected?.('video', videoDeviceId);
+          };
+        }
 
         // Mute if video is disabled
         if (!videoEnabled) {
@@ -143,6 +168,14 @@ class LiveKitService {
         this.localAudioTrack = audioTrack;
         tracks.push(audioTrack);
 
+        // 장치 끊김 감지 (마이크)
+        if (audioTrack.mediaStreamTrack) {
+          audioTrack.mediaStreamTrack.onended = () => {
+            console.log('⚠️ Audio device disconnected');
+            this.onDeviceDisconnected?.('audio', audioDeviceId);
+          };
+        }
+
         // Mute if audio is disabled
         if (!audioEnabled) {
           await audioTrack.mute();
@@ -158,9 +191,28 @@ class LiveKitService {
         await this.room.localParticipant.publishTrack(track);
       }
 
+      // 이전에 적용되어 있던 효과 다시 적용 (재연결 시)
+      if (this.localVideoTrack && videoEnabled) {
+        if (currentVirtualBg) {
+          console.log('🔄 Re-applying virtual background after track creation');
+          await this.setVirtualBackground(currentVirtualBg);
+        } else if (wasBlurEnabled) {
+          console.log('🔄 Re-applying blur after track creation');
+          await this.toggleBackgroundBlur(true);
+        }
+      }
+
+      // 실제 사용된 장치 ID 가져오기
+      const actualVideoDeviceId = this.localVideoTrack?.mediaStreamTrack?.getSettings?.()?.deviceId || null;
+      const actualAudioDeviceId = this.localAudioTrack?.mediaStreamTrack?.getSettings?.()?.deviceId || null;
+
+      console.log('📹 Actual devices used:', { actualVideoDeviceId, actualAudioDeviceId });
+
       return {
         audioTrack: this.localAudioTrack,
         videoTrack: this.localVideoTrack,
+        actualVideoDeviceId,
+        actualAudioDeviceId,
       };
     } catch (error) {
       console.error('❌ Error creating local tracks:', error);
@@ -196,10 +248,10 @@ class LiveKitService {
         }
       } else {
         if (this.localAudioTrack) {
-          // Mute and stop the track to turn off hardware light
+          // mute → unpublish → stop 순서: unpublish 전에 stop하면 ended 트랙을 unpublish하게 됨
           await this.localAudioTrack.mute();
-          this.localAudioTrack.stop();
           await this.room.localParticipant.unpublishTrack(this.localAudioTrack);
+          this.localAudioTrack.stop();
           this.localAudioTrack = null;
         }
       }
@@ -222,6 +274,14 @@ class LiveKitService {
 
       if (enabled) {
         if (!this.localVideoTrack) {
+          // 이전에 적용되어 있던 효과 저장
+          const wasBlurEnabled = this.isBlurEnabled;
+          const currentVirtualBg = this.currentVirtualBg;
+
+          // 프로세서 인스턴스 초기화 (새 트랙에서 새로 생성해야 함)
+          this.blurProcessor = null;
+          this.virtualBgProcessor = null;
+
           // Create new video track
           const videoTrack = await createLocalVideoTrack({
             deviceId: deviceId,
@@ -229,23 +289,195 @@ class LiveKitService {
           });
           this.localVideoTrack = videoTrack;
           await this.room.localParticipant.publishTrack(videoTrack);
+
+          // 이전에 적용되어 있던 효과 다시 적용
+          if (currentVirtualBg) {
+            console.log('🔄 Re-applying virtual background after camera enable');
+            await this.setVirtualBackground(currentVirtualBg);
+          } else if (wasBlurEnabled) {
+            console.log('🔄 Re-applying blur after camera enable');
+            await this.toggleBackgroundBlur(true);
+          }
         } else {
           // Unmute existing track
           await this.localVideoTrack.unmute();
         }
       } else {
         if (this.localVideoTrack) {
-          // Mute and stop the track to turn off hardware light
+          // 프로세서 정리 (트랙 종료 전에 정리해야 함)
+          if (this.localVideoTrack.getProcessor()) {
+            try {
+              await this.localVideoTrack.stopProcessor();
+            } catch (e) {
+              console.log('Processor cleanup warning:', e.message);
+            }
+          }
+
+          // mute → unpublish → stop 순서: unpublish 전에 stop하면 ended 트랙을 unpublish하게 됨
           await this.localVideoTrack.mute();
-          this.localVideoTrack.stop();
           await this.room.localParticipant.unpublishTrack(this.localVideoTrack);
+          this.localVideoTrack.stop();
           this.localVideoTrack = null;
+
+          // 프로세서 인스턴스 초기화 (isBlurEnabled, currentVirtualBg는 유지)
+          this.blurProcessor = null;
+          this.virtualBgProcessor = null;
         }
       }
     } catch (error) {
       console.error('Error toggling camera:', error);
       throw error;
     }
+  }
+
+  /**
+   * Toggle background blur on/off
+   * @param {boolean} enabled - Enable/disable background blur
+   * @returns {Promise<boolean>} - Returns true if successful
+   */
+  async toggleBackgroundBlur(enabled) {
+    try {
+      if (!this.localVideoTrack) {
+        console.log('No video track available for blur');
+        this.isBlurEnabled = enabled; // Store for later when track is created
+        return false;
+      }
+
+      if (enabled) {
+        // Create blur processor if not exists
+        if (!this.blurProcessor) {
+          this.blurProcessor = BackgroundBlur(25); // Blur radius 25 (higher = more blur)
+        }
+
+        // Apply processor to video track
+        await this.localVideoTrack.setProcessor(this.blurProcessor);
+        this.isBlurEnabled = true;
+        console.log('✅ Background blur enabled');
+      } else {
+        // Remove processor from video track
+        if (this.localVideoTrack.getProcessor()) {
+          await this.localVideoTrack.stopProcessor();
+        }
+        this.isBlurEnabled = false;
+        console.log('✅ Background blur disabled');
+      }
+
+      return true;
+    } catch (error) {
+      console.error('❌ Error toggling background blur:', error);
+      // If WebGL is not supported or other error, disable blur
+      this.isBlurEnabled = false;
+      throw error;
+    }
+  }
+
+  /**
+   * Check if background blur is enabled
+   * @returns {boolean}
+   */
+  isBackgroundBlurEnabled() {
+    return this.isBlurEnabled;
+  }
+
+  /**
+   * Load image and convert to Base64 Data URL
+   * This avoids CORS issues when the library tries to reload the image internally
+   * @param {string} url - Image URL
+   * @returns {Promise<string>} - Base64 Data URL
+   */
+  async loadImageAsDataUrl(url) {
+    return new Promise((resolve, reject) => {
+      const img = new Image();
+      img.crossOrigin = 'anonymous';
+
+      img.onload = () => {
+        try {
+          // Draw image to canvas and convert to Data URL
+          const canvas = document.createElement('canvas');
+          canvas.width = img.width;
+          canvas.height = img.height;
+          const ctx = canvas.getContext('2d');
+          ctx.drawImage(img, 0, 0);
+          const dataUrl = canvas.toDataURL('image/png');
+          console.log('🖼️ Image converted to DataURL:', url, img.width, 'x', img.height);
+          resolve(dataUrl);
+        } catch (e) {
+          console.error('❌ Canvas conversion error:', e);
+          reject(new Error(`Failed to convert image: ${url}`));
+        }
+      };
+
+      img.onerror = (e) => {
+        console.error('❌ Image load error:', url, e);
+        reject(new Error(`Failed to load image: ${url}`));
+      };
+
+      // Convert relative URL to absolute URL
+      const absoluteUrl = url.startsWith('http') || url.startsWith('blob:') || url.startsWith('data:')
+        ? url
+        : `${window.location.origin}${url}`;
+
+      img.src = absoluteUrl;
+    });
+  }
+
+  /**
+   * Set virtual background image
+   * @param {string|null} imageUrl - Image URL or null to disable
+   * @returns {Promise<boolean>} - Returns true if successful
+   */
+  async setVirtualBackground(imageUrl) {
+    try {
+      if (!this.localVideoTrack) {
+        console.log('No video track available for virtual background');
+        this.currentVirtualBg = imageUrl;
+        return false;
+      }
+
+      // If disabling virtual background
+      if (!imageUrl) {
+        if (this.localVideoTrack.getProcessor()) {
+          await this.localVideoTrack.stopProcessor();
+        }
+        this.currentVirtualBg = null;
+        this.virtualBgProcessor = null;
+        console.log('✅ Virtual background disabled');
+        return true;
+      }
+
+      console.log('🖼️ Setting virtual background:', imageUrl);
+
+      // Convert image to Base64 Data URL to avoid CORS issues
+      const dataUrl = await this.loadImageAsDataUrl(imageUrl);
+
+      // Remove any existing processor first
+      if (this.localVideoTrack.getProcessor()) {
+        await this.localVideoTrack.stopProcessor();
+      }
+
+      // Create virtual background processor with Data URL
+      this.virtualBgProcessor = VirtualBackground(dataUrl);
+
+      // Apply virtual background processor
+      await this.localVideoTrack.setProcessor(this.virtualBgProcessor);
+      this.currentVirtualBg = imageUrl;
+      this.isBlurEnabled = false; // Virtual background overrides blur
+
+      console.log('✅ Virtual background applied:', imageUrl);
+      return true;
+    } catch (error) {
+      console.error('❌ Error setting virtual background:', error);
+      this.currentVirtualBg = null;
+      throw error;
+    }
+  }
+
+  /**
+   * Get current virtual background URL
+   * @returns {string|null}
+   */
+  getCurrentVirtualBackground() {
+    return this.currentVirtualBg;
   }
 
   /**
@@ -298,12 +530,53 @@ class LiveKitService {
    */
   async switchVideoDevice(deviceId) {
     try {
-      if (!this.localVideoTrack) {
-        throw new Error('No active video track');
+      if (!this.localVideoTrack || !this.room) {
+        // 트랙이 없으면 deviceId만 저장하고 나중에 카메라 켤 때 사용
+        console.log('No active video track, device ID will be used when camera is enabled');
+        return;
       }
 
-      await this.localVideoTrack.setDeviceId(deviceId);
-      if (DEBUG_MODE) console.log('Switched to video device:', deviceId);
+      // 현재 적용된 효과 저장
+      const wasBlurEnabled = this.isBlurEnabled;
+      const currentVirtualBg = this.currentVirtualBg;
+
+      // 기존 프로세서 정리 (트랙 전환 전에 정리해야 함)
+      if (this.localVideoTrack.getProcessor()) {
+        try {
+          await this.localVideoTrack.stopProcessor();
+        } catch (e) {
+          console.log('Processor cleanup warning:', e.message);
+        }
+      }
+
+      // 프로세서 인스턴스 초기화 (새 트랙에서 새로 생성해야 함)
+      this.blurProcessor = null;
+      this.virtualBgProcessor = null;
+
+      // 새 트랙 생성
+      const newVideoTrack = await createLocalVideoTrack({
+        deviceId: deviceId,
+        resolution: VideoPresets.h720.resolution,
+      });
+
+      // 기존 트랙 unpublish 및 정리
+      await this.room.localParticipant.unpublishTrack(this.localVideoTrack);
+      this.localVideoTrack.stop();
+
+      // 새 트랙 publish
+      this.localVideoTrack = newVideoTrack;
+      await this.room.localParticipant.publishTrack(newVideoTrack);
+
+      console.log('✅ Switched to video device:', deviceId);
+
+      // 이전에 적용되어 있던 효과 다시 적용
+      if (currentVirtualBg) {
+        console.log('🔄 Re-applying virtual background after device switch');
+        await this.setVirtualBackground(currentVirtualBg);
+      } else if (wasBlurEnabled) {
+        console.log('🔄 Re-applying blur after device switch');
+        await this.toggleBackgroundBlur(true);
+      }
     } catch (error) {
       console.error('❌ Error switching video device:', error);
       throw error;
@@ -316,12 +589,29 @@ class LiveKitService {
    */
   async switchAudioDevice(deviceId) {
     try {
-      if (!this.localAudioTrack) {
-        throw new Error('No active audio track');
+      if (!this.localAudioTrack || !this.room) {
+        // 트랙이 없으면 deviceId만 저장하고 나중에 마이크 켤 때 사용
+        console.log('No active audio track, device ID will be used when microphone is enabled');
+        return;
       }
 
-      await this.localAudioTrack.setDeviceId(deviceId);
-      if (DEBUG_MODE) console.log('Switched to audio device:', deviceId);
+      // 새 트랙 생성
+      const newAudioTrack = await createLocalAudioTrack({
+        deviceId: deviceId,
+        echoCancellation: true,
+        noiseSuppression: true,
+        autoGainControl: true,
+      });
+
+      // 기존 트랙 unpublish 및 정리
+      await this.room.localParticipant.unpublishTrack(this.localAudioTrack);
+      this.localAudioTrack.stop();
+
+      // 새 트랙 publish
+      this.localAudioTrack = newAudioTrack;
+      await this.room.localParticipant.publishTrack(newAudioTrack);
+
+      console.log('✅ Switched to audio device:', deviceId);
     } catch (error) {
       console.error('❌ Error switching audio device:', error);
       throw error;
@@ -341,9 +631,15 @@ class LiveKitService {
 
       if (enabled) {
         try {
+          // 화면공유 시작 전 카메라/마이크 상태 저장
+          this._preScreenShareState = {
+            cameraEnabled: this.room.localParticipant.isCameraEnabled,
+            micEnabled: this.room.localParticipant.isMicrophoneEnabled,
+          };
+
           // LiveKit 2.x: Use setScreenShareEnabled method
           const tracks = await this.room.localParticipant.setScreenShareEnabled(true, {
-            audio: false, // 화면 오디오는 필요시 true로 변경
+            audio: false, // 시스템 오디오 공유 비활성화 (마이크와 중복되어 하울링 발생 방지)
             resolution: VideoPresets.h1080.resolution, // 1080p 화면 공유
           });
 
@@ -404,25 +700,31 @@ class LiveKitService {
 
       console.log('🔍 ensureCameraAndMicPublished called');
 
-      // LiveKit 내장 메서드의 상태 확인
-      const isCameraEnabled = localParticipant.isCameraEnabled;
-      const isMicEnabled = localParticipant.isMicrophoneEnabled;
+      // 화면공유 시작 전 저장된 상태 확인
+      const preState = this._preScreenShareState || {
+        cameraEnabled: localParticipant.isCameraEnabled,
+        micEnabled: localParticipant.isMicrophoneEnabled,
+      };
 
       // 실제 MediaStreamTrack 상태 확인 (isCameraEnabled가 true여도 track이 ended일 수 있음)
       const videoTrackState = this.localVideoTrack?.mediaStreamTrack?.readyState;
       const audioTrackState = this.localAudioTrack?.mediaStreamTrack?.readyState;
 
-      console.log('  - isCameraEnabled:', isCameraEnabled);
-      console.log('  - isMicEnabled:', isMicEnabled);
+      console.log('  - preState.cameraEnabled:', preState.cameraEnabled);
+      console.log('  - preState.micEnabled:', preState.micEnabled);
       console.log('  - Video track state:', videoTrackState || 'no track');
       console.log('  - Audio track state:', audioTrackState || 'no track');
 
-      // 카메라 트랙이 ended 상태이거나 없으면 다시 생성
-      const needCameraRestore = this.localVideoTrack &&
-        (videoTrackState === 'ended' || !isCameraEnabled);
+      // 화면공유 전 카메라가 켜져 있었고, 트랙이 ended 상태이면 복구
+      const needCameraRestore = preState.cameraEnabled && this.localVideoTrack &&
+        (videoTrackState === 'ended');
 
       if (needCameraRestore) {
         console.log('🔄 Camera track needs restore (state:', videoTrackState, ')');
+
+        // 이전에 적용되어 있던 효과 저장
+        const wasBlurEnabled = this.isBlurEnabled;
+        const currentVirtualBg = this.currentVirtualBg;
 
         // 기존 트랙이 ended 상태면 먼저 정리
         if (videoTrackState === 'ended') {
@@ -436,6 +738,10 @@ class LiveKitService {
           this.localVideoTrack = null;
         }
 
+        // 프로세서 인스턴스 초기화
+        this.blurProcessor = null;
+        this.virtualBgProcessor = null;
+
         // 새 카메라 트랙 생성 및 publish
         console.log('  - Creating new camera track');
         const videoTrack = await createLocalVideoTrack({
@@ -444,11 +750,20 @@ class LiveKitService {
         this.localVideoTrack = videoTrack;
         await localParticipant.publishTrack(videoTrack);
         console.log('✅ Camera restored with new track');
+
+        // 이전에 적용되어 있던 효과 다시 적용
+        if (currentVirtualBg) {
+          console.log('🔄 Re-applying virtual background after camera restore');
+          await this.setVirtualBackground(currentVirtualBg);
+        } else if (wasBlurEnabled) {
+          console.log('🔄 Re-applying blur after camera restore');
+          await this.toggleBackgroundBlur(true);
+        }
       }
 
-      // 마이크 트랙이 ended 상태이거나 없으면 다시 생성
-      const needMicRestore = this.localAudioTrack &&
-        (audioTrackState === 'ended' || !isMicEnabled);
+      // 화면공유 전 마이크가 켜져 있었고, 트랙이 ended 상태이면 복구
+      const needMicRestore = preState.micEnabled && this.localAudioTrack &&
+        (audioTrackState === 'ended');
 
       if (needMicRestore) {
         console.log('🔄 Microphone track needs restore (state:', audioTrackState, ')');
@@ -480,8 +795,12 @@ class LiveKitService {
       if (!needCameraRestore && !needMicRestore) {
         console.log('✅ Camera and microphone are already working properly');
       }
+
+      // 저장된 상태 정리
+      this._preScreenShareState = null;
     } catch (error) {
       console.error('❌ Error ensuring camera/mic published:', error);
+      this._preScreenShareState = null;
     }
   }
 
@@ -506,14 +825,19 @@ class LiveKitService {
       }
 
       const mediaStreamTrack = track.mediaStreamTrack;
+      if (!mediaStreamTrack) {
+        throw new Error('No mediaStreamTrack available');
+      }
+
       const audioContext = new (window.AudioContext || window.webkitAudioContext)();
       const analyser = audioContext.createAnalyser();
       const stream = new MediaStream([mediaStreamTrack]);
       const microphone = audioContext.createMediaStreamSource(stream);
-      const dataArray = new Uint8Array(analyser.frequencyBinCount);
 
+      // pcmAudioProcessor와 동일한 설정으로 통일
+      analyser.fftSize = 256;
       analyser.smoothingTimeConstant = 0.8;
-      analyser.fftSize = 1024;
+      const dataArray = new Uint8Array(analyser.frequencyBinCount);
 
       microphone.connect(analyser);
 
@@ -549,6 +873,27 @@ class LiveKitService {
       console.error('Error monitoring audio level:', error);
       return () => {}; // Return noop cleanup function
     }
+  }
+
+  /**
+   * Send a chat message via Data Channel
+   * @param {string} message - Chat message text
+   * @param {string} senderName - Sender's display name
+   */
+  async sendChatMessage(message, senderName) {
+    if (!this.room || !this.room.localParticipant) {
+      throw new Error('Room not connected');
+    }
+
+    const payload = {
+      type: 'chat',
+      message,
+      sender: senderName,
+      timestamp: Date.now(),
+    };
+
+    const data = new TextEncoder().encode(JSON.stringify(payload));
+    await this.room.localParticipant.publishData(data, { reliable: true });
   }
 
   /**
@@ -659,6 +1004,62 @@ class LiveKitService {
     }
     if (eventHandlers.trackUnmuted) {
       this.room.on(RoomEvent.TrackUnmuted, eventHandlers.trackUnmuted);
+    }
+    if (eventHandlers.dataReceived) {
+      this.room.on(RoomEvent.DataReceived, eventHandlers.dataReceived);
+    }
+  }
+
+  /**
+   * 장치 끊김 감지 콜백 설정
+   * @param {Function} callback - (type: 'audio'|'video', deviceId: string) => void
+   */
+  setDeviceDisconnectedCallback(callback) {
+    this.onDeviceDisconnected = callback;
+
+    // devicechange 이벤트 리스너 등록 (장치 목록 변경 감지)
+    if (this._deviceChangeHandler) {
+      navigator.mediaDevices.removeEventListener('devicechange', this._deviceChangeHandler);
+    }
+
+    this._deviceChangeHandler = async () => {
+      console.log('🔄 Device list changed');
+
+      // 현재 사용 중인 장치가 여전히 존재하는지 확인
+      const devices = await navigator.mediaDevices.enumerateDevices();
+      const videoDevices = devices.filter(d => d.kind === 'videoinput');
+      const audioDevices = devices.filter(d => d.kind === 'audioinput');
+
+      // 비디오 장치 체크
+      if (this.localVideoTrack) {
+        const currentVideoId = this.localVideoTrack.mediaStreamTrack?.getSettings?.()?.deviceId;
+        if (currentVideoId && !videoDevices.find(d => d.deviceId === currentVideoId)) {
+          console.log('⚠️ Current video device no longer available');
+          this.onDeviceDisconnected?.('video', currentVideoId);
+        }
+      }
+
+      // 오디오 장치 체크
+      if (this.localAudioTrack) {
+        const currentAudioId = this.localAudioTrack.mediaStreamTrack?.getSettings?.()?.deviceId;
+        if (currentAudioId && !audioDevices.find(d => d.deviceId === currentAudioId)) {
+          console.log('⚠️ Current audio device no longer available');
+          this.onDeviceDisconnected?.('audio', currentAudioId);
+        }
+      }
+    };
+
+    navigator.mediaDevices.addEventListener('devicechange', this._deviceChangeHandler);
+  }
+
+  /**
+   * 장치 끊김 감지 콜백 해제
+   */
+  clearDeviceDisconnectedCallback() {
+    this.onDeviceDisconnected = null;
+    if (this._deviceChangeHandler) {
+      navigator.mediaDevices.removeEventListener('devicechange', this._deviceChangeHandler);
+      this._deviceChangeHandler = null;
     }
   }
 }

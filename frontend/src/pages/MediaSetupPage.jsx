@@ -133,9 +133,14 @@ const MediaSetupPage = () => {
     let mediaStream = null;
 
     try {
+      // LiveKit과 동일한 오디오 설정 사용 (autoGainControl로 볼륨 자동 증폭)
       mediaStream = await navigator.mediaDevices.getUserMedia({
         video: true,
-        audio: true,
+        audio: {
+          echoCancellation: true,
+          noiseSuppression: true,
+          autoGainControl: true,
+        },
       });
     } catch (err) {
       const isPermissionError =
@@ -178,7 +183,11 @@ const MediaSetupPage = () => {
       try {
         mediaStream = await navigator.mediaDevices.getUserMedia({
           video: hasVideoDevices,
-          audio: hasAudioDevices,
+          audio: hasAudioDevices ? {
+            echoCancellation: true,
+            noiseSuppression: true,
+            autoGainControl: true,
+          } : false,
         });
       } catch (fallbackErr) {
         const isFallbackPermissionError =
@@ -276,13 +285,16 @@ const MediaSetupPage = () => {
 
     microphone.connect(analyser);
     analyser.fftSize = 256;
+    analyser.smoothingTimeConstant = 0.8;
 
     const detectAudio = () => {
       if (audioContext.state === "closed") return;
 
       analyser.getByteFrequencyData(dataArray);
-      const average = dataArray.reduce((a, b) => a + b) / dataArray.length;
-      setAudioLevel(Math.min((average / 128) * 100, 100));
+      const sum = dataArray.reduce((a, b) => a + b, 0);
+      const average = sum / dataArray.length;
+      // MediaStream은 LiveKit보다 레벨이 낮아서 10배 증폭 적용
+      setAudioLevel(Math.min(100, Math.round(average * 10)));
       requestAnimationFrame(detectAudio);
     };
 
@@ -331,17 +343,22 @@ const MediaSetupPage = () => {
         return;
       }
 
+      const audioConstraints = canUseAudio
+        ? {
+            deviceId: selectedDevices.audio ? { exact: selectedDevices.audio } : undefined,
+            echoCancellation: true,
+            noiseSuppression: true,
+            autoGainControl: true,
+          }
+        : false;
+
       const constraints = {
         video: canUseVideo
           ? selectedDevices.video
             ? { deviceId: { exact: selectedDevices.video } }
             : true
           : false,
-        audio: canUseAudio
-          ? selectedDevices.audio
-            ? { deviceId: { exact: selectedDevices.audio } }
-            : true
-          : false,
+        audio: audioConstraints,
       };
 
       const newStream = await navigator.mediaDevices.getUserMedia(constraints);
@@ -401,6 +418,16 @@ const MediaSetupPage = () => {
         return;
       }
 
+      const audioDeviceId = type === "audio" ? deviceId : newSelectedDevices.audio;
+      const audioConstraints = canUseAudio
+        ? {
+            deviceId: audioDeviceId ? { exact: audioDeviceId } : undefined,
+            echoCancellation: true,
+            noiseSuppression: true,
+            autoGainControl: true,
+          }
+        : false;
+
       const constraints = {
         video: canUseVideo
           ? type === "video"
@@ -409,13 +436,7 @@ const MediaSetupPage = () => {
               ? { deviceId: { exact: newSelectedDevices.video } }
               : true
           : false,
-        audio: canUseAudio
-          ? type === "audio"
-            ? { deviceId: { exact: deviceId } }
-            : newSelectedDevices.audio
-              ? { deviceId: { exact: newSelectedDevices.audio } }
-              : true
-          : false,
+        audio: audioConstraints,
       };
 
       const newStream = await navigator.mediaDevices.getUserMedia(constraints);

@@ -10,15 +10,14 @@ import {
   IconButton,
   Typography,
   Portal,
+  useMediaQuery,
 } from "@mui/material";
 import { useTheme, alpha } from "@mui/material/styles";
 import { AlertTriangle, CheckCircle2, Info, X, XCircle } from "lucide-react";
-import ViewingArea from "../components/meeting/ViewingArea";
-import AgendaPanel from "../components/meeting/AgendaPanel";
-import VideoPanel from "../components/meeting/VideoPanel";
-import SidePanel from "../components/meeting/SidePanel";
-import InteractionArea from "../components/meeting/InteractionArea";
+import { motion, AnimatePresence } from "framer-motion";
 import MeetingInfoDialog from "../components/meeting/MeetingInfoDialog";
+import DesktopMeetingLayout from "../components/meeting/layouts/DesktopMeetingLayout";
+import MobileMeetingLayout from "../components/meeting/layouts/MobileMeetingLayout";
 import TimerDialog from "../components/meeting/TimerDialog";
 import FloatingTimer from "../components/meeting/FloatingTimer";
 import InviteCodeModal from "../components/create/InviteCodeModal";
@@ -29,12 +28,15 @@ import { useMeetingSocket } from "../hooks/useMeetingSocket";
 import { useAiTranscription } from "../hooks/useAiTranscription";
 import { useAuth } from "../hooks/useAuth";
 import livekitService from "../services/livekitService";
+import { MEETING_EVENT } from "../services/meetingWsService";
 import { getAccessToken } from "../utils/authUtils";
 
 const wsBaseUrl = import.meta.env.VITE_WS_BASE_URL;
 
 const MeetingRoomPage = () => {
   const theme = useTheme();
+  // 반응형 브레이크포인트 (600px 이하를 모바일로 취급)
+  const isMobile = useMediaQuery(theme.breakpoints.down('sm'));
   const location = useLocation();
   const navigate = useNavigate();
   const { roomId: meetingCode } = useParams();
@@ -74,6 +76,8 @@ const MeetingRoomPage = () => {
     nickname = "Guest",
     videoEnabled: stateVideoEnabled,
     audioEnabled: stateAudioEnabled,
+    videoDeviceId: stateVideoDeviceId = null,
+    audioDeviceId: stateAudioDeviceId = null,
     token = null,
     roomUrl = null,
     isHost = false,
@@ -82,6 +86,7 @@ const MeetingRoomPage = () => {
     userId = null,
     meetingStartTime = null,
     serverNow = null,
+    title = null,
   } = stateData;
 
   // Determine final media settings:
@@ -173,6 +178,7 @@ const MeetingRoomPage = () => {
       sessionStorage.removeItem("participantType");
       sessionStorage.removeItem("videoEnabled");
       sessionStorage.removeItem("audioEnabled");
+      sessionStorage.removeItem("title");
       navigate(`/join/${meetingCode}`, { replace: true });
     } else {
       console.log("✅ Valid meeting entry found");
@@ -185,6 +191,7 @@ const MeetingRoomPage = () => {
     participants,
     sessionState,
     mediaDevice,
+    chatMessages,
     joinSession,
     leaveSession,
     toggleMicrophone,
@@ -193,6 +200,8 @@ const MeetingRoomPage = () => {
     getDevices,
     switchVideoDevice,
     switchAudioDevice,
+    setSpeakingThreshold,
+    sendChatMessage,
   } = useOpenVidu();
 
   const [activeRightTab, setActiveRightTab] = useState("transcript");
@@ -208,21 +217,35 @@ const MeetingRoomPage = () => {
     audioDevices: [],
   });
 
+  // Video effects state
+  const [blurEnabled, setBlurEnabled] = useState(false);
+  const [mirrorEnabled, setMirrorEnabled] = useState(true);
+  const [blurSupported, setBlurSupported] = useState(true);
+  const [virtualBackground, setVirtualBackground] = useState(null);
+
+  // 마이크 캘리브레이션 상태 (보정 중에는 마이크 버튼 비활성화)
+  const [isMicCalibrating, setIsMicCalibrating] = useState(false);
+
   const [toasts, setToasts] = useState([]);
   const toastTimersRef = useRef(new Map());
   const lastToastMessageRef = useRef({ message: "", at: 0 });
-  const TOAST_DURATION_MS = 7000;
+  const TOAST_DURATION_MS = 3000;
   const TOAST_MAX_VISIBLE = 4;
+  const OFF_AGENDA_GLOW_MS = 12000;
+
+  const [offAgendaActive, setOffAgendaActive] = useState(false);
+  const offAgendaTimerRef = useRef(null);
 
   const [isAgendaOpen, setIsAgendaOpen] = useState(true);
   const [isSidePanelOpen, setIsSidePanelOpen] = useState(true);
 
   const [timerSeconds, setTimerSeconds] = useState(0);
   const [initialTimerSeconds, setInitialTimerSeconds] = useState(0);
-  const [isTimerRunning, setIsTimerRunning] = useState(false);
   const [isTimerDialogOpen, setIsTimerDialogOpen] = useState(false);
   const [isTimerVisible, setIsTimerVisible] = useState(false);
   const [isTimerMinimized, setIsTimerMinimized] = useState(false);
+  const lastProcessedTimerEventIdRef = useRef(0); // 마지막 처리한 타이머 이벤트 ID
+  const timerAutoExpandedRef = useRef(false); // 0초 도달 시 1회 자동 펼침 완료 여부
 
   // Meeting time sync (meetingStartTime from server)
   const meetingStartRef = useRef(null);
@@ -230,6 +253,16 @@ const MeetingRoomPage = () => {
   const [timeOffset, setTimeOffset] = useState(0); // serverNow - clientNow (in ms)
   const [isQueueRequested, setIsQueueRequested] = useState(false);
   const meetingEndRef = useRef(false);
+  const meetingInfoRef = useRef(null);
+  const meetingElapsedRef = useRef(0);
+
+  const formatElapsedLabel = (totalSeconds) => {
+    const minutes = Math.floor((totalSeconds || 0) / 60);
+    const seconds = Math.max(0, (totalSeconds || 0) % 60);
+    return `${minutes.toString().padStart(2, "0")}:${seconds
+      .toString()
+      .padStart(2, "0")}`;
+  };
 
   const localParticipantId = participants.find((p) => p.isLocal)?.id || null;
 
@@ -251,7 +284,11 @@ const MeetingRoomPage = () => {
   }, [sessionState.isConnected, mediaDevice.audioEnabled]);
 
   // ✅ AI 전사 Hook 사용 (speaker_id + meeting_id 전달)
-  const { isConnected: isAiConnected, error: aiError } = useAiTranscription({
+  const {
+    isConnected: isAiConnected,
+    error: aiError,
+    getProcessor,
+  } = useAiTranscription({
     aiServerUrl: import.meta.env.VITE_AI_SERVER_URL,
     speakerId: userId || localUserId,
     meetingId: effectiveMeetingId,
@@ -341,6 +378,7 @@ const MeetingRoomPage = () => {
     sessionStorage.removeItem("participantType");
     sessionStorage.removeItem("videoEnabled");
     sessionStorage.removeItem("audioEnabled");
+    sessionStorage.removeItem("title");
 
     // For guest users, also clean up accessToken from sessionStorage
     // (Logged-in users keep their auth token in localStorage)
@@ -358,18 +396,32 @@ const MeetingRoomPage = () => {
     if (!isHostUser) {
       showToast("회의가 종료되었습니다. 요약 페이지로 이동합니다.", "info");
     }
+    const latestMeetingInfo = meetingInfoRef.current;
+    const endInfo = {
+      meetingId: effectiveMeetingId || meetingId || meetingCode || null,
+      joinCode: latestMeetingInfo?.joinCode || meetingCode || null,
+      title:
+        latestMeetingInfo?.title ||
+        title ||
+        (meetingCode ? `Meeting (${meetingCode})` : "Meeting"),
+      schedule: latestMeetingInfo?.schedule || null,
+      duration: latestMeetingInfo?.duration || null,
+      actualDurationSeconds: meetingElapsedRef.current,
+      elapsedLabel: formatElapsedLabel(meetingElapsedRef.current),
+    };
+    try {
+      sessionStorage.setItem("meetingEndInfo", JSON.stringify(endInfo));
+    } catch (e) {
+      console.warn("Failed to persist meeting end info:", e);
+    }
     cleanupMeetingData();
     await finalizeLeaveSession();
     if (!isHostUser) {
       await new Promise((resolve) => setTimeout(resolve, 600));
     }
-    if (isHostUser) {
-      navigate(`/meeting/${meetingCode}/end`);
-    } else {
-      navigate("/summary", {
-        state: { roomId: meetingId || meetingCode },
-      });
-    }
+    navigate(`/meeting/${meetingCode}/end`, {
+      state: { endInfo },
+    });
   }, [
     cleanupMeetingData,
     finalizeLeaveSession,
@@ -378,12 +430,11 @@ const MeetingRoomPage = () => {
     meetingCode,
     isHostUser,
     showToast,
+    title,
+    effectiveMeetingId,
   ]);
 
-  const meetingWsAuthToken = useMemo(() => {
-    const accessToken = getAccessToken();
-    return accessToken || effectiveMeetingToken || null;
-  }, [effectiveMeetingToken]);
+  const meetingWsAuthToken = getAccessToken() || null;
 
   const isMeetingWsEnabled = useMemo(() => {
     return Boolean(wsBaseUrl && effectiveMeetingId && meetingWsAuthToken);
@@ -413,6 +464,7 @@ const MeetingRoomPage = () => {
     queueUsers,
     agendas,
     sttItems,
+    meetingInfo,
     enqueue,
     getQueue,
     dequeue,
@@ -422,7 +474,13 @@ const MeetingRoomPage = () => {
     agendaRemove,
     agendaCheck,
     agendaReorder,
+    timer,
+    offAgenda,
+    timerStart,
+    timerSync,
+    timerStop,
     endMeeting,
+    meetingInfoSync,
   } = useMeetingSocket({
     wsBaseUrl,
     joinCode: meetingCode,
@@ -436,7 +494,17 @@ const MeetingRoomPage = () => {
     if (!isMeetingWsConnected) return;
     getQueue?.();
     agendaSync?.();
-  }, [isMeetingWsConnected, getQueue, agendaSync]);
+    timerSync?.();
+    meetingInfoSync?.();
+  }, [isMeetingWsConnected, getQueue, agendaSync, timerSync, meetingInfoSync]);
+
+  useEffect(() => {
+    meetingInfoRef.current = meetingInfo;
+  }, [meetingInfo]);
+
+  useEffect(() => {
+    meetingElapsedRef.current = meetingElapsedSeconds;
+  }, [meetingElapsedSeconds]);
 
   // ✅ AI 전사 연결 상태 로깅 (에러 발생 시에만)
   useEffect(() => {
@@ -462,10 +530,58 @@ const MeetingRoomPage = () => {
     meetingCode,
   ]);
 
+  // ✅ 마이크 캘리브레이션 상태 추적 (보정 중에는 마이크 버튼 비활성화)
+  useEffect(() => {
+    // AI 연결 여부와 관계없이, 마이크가 켜져 있으면 체크 시작
+    if (!mediaDevice.audioEnabled) {
+      setIsMicCalibrating(false);
+      return;
+    }
+
+    const checkCalibration = () => {
+      const processor = getProcessor?.();
+      const isCalibrating = processor?.isCalibrationInProgress?.() ?? false;
+
+      // 디버그 로그 (처음 감지 시에만)
+      if (isCalibrating && !isMicCalibrating) {
+        console.log(
+          "[MeetingRoom] 🎤 Calibration started, disabling mic button",
+        );
+        // 디버그용 토스트 - 확인 후 제거
+        showToast("🎤 마이크 감도 보정 중...", "info");
+      } else if (!isCalibrating && isMicCalibrating) {
+        console.log("[MeetingRoom] 🎤 Calibration ended, enabling mic button");
+        const newThreshold = processor?.getVadThreshold?.() ?? 30;
+        // 비디오 테두리 임계값도 VAD와 동기화
+        setSpeakingThreshold?.(newThreshold);
+        showToast(`✅ 마이크 보정 완료 (임계값: ${newThreshold})`, "success");
+      }
+
+      setIsMicCalibrating(isCalibrating);
+    };
+
+    // 초기 체크
+    checkCalibration();
+
+    // 주기적 체크 (50ms - 더 빠르게)
+    const interval = setInterval(checkCalibration, 50);
+
+    return () => clearInterval(interval);
+  }, [
+    mediaDevice.audioEnabled,
+    getProcessor,
+    isMicCalibrating,
+    showToast,
+    setSpeakingThreshold,
+  ]);
+
   useEffect(() => {
     if (!meetingWsError) return;
     const message =
       meetingWsError?.message || "미팅 WebSocket 오류가 발생했습니다.";
+    if (message.includes("타이머가 존재하지 않습니다")) {
+      return;
+    }
     showToast(`Meeting WS Error: ${message}`, "warning");
   }, [meetingWsError, showToast]);
 
@@ -475,12 +591,90 @@ const MeetingRoomPage = () => {
     showToast(`AI 전사 오류: ${message}`, "warning");
   }, [aiError, showToast]);
 
+  useEffect(() => {
+    if (!offAgenda?.eventId) return;
+    setOffAgendaActive(true);
+    if (offAgendaTimerRef.current) {
+      clearTimeout(offAgendaTimerRef.current);
+    }
+    offAgendaTimerRef.current = setTimeout(() => {
+      setOffAgendaActive(false);
+      offAgendaTimerRef.current = null;
+    }, OFF_AGENDA_GLOW_MS);
+  }, [offAgenda?.eventId, OFF_AGENDA_GLOW_MS]);
+
+  useEffect(() => {
+    return () => {
+      if (offAgendaTimerRef.current) {
+        clearTimeout(offAgendaTimerRef.current);
+      }
+    };
+  }, []);
+
+  useEffect(() => {
+    if (typeof timer?.remainingSeconds === "number") {
+      setTimerSeconds(timer.remainingSeconds);
+    }
+    if (typeof timer?.durationSeconds === "number") {
+      setInitialTimerSeconds(timer.durationSeconds);
+    }
+  }, [timer?.remainingSeconds, timer?.durationSeconds]);
+
+  useEffect(() => {
+    const eventId = timer?.eventId;
+    const eventType = timer?.eventType;
+    const durationSeconds = timer?.durationSeconds || 0;
+    if (!eventId) return;
+    // 이미 처리한 eventId는 건너뜀 (remainingSeconds 변경 시 재실행 방지)
+    if (eventId === lastProcessedTimerEventIdRef.current) return;
+    lastProcessedTimerEventIdRef.current = eventId;
+
+    if (eventType === MEETING_EVENT.TIMER_START) {
+      // 새 타이머 시작 → 모든 참가자에게 펼침 상태로 표시
+      timerAutoExpandedRef.current = false;
+      setIsTimerVisible(true);
+      setIsTimerMinimized(false);
+    } else if (eventType === MEETING_EVENT.TIMER_SYNC) {
+      // 타이머가 존재하면 visible 유지 (0초 포함)
+      // 최소화 상태는 건드리지 않음
+      if (durationSeconds > 0) {
+        setIsTimerVisible(true);
+      }
+    } else if (eventType === MEETING_EVENT.TIMER_END) {
+      // 자연 만료 (0초 도달) → 숨기지 않고 "ended" 상태 표시
+      setTimerSeconds(0);
+      // 최소화 상태였다면 자동 펼침
+      setIsTimerMinimized(false);
+    } else if (eventType === MEETING_EVENT.TIMER_STOP) {
+      // 호스트가 X 버튼으로 종료 → 모든 참가자에게서 타이머 사라짐
+      setTimerSeconds(0);
+      setIsTimerVisible(false);
+      setIsTimerMinimized(false);
+    }
+  }, [timer?.eventId]);
+
+  // 0초가 되면 자동으로 펼침 (최대화) - 1회만 실행, 이후 사용자 최소화 허용
+  useEffect(() => {
+    if (
+      timer?.remainingSeconds === 0 &&
+      !timer?.active &&
+      isTimerVisible &&
+      isTimerMinimized &&
+      !timerAutoExpandedRef.current
+    ) {
+      timerAutoExpandedRef.current = true;
+      setIsTimerMinimized(false);
+    }
+  }, [timer?.remainingSeconds, timer?.active, isTimerVisible, isTimerMinimized]);
+
   /**
    */
   const handleLeave = useCallback(async () => {
     cleanupMeetingData();
     await finalizeLeaveSession();
-    navigate(`/meeting/${meetingCode}/end`);
+    navigate(`/meeting/${meetingCode}/end`, {
+      state: { leftBySelf: true },
+    });
   }, [cleanupMeetingData, finalizeLeaveSession, navigate, meetingCode]);
 
   const handleEndMeeting = useCallback(() => {
@@ -508,18 +702,6 @@ const MeetingRoomPage = () => {
     }
     await handleLeave();
   }, [isHostUser, handleEndMeeting, handleLeave]);
-
-  useEffect(() => {
-    let interval = null;
-    if (isTimerRunning && timerSeconds > 0) {
-      interval = setInterval(() => {
-        setTimerSeconds((prev) => prev - 1);
-      }, 1000);
-    } else if (timerSeconds === 0 && isTimerRunning) {
-      setIsTimerRunning(false);
-    }
-    return () => clearInterval(interval);
-  }, [isTimerRunning, timerSeconds]);
 
   // Calculate time offset and meeting start time on mount (runs once)
   useEffect(() => {
@@ -605,14 +787,30 @@ const MeetingRoomPage = () => {
     return () => clearInterval(intervalId);
   }, [sessionState.isConnected, timeOffset]);
 
-  const handleTimerStart = useCallback((seconds) => {
-    setTimerSeconds(seconds);
-    setInitialTimerSeconds(seconds);
-    setIsTimerRunning(true);
-    setIsTimerVisible(true);
-    setIsTimerMinimized(false); // start expanded
-    setIsTimerDialogOpen(false);
-  }, []);
+  /**
+   */
+  const guardMeetingWs = useCallback(() => {
+    if (!isMeetingWsConnected) {
+      console.warn("[MeetingRoomPage] Meeting WS not connected yet");
+      return false;
+    }
+    return true;
+  }, [isMeetingWsConnected]);
+
+  const handleTimerStart = useCallback(
+    (seconds) => {
+      if (!isHostUser) return;
+      if (!guardMeetingWs()) return;
+
+      const ok = timerStart?.(seconds);
+      if (ok === false) {
+        showToast("타이머 시작 신호 전송에 실패했습니다.", "warning");
+        return;
+      }
+      setIsTimerDialogOpen(false);
+    },
+    [isHostUser, guardMeetingWs, timerStart, showToast],
+  );
 
   const handleTimerOpen = useCallback(() => {
     if (!isHostUser) return;
@@ -676,6 +874,8 @@ const MeetingRoomPage = () => {
           videoEnabled,
           audioEnabled,
           effectiveMeetingToken,
+          stateVideoDeviceId,
+          stateAudioDeviceId,
         );
 
         // Save initial media settings to sessionStorage for refresh recovery
@@ -717,7 +917,18 @@ const MeetingRoomPage = () => {
     return () => window.removeEventListener("beforeunload", handleBeforeUnload);
   }, []);
 
-  // Load available devices when settings dialog opens
+  // Load available devices when session connects (so they're ready for settings dialog)
+  useEffect(() => {
+    const loadDevices = async () => {
+      if (sessionState.isConnected) {
+        const devices = await getDevices();
+        setAvailableDevices(devices);
+      }
+    };
+    loadDevices();
+  }, [sessionState.isConnected, getDevices]);
+
+  // Refresh devices when settings dialog opens (in case new devices were connected)
   useEffect(() => {
     const loadDevices = async () => {
       if (deviceSettingsOpen) {
@@ -728,11 +939,89 @@ const MeetingRoomPage = () => {
     loadDevices();
   }, [deviceSettingsOpen, getDevices]);
 
+  // 장치 연결 해제 감지 및 처리
+  useEffect(() => {
+    if (!sessionState.isConnected) return;
+
+    const handleDeviceDisconnected = async (deviceType, deviceId) => {
+      console.log(
+        `[MeetingRoom] Device disconnected: ${deviceType} (${deviceId})`,
+      );
+
+      if (deviceType === "audio") {
+        showToast(
+          "마이크 연결이 해제되었습니다. 다른 장치를 선택해주세요.",
+          "warning",
+        );
+        // 다른 사용 가능한 오디오 장치로 전환 시도
+        try {
+          const devices = await getDevices();
+          const availableAudio = devices.audioDevices?.find(
+            (d) => d.deviceId !== deviceId,
+          );
+          if (availableAudio) {
+            await switchAudioDevice(availableAudio.deviceId);
+            showToast(
+              `오디오가 "${availableAudio.label || "기본 마이크"}"로 전환되었습니다.`,
+              "info",
+            );
+          }
+        } catch (error) {
+          console.error("[MeetingRoom] Failed to switch audio device:", error);
+        }
+      } else if (deviceType === "video") {
+        showToast(
+          "카메라 연결이 해제되었습니다. 다른 장치를 선택해주세요.",
+          "warning",
+        );
+        // 다른 사용 가능한 비디오 장치로 전환 시도
+        try {
+          const devices = await getDevices();
+          const availableVideo = devices.videoDevices?.find(
+            (d) => d.deviceId !== deviceId,
+          );
+          if (availableVideo) {
+            await switchVideoDevice(availableVideo.deviceId);
+            showToast(
+              `카메라가 "${availableVideo.label || "기본 카메라"}"로 전환되었습니다.`,
+              "info",
+            );
+          }
+        } catch (error) {
+          console.error("[MeetingRoom] Failed to switch video device:", error);
+        }
+      }
+
+      // 장치 목록 갱신
+      const updatedDevices = await getDevices();
+      setAvailableDevices(updatedDevices);
+    };
+
+    // livekitService에 콜백 등록
+    livekitService.setDeviceDisconnectedCallback(handleDeviceDisconnected);
+
+    return () => {
+      livekitService.clearDeviceDisconnectedCallback();
+    };
+  }, [
+    sessionState.isConnected,
+    getDevices,
+    switchAudioDevice,
+    switchVideoDevice,
+    showToast,
+  ]);
+
+  // 호스트만 타이머 종료 가능 (X 버튼)
   const handleTimerReset = useCallback(() => {
-    setIsTimerRunning(false);
-    setTimerSeconds(0);
-    setIsTimerVisible(false);
-  }, []);
+    if (!isHostUser) return; // 비호스트는 종료 불가
+    if (!guardMeetingWs()) return;
+
+    const ok = timerStop?.();
+    if (ok === false) {
+      showToast("타이머 종료 신호 전송에 실패했습니다.", "warning");
+    }
+    // 백엔드 TIMER_STOP 브로드캐스트로 호스트 포함 모든 참가자에게서 타이머 사라짐
+  }, [isHostUser, guardMeetingWs, timerStop, showToast]);
 
   const formatTime = useCallback((totalSeconds) => {
     const minutes = Math.floor(totalSeconds / 60);
@@ -793,6 +1082,43 @@ const MeetingRoomPage = () => {
     }));
   }, [sttItems]);
 
+  const meetingInfoParticipants = useMemo(() => {
+    const list = meetingInfo?.participants;
+    if (!Array.isArray(list)) return [];
+    return list.map((participant, index) => ({
+      id: participant.userId ?? `${participant.nickname || "user"}-${index}`,
+      name: participant.nickname || "참가자",
+      role:
+        participant.participantType || participant.userType || "PARTICIPANT",
+      isMicOn: true,
+    }));
+  }, [meetingInfo]);
+
+  const liveParticipantsForInfo = useMemo(() => {
+    return (participants || []).map((participant, index) => ({
+      id: participant.id ?? `${participant.name || "user"}-${index}`,
+      name:
+        participant.name ||
+        participant.nickname ||
+        participant.userName ||
+        "참가자",
+      role: participant.isLocal ? "ME" : "PARTICIPANT",
+      isMicOn:
+        (participant.isMicOn ??
+        participant.audioEnabled ??
+        participant.audioEnabled === false)
+          ? participant.audioEnabled
+          : true,
+    }));
+  }, [participants]);
+
+  const formatScheduleTime = useCallback((value) => {
+    if (!value) return "";
+    const parsed = Date.parse(value);
+    if (Number.isNaN(parsed)) return String(value);
+    return new Date(parsed).toLocaleString();
+  }, []);
+
   const agendasForAgendaPanel = useMemo(() => {
     return (agendas || []).map((a) => ({
       id: a.id,
@@ -804,16 +1130,6 @@ const MeetingRoomPage = () => {
       isChecked: a.isChecked,
     }));
   }, [agendas]);
-
-  /**
-   */
-  const guardMeetingWs = useCallback(() => {
-    if (!isMeetingWsConnected) {
-      console.warn("[MeetingRoomPage] Meeting WS not connected yet");
-      return false;
-    }
-    return true;
-  }, [isMeetingWsConnected]);
 
   const handleAgendaAdd = useCallback(
     (agendaInput) => {
@@ -973,6 +1289,44 @@ const MeetingRoomPage = () => {
     }
   };
 
+  const handleBlurChange = async (enabled) => {
+    try {
+      await livekitService.toggleBackgroundBlur(enabled);
+      setBlurEnabled(enabled);
+      showToast(
+        enabled ? "배경 흐림이 적용되었습니다." : "배경 흐림이 해제되었습니다.",
+        "success",
+      );
+    } catch (error) {
+      console.error("Failed to toggle background blur:", error);
+      setBlurSupported(false);
+      showToast(
+        "배경 흐림 기능을 사용할 수 없습니다. 브라우저가 지원하지 않을 수 있습니다.",
+        "warning",
+      );
+    }
+  };
+
+  const handleMirrorChange = (enabled) => {
+    setMirrorEnabled(enabled);
+  };
+
+  const handleVirtualBackgroundChange = async (imageUrl) => {
+    try {
+      await livekitService.setVirtualBackground(imageUrl);
+      setVirtualBackground(imageUrl);
+      if (imageUrl) {
+        setBlurEnabled(false); // Virtual background overrides blur
+        showToast("가상 배경이 적용되었습니다.", "success");
+      } else {
+        showToast("가상 배경이 해제되었습니다.", "success");
+      }
+    } catch (error) {
+      console.error("Failed to set virtual background:", error);
+      showToast("가상 배경 적용에 실패했습니다. 다시 시도해주세요.", "warning");
+    }
+  };
+
   const handleInviteClick = async () => {
     try {
       const inviteLink = `${window.location.origin}/join?code=${meetingCode}`;
@@ -1028,15 +1382,54 @@ const MeetingRoomPage = () => {
     );
   }
 
+  const focusStatus = offAgendaActive ? "off-track" : "focus";
+  const offAgendaGlowShadow = `inset 0 0 0 2px ${alpha(
+    theme.palette.error.main,
+    0.45,
+  )}, inset 0 0 55px ${alpha(
+    theme.palette.error.main,
+    0.35,
+  )}, 0 0 24px ${alpha(theme.palette.error.main, 0.25)}`;
+  const offAgendaGlowShadowStrong = `inset 0 0 0 2px ${alpha(
+    theme.palette.error.main,
+    0.6,
+  )}, inset 0 0 70px ${alpha(
+    theme.palette.error.main,
+    0.5,
+  )}, 0 0 32px ${alpha(theme.palette.error.main, 0.35)}`;
+
+  const meetingTitle =
+    meetingInfo?.title ||
+    title ||
+    (meetingCode ? `Meeting (${meetingCode})` : "Meeting");
+  const scheduleStart = formatScheduleTime(
+    meetingInfo?.schedule?.startDateTime,
+  );
+  const scheduleEnd = formatScheduleTime(
+    meetingInfo?.schedule?.estimatedEndDateTime,
+  );
+  const scheduleDuration = formatScheduleTime(
+    meetingInfo?.schedule?.estimatedDuration,
+  );
+  // 실시간 참가자 목록(LiveKit) 우선 사용 - 참가자 입/퇴장 시 자동 갱신됨
+  const participantsForDialog = liveParticipantsForInfo;
+
   const meetingDataForDialog = {
-    title: `Meeting (${meetingCode})`,
+    title: meetingTitle,
+    meetingId: meetingInfo?.joinCode || meetingCode || effectiveMeetingId,
+    startTime: scheduleStart || undefined,
+    endTime: scheduleEnd || undefined,
+    duration: scheduleDuration || undefined,
     currentAgenda: currentAgendaTitle,
-    focusStatus: "focus",
+    focusStatus,
     timer: formatTime(timerSeconds),
     totalTime: formatTime(meetingElapsedSeconds),
-    participantCount: participants.length,
+    participantCount:
+      meetingInfoParticipants.length > 0
+        ? meetingInfoParticipants.length
+        : participants.length,
     agendas: agendasForAgendaPanel,
-    participants,
+    participants: participantsForDialog,
     speakQueue: speakQueueForSidePanel,
     transcript: transcriptItems,
   };
@@ -1057,66 +1450,47 @@ const MeetingRoomPage = () => {
         bottom: 0,
       }}
     >
-      {/* Viewing Area - 상단 정보 영역 */}
-      <Box sx={{ height: "80px", flexShrink: 0 }}>
-        <ViewingArea
-          currentAgenda={currentAgendaTitle}
-          focusStatus={"focus"}
-          timer={formatTime(timerSeconds)}
-          totalTime={formatTime(meetingElapsedSeconds)}
+      {/* 반응형 레이아웃 - 모바일/데스크톱 분기 */}
+      {isMobile ? (
+        <MobileMeetingLayout
+          // ViewingArea props
+          currentAgendaTitle={currentAgendaTitle}
+          focusStatus={focusStatus}
+          formattedTimer={formatTime(timerSeconds)}
+          formattedTotalTime={formatTime(meetingElapsedSeconds)}
           participantCount={participants.length}
           onInfoClick={() => setMeetingInfoOpen(true)}
           dockedTimerVisible={isTimerVisible && isTimerMinimized}
-          dockedTime={formatTime(timerSeconds)}
           dockedTimerStatus={getTimerStatus()}
           onUndock={() => setIsTimerMinimized(false)}
-        />
-      </Box>
-
-      <Box
-        sx={{
-          flex: 1,
-          display: "flex",
-          minHeight: 0,
-          overflow: "hidden",
-        }}
-      >
-        <AgendaPanel
+          // AgendaPanel props
           agendas={agendasForAgendaPanel}
-          isOpen={isAgendaOpen}
-          onToggle={() => setIsAgendaOpen(!isAgendaOpen)}
+          isAgendaOpen={isAgendaOpen}
+          onAgendaToggle={() => setIsAgendaOpen(!isAgendaOpen)}
           onAgendaAdd={handleAgendaAdd}
           onAgendaEdit={handleAgendaEdit}
-          /**
-           */
           onAgendaCheck={handleAgendaToggleCheck}
           onAgendaRemove={handleAgendaRemove}
           onAgendaReorder={handleAgendaReorder}
-          canManage={false} // TODO: 백엔드 reorder API 완성 후 isHostUser로 변경
-        />
-
-        <VideoPanel
+          canManageAgenda={isHostUser}
+          // VideoPanel props
           participants={participants}
           isScreenSharing={isScreenSharing}
           screenSharerId={screenSharerId}
-        />
-
-        <SidePanel
-          activeTab={activeRightTab}
-          onTabChange={setActiveRightTab}
-          isOpen={isSidePanelOpen}
-          onToggle={() => setIsSidePanelOpen(!isSidePanelOpen)}
-          transcript={transcriptItems}
+          mirrorEnabled={mirrorEnabled}
+          isVideoLoading={!sessionState.isConnected}
+          // SidePanel props
+          activeRightTab={activeRightTab}
+          onRightTabChange={setActiveRightTab}
+          isSidePanelOpen={isSidePanelOpen}
+          onSidePanelToggle={() => setIsSidePanelOpen(!isSidePanelOpen)}
+          transcriptItems={transcriptItems}
           speakQueue={speakQueueForSidePanel}
-          participants={participants}
-        />
-      </Box>
-
-      <Box sx={{ height: "88px", flexShrink: 0 }}>
-        <InteractionArea
+          chatMessages={chatMessages}
+          onSendChat={sendChatMessage}
+          // InteractionArea props
           isMicOn={mediaDevice.audioEnabled}
           isCameraOn={mediaDevice.videoEnabled}
-          isScreenSharing={isScreenSharing}
           isHandRaised={isQueueRequested}
           isHost={isHostUser}
           onMicToggle={handleMicToggle}
@@ -1127,8 +1501,79 @@ const MeetingRoomPage = () => {
           onTimerClick={handleTimerOpen}
           onInviteClick={handleInviteClick}
           onSettingsClick={() => setDeviceSettingsOpen(true)}
+          micDisabled={!sessionState.isConnected || isMicCalibrating}
+          micDisabledReason={!sessionState.isConnected ? "연결 중..." : "보정 중..."}
+          cameraDisabled={!sessionState.isConnected}
+          cameraDisabledReason="연결 중..."
+          screenShareDisabled={!sessionState.isConnected || (isScreenSharing && screenSharerId !== localParticipantId)}
+          screenShareDisabledReason={!sessionState.isConnected ? "연결 중..." : "공유 중"}
+          // Off-agenda glow effect
+          offAgendaActive={offAgendaActive}
+          offAgendaGlowShadow={offAgendaGlowShadow}
+          offAgendaGlowShadowStrong={offAgendaGlowShadowStrong}
         />
-      </Box>
+      ) : (
+        <DesktopMeetingLayout
+          // ViewingArea props
+          currentAgendaTitle={currentAgendaTitle}
+          focusStatus={focusStatus}
+          formattedTimer={formatTime(timerSeconds)}
+          formattedTotalTime={formatTime(meetingElapsedSeconds)}
+          participantCount={participants.length}
+          onInfoClick={() => setMeetingInfoOpen(true)}
+          dockedTimerVisible={isTimerVisible && isTimerMinimized}
+          dockedTimerStatus={getTimerStatus()}
+          onUndock={() => setIsTimerMinimized(false)}
+          // AgendaPanel props
+          agendas={agendasForAgendaPanel}
+          isAgendaOpen={isAgendaOpen}
+          onAgendaToggle={() => setIsAgendaOpen(!isAgendaOpen)}
+          onAgendaAdd={handleAgendaAdd}
+          onAgendaEdit={handleAgendaEdit}
+          onAgendaCheck={handleAgendaToggleCheck}
+          onAgendaRemove={handleAgendaRemove}
+          onAgendaReorder={handleAgendaReorder}
+          canManageAgenda={isHostUser}
+          // VideoPanel props
+          participants={participants}
+          isScreenSharing={isScreenSharing}
+          screenSharerId={screenSharerId}
+          mirrorEnabled={mirrorEnabled}
+          isVideoLoading={!sessionState.isConnected}
+          // SidePanel props
+          activeRightTab={activeRightTab}
+          onRightTabChange={setActiveRightTab}
+          isSidePanelOpen={isSidePanelOpen}
+          onSidePanelToggle={() => setIsSidePanelOpen(!isSidePanelOpen)}
+          transcriptItems={transcriptItems}
+          speakQueue={speakQueueForSidePanel}
+          chatMessages={chatMessages}
+          onSendChat={sendChatMessage}
+          // InteractionArea props
+          isMicOn={mediaDevice.audioEnabled}
+          isCameraOn={mediaDevice.videoEnabled}
+          isHandRaised={isQueueRequested}
+          isHost={isHostUser}
+          onMicToggle={handleMicToggle}
+          onCameraToggle={handleCameraToggle}
+          onScreenShareToggle={handleScreenShareToggle}
+          onSpeakRequest={handleSpeakRequest}
+          onLeave={handleLeaveClick}
+          onTimerClick={handleTimerOpen}
+          onInviteClick={handleInviteClick}
+          onSettingsClick={() => setDeviceSettingsOpen(true)}
+          micDisabled={!sessionState.isConnected || isMicCalibrating}
+          micDisabledReason={!sessionState.isConnected ? "연결 중..." : "보정 중..."}
+          cameraDisabled={!sessionState.isConnected}
+          cameraDisabledReason="연결 중..."
+          screenShareDisabled={!sessionState.isConnected || (isScreenSharing && screenSharerId !== localParticipantId)}
+          screenShareDisabledReason={!sessionState.isConnected ? "연결 중..." : "공유 중"}
+          // Off-agenda glow effect
+          offAgendaActive={offAgendaActive}
+          offAgendaGlowShadow={offAgendaGlowShadow}
+          offAgendaGlowShadowStrong={offAgendaGlowShadowStrong}
+        />
+      )}
 
       <MeetingInfoDialog
         open={meetingInfoOpen}
@@ -1153,6 +1598,8 @@ const MeetingRoomPage = () => {
         onExpand={() => setIsTimerMinimized(false)}
         onMinimize={() => setIsTimerMinimized(true)}
         onClose={handleTimerReset}
+        canClose={isHostUser}
+        autoExpandOnEnd={false} // 0초 되면 useEffect에서 자동으로 펼침
       />
 
       <DeviceSettingsDialog
@@ -1164,6 +1611,24 @@ const MeetingRoomPage = () => {
         selectedAudioDeviceId={mediaDevice.audioDeviceId}
         onVideoDeviceChange={handleVideoDeviceChange}
         onAudioDeviceChange={handleAudioDeviceChange}
+        blurEnabled={blurEnabled}
+        mirrorEnabled={mirrorEnabled}
+        onBlurChange={handleBlurChange}
+        onMirrorChange={handleMirrorChange}
+        blurSupported={blurSupported}
+        virtualBackground={virtualBackground}
+        onVirtualBackgroundChange={handleVirtualBackgroundChange}
+        onRecalibrate={() => {
+          const processor = getProcessor?.();
+          if (processor?.recalibrate) {
+            processor.recalibrate();
+            showToast("🎤 마이크 감도 재보정을 시작합니다.", "info");
+          }
+        }}
+        isCalibrating={isMicCalibrating}
+        currentVadThreshold={getProcessor?.()?.getVadThreshold?.()}
+        getProcessor={getProcessor}
+        isVadEnabled={isAiTranscriptionEnabled && isAiConnected}
       />
 
       <InviteCodeModal
@@ -1186,87 +1651,97 @@ const MeetingRoomPage = () => {
             zIndex: 2000,
           }}
         >
-          {toasts.map((toast) => {
-            const meta =
-              toast.severity === "success"
-                ? {
-                    label: "성공",
-                    color: theme.palette.success.main,
-                    icon: <CheckCircle2 size={18} />,
-                  }
-                : toast.severity === "error"
+          <AnimatePresence mode="popLayout">
+            {toasts.map((toast) => {
+              const meta =
+                toast.severity === "success"
                   ? {
-                      label: "오류",
-                      color: theme.palette.error.main,
-                      icon: <XCircle size={18} />,
+                      label: "성공",
+                      color: theme.palette.success.main,
+                      icon: <CheckCircle2 size={18} />,
                     }
-                  : toast.severity === "warning"
+                  : toast.severity === "error"
                     ? {
-                        label: "주의",
-                        color: theme.palette.warning.main,
-                        icon: <AlertTriangle size={18} />,
+                        label: "오류",
+                        color: theme.palette.error.main,
+                        icon: <XCircle size={18} />,
                       }
-                    : {
-                        label: "알림",
-                        color: theme.palette.info.main,
-                        icon: <Info size={18} />,
-                      };
+                    : toast.severity === "warning"
+                      ? {
+                          label: "주의",
+                          color: theme.palette.warning.main,
+                          icon: <AlertTriangle size={18} />,
+                        }
+                      : {
+                          label: "알림",
+                          color: theme.palette.info.main,
+                          icon: <Info size={18} />,
+                        };
 
-            return (
-              <Box
-                key={toast.id}
-                role="status"
-                aria-live="polite"
-                sx={{
-                  display: "flex",
-                  alignItems: "flex-start",
-                  gap: 1.5,
-                  px: 2,
-                  py: 1.5,
-                  borderRadius: 2,
-                  border: `1px solid ${alpha(meta.color, 0.35)}`,
-                  bgcolor: theme.palette.background.paper,
-                  boxShadow: `0 10px 28px ${alpha(theme.palette.common.black, 0.28)}`,
-                  borderLeft: `4px solid ${meta.color}`,
-                }}
-              >
-                <Box sx={{ color: meta.color, mt: 0.2 }}>{meta.icon}</Box>
-                <Box sx={{ flex: 1, minWidth: 0 }}>
-                  <Typography
-                    sx={{
-                      fontSize: "12px",
-                      fontWeight: 700,
-                      color: meta.color,
-                      letterSpacing: "0.3px",
-                      mb: 0.25,
-                    }}
-                  >
-                    {meta.label}
-                  </Typography>
-                  <Typography
-                    sx={{
-                      fontSize: "14px",
-                      lineHeight: 1.4,
-                      color: theme.palette.text.primary,
-                      wordBreak: "break-word",
-                    }}
-                  >
-                    {toast.message}
-                  </Typography>
-                </Box>
-                <IconButton
-                  size="small"
-                  onClick={() => removeToast(toast.id)}
-                  sx={{
-                    color: theme.palette.text.secondary,
-                    mt: -0.5,
-                  }}
+              return (
+                <motion.div
+                  key={toast.id}
+                  initial={{ opacity: 0, x: 50, scale: 0.95 }}
+                  animate={{ opacity: 1, x: 0, scale: 1 }}
+                  exit={{ opacity: 0, x: 50, scale: 0.95 }}
+                  transition={{ duration: 0.2, ease: "easeOut" }}
+                  layout
                 >
-                  <X size={16} />
-                </IconButton>
-              </Box>
-            );
-          })}
+                  <Box
+                    role="status"
+                    aria-live="polite"
+                    sx={{
+                      display: "flex",
+                      alignItems: "flex-start",
+                      gap: 1.5,
+                      px: 2,
+                      py: 1.5,
+                      borderRadius: 2,
+                      border: `1px solid ${alpha(meta.color, 0.35)}`,
+                      bgcolor: theme.palette.background.paper,
+                      boxShadow: `0 10px 28px ${alpha(theme.palette.common.black, 0.28)}`,
+                      borderLeft: `4px solid ${meta.color}`,
+                    }}
+                  >
+                    <Box sx={{ color: meta.color, mt: 0.2 }}>{meta.icon}</Box>
+                    <Box sx={{ flex: 1, minWidth: 0 }}>
+                      <Typography
+                        sx={{
+                          fontSize: "12px",
+                          fontWeight: 700,
+                          color: meta.color,
+                          letterSpacing: "0.3px",
+                          mb: 0.25,
+                        }}
+                      >
+                        {meta.label}
+                      </Typography>
+                      <Typography
+                        sx={{
+                          fontSize: "14px",
+                          lineHeight: 1.4,
+                          color: theme.palette.text.primary,
+                          wordBreak: "break-word",
+                        }}
+                      >
+                        {toast.message}
+                      </Typography>
+                    </Box>
+                    <IconButton
+                      size="small"
+                      onClick={() => removeToast(toast.id)}
+                      sx={{
+                        color: theme.palette.text.secondary,
+                        mt: -0.5,
+                      }}
+                    >
+                      <X size={16} />
+                    </IconButton>
+                  </Box>
+                </motion.div>
+              );
+            })}
+          </AnimatePresence>
         </Box>
       </Portal>
     </Box>

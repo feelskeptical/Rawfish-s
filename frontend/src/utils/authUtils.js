@@ -5,10 +5,27 @@ export const setTokens = (accessToken) => {
   if (accessToken) localStorage.setItem(TOKEN_KEY, accessToken);
 };
 
-export const getAccessToken = () => localStorage.getItem(TOKEN_KEY);
+export const getAccessToken = () => {
+  const localToken = localStorage.getItem(TOKEN_KEY);
+  if (localToken) return localToken;
+  try {
+    return sessionStorage.getItem(TOKEN_KEY);
+  } catch {
+    return null;
+  }
+};
 
 export const clearTokens = () => {
+  // localStorage 정리
   localStorage.removeItem(TOKEN_KEY);
+  localStorage.removeItem('user');
+
+  // sessionStorage 정리 (게스트 토큰 등)
+  try {
+    sessionStorage.removeItem(TOKEN_KEY);
+  } catch {
+    // sessionStorage 접근 실패 무시
+  }
 };
 
 export const isTokenExpired = (token) => {

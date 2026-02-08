@@ -19,6 +19,7 @@ import StepActionButtons from "../components/common/StepActionButtons";
 import AppHeader from "../components/common/AppHeader";
 import { meetingService } from "../services/meetingService";
 import { useAuth } from "../hooks/useAuth";
+import { clearTokens } from "../utils/authUtils";
 
 const STEPS = [
   {
@@ -67,6 +68,8 @@ const JoinMeetingFlowPage = () => {
     return {
       videoEnabled: savedVideo !== null ? savedVideo === "true" : true,
       audioEnabled: savedAudio !== null ? savedAudio === "true" : true,
+      videoDeviceId: null,
+      audioDeviceId: null,
     };
   });
 
@@ -157,8 +160,10 @@ const JoinMeetingFlowPage = () => {
         errorMessage =
           "존재하지 않는 회의 코드입니다. 코드를 다시 확인해주세요.";
       } else if (err.response?.status === 401) {
-        // MEETING_ACCESS_DENIED: 회의가 종료되었거나 접근 권한 없음
-        errorMessage = "이미 종료된 회의이거나 접근 권한이 없습니다.";
+        // 인증 실패 (토큰 만료 등) — 세션 정리 후 재시도 유도
+        clearTokens();
+        sessionStorage.clear();
+        errorMessage = "인증이 만료되었습니다. 다시 시도해주세요.";
       } else if (err.response?.status === 400) {
         errorMessage =
           "잘못된 회의 코드 형식입니다. 8자리 코드를 입력해주세요.";
@@ -199,8 +204,13 @@ const JoinMeetingFlowPage = () => {
     }
   };
 
-  const handleMediaChange = useCallback((videoEnabled, audioEnabled) => {
-    setMediaSettings({ videoEnabled, audioEnabled });
+  const handleMediaChange = useCallback((videoEnabled, audioEnabled, selectedDevices) => {
+    setMediaSettings({
+      videoEnabled,
+      audioEnabled,
+      videoDeviceId: selectedDevices?.video || null,
+      audioDeviceId: selectedDevices?.audio || null,
+    });
   }, []);
 
   const handleMediaLoadingChange = useCallback((isLoading) => {
@@ -304,6 +314,8 @@ const JoinMeetingFlowPage = () => {
           nickname,
           videoEnabled: mediaSettings.videoEnabled,
           audioEnabled: mediaSettings.audioEnabled,
+          videoDeviceId: mediaSettings.videoDeviceId,
+          audioDeviceId: mediaSettings.audioDeviceId,
           token: joinResponse.token,
           meetingId: joinResponse.meetingId,
           userId: joinResponse.userId,
@@ -314,7 +326,31 @@ const JoinMeetingFlowPage = () => {
       });
     } catch (err) {
       console.error("Join meeting error:", err);
-      setError(err.message || "회의 참가에 실패했습니다. 다시 시도해주세요.");
+
+      // 백엔드 응답에서 에러 메시지 추출
+      const backendMessage = err.response?.data?.message;
+
+      // 404 에러 처리 - 회의가 존재하지 않거나 종료됨
+      if (err.response?.status === 404) {
+        setError(backendMessage || "회의를 찾을 수 없습니다. 회의가 종료되었거나 잘못된 코드입니다.");
+        // 회의 정보 초기화
+        setMeetingInfo(null);
+        setCurrentStep(1);
+        // sessionStorage 정리
+        sessionStorage.removeItem("meetingToken");
+        sessionStorage.removeItem("meetingId");
+        sessionStorage.removeItem("meetingCode");
+        sessionStorage.removeItem("participantType");
+      } else if (err.response?.status === 401 || err.response?.status === 403) {
+        setError(backendMessage || "회의에 참가할 권한이 없습니다.");
+      } else if (err.response?.status === 410) {
+        // 410 Gone - 회의가 종료됨
+        setError(backendMessage || "이 회의는 이미 종료되었습니다.");
+        setMeetingInfo(null);
+        setCurrentStep(1);
+      } else {
+        setError(backendMessage || err.message || "회의 참가에 실패했습니다. 다시 시도해주세요.");
+      }
     } finally {
       setLoading(false);
     }
