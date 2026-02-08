@@ -28,12 +28,12 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
     @Override
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain filterChain) throws ServletException, IOException {
-        if(isPublicResource(request)){
-            filterChain.doFilter(request,response);
+        String authHeader = request.getHeader(AUTHORIZATION);
+        if (isPublicResource(request) && (authHeader == null || authHeader.isBlank())) {
+            filterChain.doFilter(request, response);
             return;
         }
 
-        String authHeader = request.getHeader(AUTHORIZATION);
         Authentication authentication = jwtTokenAuthenticator.attemptAuthentication(authHeader);
         SecurityContextHolder.getContext().setAuthentication(authentication);
 

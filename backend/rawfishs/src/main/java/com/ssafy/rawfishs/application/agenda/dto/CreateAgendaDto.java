@@ -9,8 +9,9 @@ public class CreateAgendaDto {
             Integer sortOrder,
             int estimatedMinutes
     ) {
-        public Map<String, Object> toMap() {
+        public Map<String, Object> toMap(String agendaId) {
             Map<String, Object> map = new HashMap<>();
+            map.put("id", agendaId);
             map.put("title", title);
             map.put("sortOrder", String.valueOf(sortOrder)); // Integer -> String
             map.put("estimatedMinutes", String.valueOf(estimatedMinutes)); // int -> String

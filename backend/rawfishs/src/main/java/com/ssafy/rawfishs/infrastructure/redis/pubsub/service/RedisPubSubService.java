@@ -1,4 +1,4 @@
-package com.ssafy.rawfishs.infrastructure.redis.service;
+package com.ssafy.rawfishs.infrastructure.redis.pubsub.service;
 
 import com.ssafy.rawfishs.presentation.websocket.util.JsonConverter;
 import lombok.RequiredArgsConstructor;

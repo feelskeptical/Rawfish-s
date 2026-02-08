@@ -5,6 +5,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 
 import static org.springframework.http.HttpStatus.*;
+import static org.springframework.http.HttpStatus.INTERNAL_SERVER_ERROR;
 
 @Getter
 @RequiredArgsConstructor
@@ -28,12 +29,25 @@ public enum ErrorType implements BaseErrorType {
     MALFORMED_ACCESS_TOKEN(UNAUTHORIZED, "AUTH_006", "잘못된 형식의 토큰입니다"),
     UNKNOWN_TOKEN_ERROR(UNAUTHORIZED,"AUTH_007","알 수 없는 JWT 토큰 에러입니다."),
 
+    // MEETING
+    MEETING_NOT_FOUND(NOT_FOUND, "MEETING_001", "해당 회의가 존재하지 않습니다."),
+    MEETING_NOT_ACTIVE(CONFLICT, "MEETING_002", "현재 회의가 진행 중이 아닙니다."),
+    INVALID_MEETING_EVENT_TYPE(NOT_FOUND, "MEETING_002", "유효하지 않은 회의 이벤트 요청 타입입니다."),
+
     // MEETING QUEUE
     ALREADY_JOINED_QUEUE(CONFLICT, "MEETING_QUEUE_001", "이미 발언 대기열에 등록된 사용자입니다."),
     MEETING_QUEUE_USER_NOT_FOUND(NOT_FOUND, "MEETING_QUEUE_002","발언 대기열에 등록되지 않은 사용자입니다."),
 
     // MEETING_PARTICIPANT
-    MEETING_ACCESS_DENIED(UNAUTHORIZED, "MEETING_PARTICIPANT_001", "해당 미팅에 접근 권한이 없습니다."),
+    MEETING_ACCESS_DENIED(UNAUTHORIZED, "MEETING_PARTICIPANT_001", "해당 회의 접근 권한이 없습니다."),
+    MEETING_HOST_REQUIRED(FORBIDDEN, "MEETING_PARTICIPANT_002", "회의 호스트 권한이 필요합니다."),
+    // AI
+    AI_RESPONSE_EMPTY(HttpStatus.BAD_GATEWAY, "AI_001", "AI 서버 응답이 비어있습니다."),
+
+
+    // S3
+    FILE_UPLOAD_FAILED(HttpStatus.INTERNAL_SERVER_ERROR, "FILE_001", "파일 업로드에 실패했습니다."),
+    FILE_DOWNLOAD_FAILED(HttpStatus.INTERNAL_SERVER_ERROR, "FILE_002", "파일 다운로드에 실패했습니다."),
     ;
 
     private final HttpStatus status;

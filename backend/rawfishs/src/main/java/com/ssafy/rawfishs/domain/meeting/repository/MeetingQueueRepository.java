@@ -1,7 +1,7 @@
 package com.ssafy.rawfishs.domain.meeting.repository;
 
 import com.ssafy.rawfishs.application.meeting.dto.MeetingQueueDto;
-import com.ssafy.rawfishs.domain.meetingparticipant.repository.CurrentMeetingParticipantRepository;
+import com.ssafy.rawfishs.domain.meetingparticipant.repository.MeetingParticipantStateRepository;
 import com.ssafy.rawfishs.presentation.websocket.util.RedisOperator;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Repository;
@@ -18,7 +18,7 @@ import static com.ssafy.rawfishs.presentation.websocket.constants.WebSocketConst
 @Repository
 public class MeetingQueueRepository {
     private final RedisOperator redisOperator;
-    private final CurrentMeetingParticipantRepository currentMeetingParticipantRepository;
+    private final MeetingParticipantStateRepository meetingParticipantStateRepository;
     /*
     * 발언 대기열
     *  sortedSet
@@ -28,7 +28,7 @@ public class MeetingQueueRepository {
 
     //  Key 생성
     public static String getMeetingQueueKey(Long meetingId) {
-        return String.format(MEETING_QUEUE_REDIS_KEY, meetingId);
+        return String.format(MEETING_QUEUE_KEY, meetingId);
     }
 
     //  Value 생성
@@ -54,6 +54,11 @@ public class MeetingQueueRepository {
         redisOperator.zRemove(meetingQueueKey, meetingQueueValue);
     }
 
+    public void deleteMeetingQueueInBatch(Long meetingId) {
+        String meetingQueueKey = getMeetingQueueKey(meetingId);
+        redisOperator.delete(meetingQueueKey);
+    }
+
     public List<MeetingQueueDto.QueueUserDto> getMeetingQueueUsers(Long meetingId) {
         String meetingQueueKey = getMeetingQueueKey(meetingId);
         AtomicInteger order = new AtomicInteger(1);
@@ -63,7 +68,7 @@ public class MeetingQueueRepository {
                 .map(tuple -> {
                     Long queueUserId = Long.parseLong(tuple.getValue().toString());
 
-                    String name = currentMeetingParticipantRepository.getMeetingParticipantInfo(meetingId, queueUserId, "name");
+                    String name = meetingParticipantStateRepository.getMeetingParticipantInfo(meetingId, queueUserId, "nickname");
 
                     LocalTime enqueuedAt = Instant.ofEpochMilli(tuple.getScore().longValue())
                             .atZone(ZoneId.systemDefault())
