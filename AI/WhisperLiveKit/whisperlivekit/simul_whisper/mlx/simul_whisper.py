@@ -476,7 +476,7 @@ class MLXAlignAtt:
             logger.debug("No segments, nothing to do")
             return []
             
-        if not self._apply_minseglen():
+        if not is_last and not self._apply_minseglen():
             logger.debug(f"applied minseglen {self.cfg.audio_min_len} > {self.segments_len()}.")
             return []
 
@@ -671,9 +671,11 @@ class MLXAlignAtt:
                 detected_language=self.state.detected_language
             ).with_offset(self.state.global_time_offset)
             timestamped_words.append(timestamp_entry)
+        # Keep incomplete UTF-8 tail only for non-final chunks.
+        # If is_last=True, defer would leak previous tail into next utterance.
         self.state.pending_incomplete_tokens = []
         MAX_PENDING_TOKENS = 10
-        if split_words and replacement_char in split_words[-1]:
+        if not is_last and split_words and replacement_char in split_words[-1]:
             if len(split_tokens[-1]) <= MAX_PENDING_TOKENS:
                 self.state.pending_incomplete_tokens = split_tokens[-1]
                 logger.debug(f"[UTF-8 Fix] Holding incomplete tokens")

@@ -106,11 +106,26 @@ class FFmpegManager:
                 return
             self.state = FFmpegState.STOPPED
 
-        if self.process:
-            if self.process.stdin and not self.process.stdin.is_closing():
-                self.process.stdin.close()
-                await self.process.stdin.wait_closed()
-            await self.process.wait()
+        try:
+            if self.process:
+                try:
+                    if self.process.stdin and not self.process.stdin.is_closing():
+                        self.process.stdin.close()
+                        await self.process.stdin.wait_closed()
+                except Exception as e:
+                    logger.warning("Error closing FFmpeg stdin: %s", e)
+                try:
+                    await asyncio.wait_for(self.process.wait(), timeout=5.0)
+                except asyncio.TimeoutError:
+                    logger.warning("FFmpeg process did not exit in 5s, killing")
+                    try:
+                        self.process.kill()
+                        await self.process.wait()
+                    except Exception:
+                        pass
+                except Exception as e:
+                    logger.warning("Error waiting for FFmpeg process: %s", e)
+        finally:
             self.process = None
 
         if self._stderr_task:

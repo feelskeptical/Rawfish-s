@@ -149,6 +149,15 @@ class AlignAtt:
             self.state.align_source[layer_rank] = heads
             self.state.num_align_heads += 1
 
+        # 억제하고 싶은 한국어 단어 리스트
+        hallucination_words = ["한글", "자막", "제공", "시청", "감사", "영상", "MBC", "KBS", "SBS", "다음 시간에"] 
+        hallucination_tokens = []
+
+        for word in hallucination_words:
+            # 단어 앞에 공백이 붙는 경우와 붙지 않는 경우 모두 포함하여 토큰화
+            hallucination_tokens.extend(self.tokenizer.encode(word))
+            hallucination_tokens.extend(self.tokenizer.encode(" " + word))
+
         # Build suppress tokens function
         suppress_tokens = [
             self.tokenizer.transcribe,
@@ -157,9 +166,11 @@ class AlignAtt:
             self.tokenizer.sot_prev,
             self.tokenizer.sot_lm,
             self.tokenizer.no_timestamps,
-        ] + list(self.tokenizer.all_language_tokens)
+        ] + list(self.tokenizer.all_language_tokens) + hallucination_tokens
+
         if self.tokenizer.no_speech is not None:
             suppress_tokens.append(self.tokenizer.no_speech)
+
         suppress_tokens = tuple(sorted(set(suppress_tokens)))
         logger.debug(f"Suppress tokens: {suppress_tokens}")
         sup_tokens = SuppressTokens(suppress_tokens)
@@ -388,7 +399,7 @@ class AlignAtt:
         if len(self.state.segments) == 0:
             logger.debug("No segments, nothing to do")
             return []
-        if not self._apply_minseglen():
+        if not is_last and not self._apply_minseglen():
             logger.debug(f"applied minseglen {self.cfg.audio_min_len} > {self.segments_len()}.")
             input_segments = torch.cat(self.state.segments, dim=0)
             return []
@@ -569,8 +580,9 @@ class AlignAtt:
 
             if content_mel_len - most_attended_frame <= (4 if is_last else self.cfg.frame_threshold):
                 logger.debug(f"attention reaches the end: {most_attended_frame}/{content_mel_len}")
-                # stripping the last token, the one that is attended too close to the end
-                current_tokens = current_tokens[:, :-1]
+                # Keep the last token on explicit finalization to avoid truncating tail words.
+                if not is_last:
+                    current_tokens = current_tokens[:, :-1]
                 break
         
             # debug print
@@ -643,10 +655,11 @@ class AlignAtt:
             )
             timestamped_words.append(timestamp_entry)
 
-        # Hold incomplete tokens for next chunk (with limit to prevent hallucination accumulation)
+        # Hold incomplete tokens only for non-final chunks.
+        # On final flush, carrying them over makes tail words appear in the next utterance.
         self.state.pending_incomplete_tokens = []
         MAX_PENDING_TOKENS = 10  # Real incomplete UTF-8 chars are at most a few tokens
-        if split_words and replacement_char in split_words[-1]:
+        if not is_last and split_words and replacement_char in split_words[-1]:
             if len(split_tokens[-1]) <= MAX_PENDING_TOKENS:
                 self.state.pending_incomplete_tokens = split_tokens[-1]
                 logger.debug(f"[UTF-8 Fix] Holding {len(self.state.pending_incomplete_tokens)} incomplete tokens for next chunk")

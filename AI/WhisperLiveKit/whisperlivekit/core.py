@@ -90,6 +90,11 @@ class TranscriptionEngine:
         self.tokenizer = None
         self.diarization = None
         self.vac_session = None
+        self.korean_prompt = (
+            "이것은 한국어 실시간 화상 회의 기록입니다. "
+            "기술적인 용어와 자연스러운 한국어 대화가 포함되어 있습니다. "
+            "문장 부호와 띄어쓰기를 정확하게 기록합니다."
+        )
         
         if self.args.vac:
             from whisperlivekit.silero_vad_iterator import is_onnx_available
@@ -115,7 +120,7 @@ class TranscriptionEngine:
                     "audio_min_len": 0.0,
                     "cif_ckpt_path": None,
                     "never_fire": False,
-                    "init_prompt": None,
+                    "init_prompt": self.korean_prompt,
                     "static_init_prompt": None,
                     "max_context_tokens": None,
                 }
@@ -137,6 +142,7 @@ class TranscriptionEngine:
                     "buffer_trimming": "segment",
                     "confidence_validation": False,
                     "buffer_trimming_sec": 15,
+                    "initial_prompt": self.korean_prompt,
                 }
                 whisperstreaming_params = update_with_kwargs(whisperstreaming_params, kwargs)
                 

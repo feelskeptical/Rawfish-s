@@ -4,6 +4,7 @@ import string
 from dataclasses import dataclass, field
 from functools import cached_property, lru_cache
 from typing import Dict, List, Optional, Tuple
+import unicodedata
 
 import tiktoken
 
@@ -161,10 +162,20 @@ class Tokenizer:
     def encode(self, text, **kwargs):
         return self.encoding.encode(text, **kwargs)
 
+    # def decode(self, token_ids: List[int], **kwargs) -> str:
+    #     token_ids = [t for t in token_ids if t < self.timestamp_begin]
+    #     return self.encoding.decode(token_ids, **kwargs)
+
     def decode(self, token_ids: List[int], **kwargs) -> str:
         token_ids = [t for t in token_ids if t < self.timestamp_begin]
-        return self.encoding.decode(token_ids, **kwargs)
-
+        decoded = self.encoding.decode(token_ids, **kwargs)
+        
+        # [고도화] 한국어일 경우 자소 분리 현상(NFD)을 완성형(NFC)으로 강제 병합
+        if self.language == "ko":
+            decoded = unicodedata.normalize("NFC", decoded)
+            
+        return decoded
+    
     def decode_with_timestamps(self, token_ids: List[int], **kwargs) -> str:
         """
         Timestamp tokens are above other special tokens' id range and are ignored by `decode()`.
@@ -275,7 +286,7 @@ class Tokenizer:
         return tuple(sorted(result))
 
     def split_to_word_tokens(self, tokens: List[int]):
-        if self.language in {"zh", "ja", "th", "lo", "my", "yue"}:
+        if self.language in {"zh", "ja", "th", "lo", "my", "yue", "ko"}:
             # These languages don't typically use spaces, so it is difficult to split words
             # without morpheme analysis. Here, we instead split words at any
             # position where the tokens are decoded as valid unicode points
@@ -283,135 +294,46 @@ class Tokenizer:
 
         return self.split_tokens_on_spaces(tokens)
     
-
-    #### 기존 유니코트 스플릿
-    # def split_tokens_on_unicode(self, tokens: List[int]):
-    #     decoded_full = self.decode_with_timestamps(tokens)
-    #     replacement_char = "\ufffd"
-
-    #     words = []
-    #     word_tokens = []
-    #     current_tokens = []
-    #     unicode_offset = 0
-
-    #     for token in tokens:
-    #         current_tokens.append(token)
-    #         decoded = self.decode_with_timestamps(current_tokens)
-
-    #         if (
-    #             replacement_char not in decoded
-    #             or decoded_full[unicode_offset + decoded.index(replacement_char)]
-    #             == replacement_char
-    #         ):
-    #             words.append(decoded)
-    #             word_tokens.append(current_tokens)
-    #             current_tokens = []
-    #             unicode_offset += len(decoded)
-
-    #     return words, word_tokens
-
-    ##### 한글 스플릿에서 발생하는 특수문자 오류 해결
-    # def split_tokens_on_unicode(self, tokens: List[int]):
-    #     decoded_full = self.decode_with_timestamps(tokens)
-    #     replacement_char = "\ufffd"
-
-    #     words = []
-    #     word_tokens = []
-    #     current_tokens = []
-    #     unicode_offset = 0
-
-    #     for token in tokens:
-    #         current_tokens.append(token)
-    #         decoded = self.decode(current_tokens)
-            
-    #         if replacement_char in decoded:
-    #             try:
-    #                 target_index = unicode_offset + decoded.index(replacement_char)
-    #             except ValueError:
-    #                 continue
-                
-    #             if target_index < len(decoded_full) and decoded_full[target_index] == replacement_char:
-    #                 new_word = decoded_full[unicode_offset : target_index]
-    #                 new_token_list = current_tokens[:-1]
-                    
-    #                 # [안전장치 1] 빈 토큰 리스트 추가 방지
-    #                 if new_token_list:
-    #                     words.append(new_word)
-    #                     word_tokens.append(new_token_list)
-                    
-    #                 unicode_offset = target_index + 1
-    #                 current_tokens = [] 
-    #             else:
-    #                 pass
-
-    #     # [안전장치 2 - 핵심 수정] 
-    #     # 남은 텍스트가 있어도, 이를 뒷받침할 토큰(current_tokens)이 비어있다면 
-    #     # 과감히 버려서 IndexError를 방지합니다.
-    #     if unicode_offset < len(decoded_full) and current_tokens:
-    #         words.append(decoded_full[unicode_offset:])
-    #         word_tokens.append(current_tokens)
-
-    #     return words, word_tokens
-
-    
     def split_tokens_on_unicode(self, tokens: List[int]):
         """
-        [수정됨] 깨진 문자()가 발생했을 때, 뒤에 정상 텍스트가 있다면 
-        깨진 문자만 버리고 뒷부분은 살리는 로직 추가
+        [수정됨] 한글(3바이트) 등 멀티바이트 문자가 토큰 단위로 짤렸을 때
+         문자가 생성되는 것을 방지하기 위해 Strict Decoding을 수행합니다.
+        완전한 문자가 구성될 때까지 토큰을 모았다가 변환합니다.
         """
-        decoded_full = self.decode_with_timestamps(tokens)
-        replacement_char = "\ufffd" # 
-
         words = []
         word_tokens = []
         current_tokens = []
-        unicode_offset = 0
 
         for token in tokens:
             current_tokens.append(token)
-            decoded = self.decode(current_tokens)
             
-            if replacement_char in decoded:
-                # 1. 인덱스 계산
-                try:
-                    target_index = unicode_offset + decoded.index(replacement_char)
-                except ValueError:
-                    continue
+            # 1. 현재까지 모인 토큰들을 raw bytes로 변환
+            # (tiktoken.Encoding.decode_bytes는 에러 없이 바이트열을 반환함)
+            token_bytes = self.encoding.decode_bytes(current_tokens)
+            
+            try:
+                # 2. UTF-8 디코딩 시도 (Strict 모드)
+                # 바이트가 짤려있다면(예: 한글 3바이트 중 2바이트만 옴) 여기서 UnicodeDecodeError 발생
+                decoded = token_bytes.decode("utf-8")
                 
-                # 2. 범위 체크
-                if target_index < len(decoded_full) and decoded_full[target_index] == replacement_char:
-                    # [핵심] 깨진 문자 뒤에 다른 글자가 더 있는지 확인
-                    # 예: "대통령" -> target_index는 0, 전체 길이는 4. 즉 뒤에 글자가 있음.
-                    is_middle_corruption = (target_index + 1 < len(decoded_full))
-                    
-                    if is_middle_corruption:
-                        # 뒷부분이 정상 텍스트라면, 깨진 문자 앞부분까지만 words에 넣고
-                        # 깨진 토큰은 과감히 버린 뒤, 리셋하여 다음 토큰부터 다시 시작하게 함
-                        
-                        # (1) 깨진 문자 앞부분 처리 (있다면)
-                        pre_corruption_word = decoded_full[unicode_offset : target_index]
-                        pre_corruption_tokens = current_tokens[:-1]
-                        
-                        if pre_corruption_word and pre_corruption_tokens:
-                            words.append(pre_corruption_word)
-                            word_tokens.append(pre_corruption_tokens)
-                        
-                        # (2) 오프셋 이동 (깨진 문자 건너뜀)
-                        unicode_offset = target_index + 1
-                        
-                        # (3) 현재 토큰 리스트 초기화 (깨진 토큰 버림)
-                        current_tokens = []
-                    else:
-                        # 깨진 문자가 맨 마지막에 있다면, 아직 덜 들어온 것일 수 있으므로
-                        # (예: "안녕하") 기다림 (current_tokens 유지)
-                        pass
-                else:
-                    pass
-
-        # 남은 텍스트 처리
-        if unicode_offset < len(decoded_full) and current_tokens:
-            words.append(decoded_full[unicode_offset:])
-            word_tokens.append(current_tokens)
+                # 3. 성공하면 결과 리스트에 담고 버퍼 비움
+                words.append(decoded)
+                word_tokens.append(current_tokens)
+                current_tokens = []
+                
+            except UnicodeDecodeError:
+                # 4. 실패하면(아직 글자가 덜 옴) continue하여 다음 토큰을 기다림
+                continue
+        
+        # 루프 종료 후 남은 토큰: 불완전한 UTF-8 바이트
+        # 버리지 않고 가능한 부분은 살림 (한글 데이터 유실 방지)
+        if current_tokens:
+            token_bytes = self.encoding.decode_bytes(current_tokens)
+            # 유효한 부분만 디코딩, 깨진 바이트는 무시
+            decoded = token_bytes.decode("utf-8", errors="ignore").strip()
+            if decoded:
+                words.append(decoded)
+                word_tokens.append(current_tokens)
 
         return words, word_tokens
     

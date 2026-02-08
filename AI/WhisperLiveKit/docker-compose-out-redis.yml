@@ -27,5 +27,10 @@ services:
       python -m whisperlivekit.basic_server
       --model large-v3-turbo
       --language ko
+      --min-chunk-size 2.0
+      --audio-min-len 0.5
+      --frame-threshold 150
+      --beams 3
       --host 0.0.0.0
       --port 8000
+      --pcm-input

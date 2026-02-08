@@ -2,6 +2,7 @@ import asyncio
 import logging
 import traceback
 import zlib
+import re
 from time import time
 from typing import Any, AsyncGenerator, List, Optional, Union
 from collections import Counter
@@ -24,7 +25,10 @@ logger.setLevel(logging.DEBUG)
 
 SENTINEL = object()
 MIN_DURATION_REAL_SILENCE = 5
-MAX_ALLOWED_LAG_SECONDS = 5.0  # 지연 허용 시간 (10초)
+MAX_ALLOWED_LAG_SECONDS = 5.0  # 지연 허용 시간 (5초)
+SILENCE_HANGOVER_SEC = 0.4
+SILENCE_FORCE_FLUSH_SEC = 0.8
+WATCHDOG_LOG_THROTTLE_SEC = 1.0
 
 async def get_all_from_queue(queue: asyncio.Queue) -> Union[object, Silence, np.ndarray, List[Any]]:
     items: List[Any] = []
@@ -88,6 +92,9 @@ class AudioProcessor:
         self.lock: asyncio.Lock = asyncio.Lock()
         self.sep: str = " "
         self.last_response_content: FrontData = FrontData()
+        self._last_results_log_ts: float = 0.0
+        self._last_results_log_key: Optional[tuple] = None
+        self.results_log_throttle_sec: float = 1.0
 
         self.tokens_alignment: TokensAlignment = TokensAlignment(self.state, self.args, self.sep)
         self.beg_loop: Optional[float] = None
@@ -116,11 +123,17 @@ class AudioProcessor:
                 self._ffmpeg_error = error_type
             self.ffmpeg_manager.on_error_callback = handle_ffmpeg_error
 
-        self.transcription_queue: Optional[asyncio.Queue] = asyncio.Queue() if self.args.transcription else None
-        self.diarization_queue: Optional[asyncio.Queue] = asyncio.Queue() if self.args.diarization else None
-        self.translation_queue: Optional[asyncio.Queue] = asyncio.Queue() if self.args.target_language else None
+        self.transcription_queue: Optional[asyncio.Queue] = asyncio.Queue(maxsize=200) if self.args.transcription else None
+        self.diarization_queue: Optional[asyncio.Queue] = asyncio.Queue(maxsize=200) if self.args.diarization else None
+        self.translation_queue: Optional[asyncio.Queue] = asyncio.Queue(maxsize=200) if self.args.target_language else None
         self.pcm_buffer: bytearray = bytearray()
         self.total_pcm_samples: int = 0
+        self.silence_hangover_sec: float = SILENCE_HANGOVER_SEC
+        self._pending_silence_start_sample: Optional[int] = None
+        self.silence_force_flush_sec: float = SILENCE_FORCE_FLUSH_SEC
+        self._silence_force_flush_deadline: Optional[float] = None
+        self._silence_force_flush_sent: bool = False
+        self._last_watchdog_log_ts: float = 0.0
         self.transcription_task: Optional[asyncio.Task] = None
         self.diarization_task: Optional[asyncio.Task] = None
         self.translation_task: Optional[asyncio.Task] = None
@@ -140,18 +153,26 @@ class AudioProcessor:
             self.translation = online_translation_factory(self.args, models.translation_model)
 
     async def _push_silence_event(self) -> None:
-        if self.transcription_queue:
-            await self.transcription_queue.put(self.current_silence)
-        if self.args.diarization and self.diarization_queue:
-            await self.diarization_queue.put(self.current_silence)
-        if self.translation_queue:
-            await self.translation_queue.put(self.current_silence)
+        for q_name, q in [
+            ("transcription", self.transcription_queue),
+            ("diarization", self.diarization_queue if self.args.diarization else None),
+            ("translation", self.translation_queue),
+        ]:
+            if q is None:
+                continue
+            try:
+                await asyncio.wait_for(q.put(self.current_silence), timeout=2.0)
+            except asyncio.TimeoutError:
+                logger.warning("Queue %s full, dropping silence event", q_name)
 
     async def _begin_silence(self) -> None:
         if self.current_silence:
             return
+        self._pending_silence_start_sample = None
         now = time() - self.beg_loop
         self.current_silence = Silence(is_starting=True, start=now)
+        self._silence_force_flush_deadline = now + self.silence_force_flush_sec
+        self._silence_force_flush_sent = False
         await self._push_silence_event()
 
     async def _end_silence(self) -> None:
@@ -166,14 +187,22 @@ class AudioProcessor:
             self.state.new_tokens.append(self.current_silence)
         await self._push_silence_event()
         self.current_silence = None
+        self._silence_force_flush_deadline = None
+        self._silence_force_flush_sent = False
 
     async def _enqueue_active_audio(self, pcm_chunk: np.ndarray) -> None:
         if pcm_chunk is None or pcm_chunk.size == 0:
             return
-        if self.transcription_queue:
-            await self.transcription_queue.put(pcm_chunk.copy())
-        if self.args.diarization and self.diarization_queue:
-            await self.diarization_queue.put(pcm_chunk.copy())
+        for q_name, q in [
+            ("transcription", self.transcription_queue),
+            ("diarization", self.diarization_queue if self.args.diarization else None),
+        ]:
+            if q is None:
+                continue
+            try:
+                await asyncio.wait_for(q.put(pcm_chunk.copy()), timeout=2.0)
+            except asyncio.TimeoutError:
+                logger.warning("Queue %s full, dropping audio chunk (%d samples)", q_name, pcm_chunk.size)
 
     def _slice_before_silence(self, pcm_array: np.ndarray, chunk_sample_start: int, silence_sample: Optional[int]) -> Optional[np.ndarray]:
         if silence_sample is None:
@@ -232,46 +261,35 @@ class AudioProcessor:
                 await asyncio.sleep(0.2)
         if self.transcription_queue:
             await self.transcription_queue.put(SENTINEL)
-        if self.diarization:
+        if self.diarization_queue:
             await self.diarization_queue.put(SENTINEL)
-        if self.translation:
+        if self.translation_queue:
             await self.translation_queue.put(SENTINEL)
 
-    # [반복 감지 로직]
-    # def _is_repetitive(self, tokens: List[Any]) -> bool:
-    #     if not tokens:
-    #         return False
-        
-    #     text = "".join([t.text for t in tokens if hasattr(t, 'text')]).strip()
-    #     if len(text) < 15:
-    #         return False
-            
-    #     # 1. zlib 압축률 체크 (임계값 0.6)
-    #     encoded_text = text.encode('utf-8')
-    #     compressed = zlib.compress(encoded_text)
-    #     compression_ratio = len(compressed) / len(encoded_text)
-        
-    #     if compression_ratio < 0.6:
-    #         logger.warning(f"[Repetition Detector] High compression detected (Ratio: {compression_ratio:.2f}). Hallucination?")
-    #         return True
-
-    #     # 2. 구절 반복 체크
-    #     n = len(text)
-    #     for length in range(10, n // 2 + 1):
-    #         suffix = text[-length:]
-    #         pre_suffix = text[-2*length:-length]
-    #         if suffix == pre_suffix:
-    #             logger.warning(f"[Repetition Detector] Phrase repetition detected: '{suffix}'")
-    #             return True
-                
-    #     return False
-
-    ###3 수정 추가
     def _is_repetitive(self, tokens: List[Any]) -> bool:
         if not tokens:
             return False
         
         text = "".join([t.text for t in tokens if hasattr(t, 'text')]).strip()
+
+        # 0. Short-phrase repetition across consecutive updates (handles tiny segments)
+        normalized = re.sub(r"\s+", " ", text).strip()
+        if not hasattr(self, "_repeat_guard_text"):
+            self._repeat_guard_text = None
+            self._repeat_guard_hits = 0
+        if 2 <= len(normalized) <= 20:
+            if normalized == self._repeat_guard_text:
+                self._repeat_guard_hits += 1
+            else:
+                self._repeat_guard_text = normalized
+                self._repeat_guard_hits = 1
+            if self._repeat_guard_hits >= 3:
+                logger.warning(f"[Repetition Detector] Short phrase repeated consecutively: '{normalized}'")
+                return True
+        else:
+            self._repeat_guard_text = None
+            self._repeat_guard_hits = 0
+
         if len(text) < 5: # 너무 짧으면 검사 패스
             return False
 
@@ -311,6 +329,15 @@ class AudioProcessor:
             if suffix == pre_suffix:
                 logger.warning(f"[Repetition Detector] Phrase repetition detected: '{suffix}'")
                 return True
+
+        # 4. Tail pattern repetition without spaces (e.g., "되겠다봐요" * N)
+        compact = re.sub(r"\s+", "", text)
+        max_pattern = min(12, len(compact) // 3)
+        for length in range(2, max_pattern + 1):
+            pattern = compact[-length:]
+            if compact.endswith(pattern * 3):
+                logger.warning(f"[Repetition Detector] Tail pattern repeated 3+ times: '{pattern}'")
+                return True
                 
         return False
     
@@ -320,30 +347,27 @@ class AudioProcessor:
 
         while True:
             try:
-                # 1. Watchdog: 지연 시간 5초 초과 시 강제 리셋
-                transcription_lag_s = max(0.0, time() - self.beg_loop - self.state.end_buffer) if self.beg_loop else 0
-                
-                if transcription_lag_s > MAX_ALLOWED_LAG_SECONDS:
-                    logger.warning(f"[Watchdog] Lag exceeded {MAX_ALLOWED_LAG_SECONDS}s. Force flushing queue.")
-                    dropped_count = 0
-                    while not self.transcription_queue.empty():
-                        try:
-                            self.transcription_queue.get_nowait()
-                            self.transcription_queue.task_done()
-                            dropped_count += 1
-                        except asyncio.QueueEmpty:
-                            break
-                    logger.info(f"[Watchdog] Dropped {dropped_count} items. Resuming real-time processing.")
-                    
-                    now_stream_time = time() - self.beg_loop
-                    self.state.end_buffer = now_stream_time
-                    cumulative_pcm_duration_stream_time = now_stream_time
-                    
-                    if self.transcription:
-                        # 0.5초 침묵 주입으로 모델 상태 리프레시
-                        silence_chunk = np.zeros(int(self.sample_rate * 0.5), dtype=np.float32)
-                        self.transcription.insert_audio_chunk(silence_chunk, cumulative_pcm_duration_stream_time)
-                    continue
+                # 1) Watchdog lag metric based on stream progress (not wall clock).
+                # This avoids false alarms during silence that can drop valid tail words.
+                received_stream_time = self.total_pcm_samples / self.sample_rate
+                effective_processed_upto = self.state.end_buffer
+                if self.current_silence and self.beg_loop:
+                    effective_processed_upto = max(
+                        effective_processed_upto,
+                        time() - self.beg_loop,
+                    )
+                lag_for_watchdog = max(0.0, received_stream_time - effective_processed_upto)
+
+                if lag_for_watchdog > MAX_ALLOWED_LAG_SECONDS:
+                    now_ts = time()
+                    if now_ts - self._last_watchdog_log_ts >= WATCHDOG_LOG_THROTTLE_SEC:
+                        queue_depth = self.transcription_queue.qsize() if self.transcription_queue else 0
+                        logger.warning(
+                            "[Watchdog] Backlog %.2fs (queue=%d). Keeping queue to avoid transcript loss.",
+                            lag_for_watchdog,
+                            queue_depth,
+                        )
+                        self._last_watchdog_log_ts = now_ts
 
                 item = await get_all_from_queue(self.transcription_queue)
                 if item is SENTINEL:
@@ -354,7 +378,7 @@ class AudioProcessor:
                 if self.transcription and hasattr(self.transcription, 'audio_buffer'):
                      asr_internal_buffer_duration_s = len(self.transcription.audio_buffer) / self.transcription.SAMPLING_RATE
                 
-                asr_processing_logs = f"internal_buffer={asr_internal_buffer_duration_s:.2f}s | lag={transcription_lag_s:.2f}s |"
+                asr_processing_logs = f"internal_buffer={asr_internal_buffer_duration_s:.2f}s | lag={lag_for_watchdog:.2f}s |"
                 
                 stream_time_end_of_current_pcm = cumulative_pcm_duration_stream_time
                 new_tokens = []
@@ -393,11 +417,13 @@ class AudioProcessor:
                 # 2. 반복 감지 및 차단
                 if self._is_repetitive(new_tokens):
                     logger.warning("[Repetition Detector] Hallucination loop detected! Discarding result and inserting silence.")
-                    new_tokens = [] # 텍스트 버림
+                    new_tokens = []
                     if self.transcription:
-                        # 여기서도 침묵을 주입하여 모델이 반복에서 빠져나오도록 유도
-                        silence_chunk = np.zeros(int(self.sample_rate * 0.5), dtype=np.float32)
-                        self.transcription.insert_audio_chunk(silence_chunk, cumulative_pcm_duration_stream_time)
+                        try:
+                            silence_chunk = np.zeros(int(self.sample_rate * 0.5), dtype=np.float32)
+                            self.transcription.insert_audio_chunk(silence_chunk, cumulative_pcm_duration_stream_time)
+                        except Exception as e_silence:
+                            logger.warning("Failed to inject silence after hallucination: %s", e_silence)
 
                 _buffer_transcript = self.transcription.get_buffer()
                 buffer_text = _buffer_transcript.text
@@ -425,8 +451,7 @@ class AudioProcessor:
                     for token in new_tokens:
                         await self.translation_queue.put(token)
             except Exception as e:
-                logger.warning(f"Exception in transcription_processor: {e}")
-                pass
+                logger.exception("Exception in transcription_processor: %s", e)
 
         if self.is_stopping:
             if self.diarization_queue:
@@ -454,7 +479,7 @@ class AudioProcessor:
                     self.state.new_diarization = diarization_segments
                     self.state.end_attributed_speaker = max(self.state.end_attributed_speaker, diar_end)
             except Exception as e:
-                logger.warning(f"Exception in diarization_processor: {e}")
+                logger.exception("Exception in diarization_processor: %s", e)
 
     async def translation_processor(self) -> None:
         while True:
@@ -478,7 +503,7 @@ class AudioProcessor:
                     self.state.new_translation.append(new_translation)
                     self.state.new_translation_buffer = new_translation_buffer
             except Exception as e:
-                logger.warning(f"Exception in translation_processor: {e}")
+                logger.exception("Exception in translation_processor: %s", e)
 
     async def results_formatter(self) -> AsyncGenerator[FrontData, None]:
         while True:
@@ -511,6 +536,20 @@ class AudioProcessor:
                     remaining_time_diarization=state.remaining_time_diarization if self.args.diarization else 0
                 )
 
+                log_key = (len(response.lines), response.status)
+                now = time()
+                if (
+                    self._last_results_log_key != log_key
+                    or now - self._last_results_log_ts >= self.results_log_throttle_sec
+                ):
+                    logger.info(
+                        "results_formatter lines=%d status=%s",
+                        len(response.lines),
+                        response.status,
+                    )
+                    self._last_results_log_ts = now
+                    self._last_results_log_key = log_key
+
                 if response != self.last_response_content:
                     # [수정] 생성자에 publisher 주입
                     if self.stream_publisher:
@@ -528,6 +567,12 @@ class AudioProcessor:
     async def create_tasks(self) -> AsyncGenerator[FrontData, None]:
         self.all_tasks_for_cleanup = []
         processing_tasks_for_watchdog: List[asyncio.Task] = []
+
+        if self.stream_publisher and hasattr(self.stream_publisher, "start_auto_tick"):
+            try:
+                self.stream_publisher.start_auto_tick()
+            except Exception as e:
+                logger.warning(f"Failed to start stream publisher auto-tick: {e}")
 
         if not self.is_pcm_input:
             success = await self.ffmpeg_manager.start()
@@ -577,17 +622,64 @@ class AudioProcessor:
     async def cleanup(self) -> None:
         logger.info("Starting cleanup.")
         self.is_stopping = True
-        for task in self.all_tasks_for_cleanup:
-            if task and not task.done():
-                task.cancel()
-        created_tasks = [t for t in self.all_tasks_for_cleanup if t]
-        if created_tasks:
-            await asyncio.gather(*created_tasks, return_exceptions=True)
+
+        # Stop ffmpeg first so no additional bytes are appended while draining tail PCM.
         if not self.is_pcm_input and self.ffmpeg_manager:
             try:
                 await self.ffmpeg_manager.stop()
+            except Exception as e:
+                logger.warning("FFmpeg stop failed during cleanup: %s", e)
+
+        # Force-process leftover short PCM tail that did not meet min chunk size.
+        if self.pcm_buffer:
+            try:
+                await self.handle_pcm_data(force=True)
+            except Exception as e:
+                logger.warning(f"Failed to flush tail PCM in cleanup: {e}")
+
+        # Trigger one last is_last-style flush on active speech before shutdown.
+        if self.beg_loop and self.transcription_queue and not self.current_silence:
+            try:
+                await self._begin_silence()
+            except Exception as e:
+                logger.warning(f"Failed to trigger final silence flush: {e}")
+
+        # Ask workers to finish gracefully first.
+        if self.transcription_queue:
+            await self.transcription_queue.put(SENTINEL)
+        if self.diarization_queue:
+            await self.diarization_queue.put(SENTINEL)
+        if self.translation_queue:
+            await self.translation_queue.put(SENTINEL)
+
+        graceful_tasks = [
+            self.transcription_task,
+            self.diarization_task,
+            self.translation_task,
+            self.ffmpeg_reader_task,
+        ]
+        graceful_tasks = [t for t in graceful_tasks if t and not t.done()]
+        if graceful_tasks:
+            try:
+                await asyncio.wait(graceful_tasks, timeout=1.5)
             except Exception:
                 pass
+
+        # Cancel anything still running.
+        for task in self.all_tasks_for_cleanup:
+            if task and not task.done():
+                task.cancel()
+
+        created_tasks = [t for t in self.all_tasks_for_cleanup if t]
+        if created_tasks:
+            await asyncio.gather(*created_tasks, return_exceptions=True)
+
+        if self.stream_publisher and hasattr(self.stream_publisher, "flush_on_close"):
+            try:
+                await self.stream_publisher.flush_on_close()
+            except Exception as e:
+                logger.warning(f"Failed to flush stream publisher on close: {e}")
+
         if self.diarization:
             self.diarization.close()
         logger.info("Cleanup complete.")
@@ -610,6 +702,16 @@ class AudioProcessor:
         if not message:
             logger.info("Empty audio received. Stopping.")
             self.is_stopping = True
+            if self.pcm_buffer:
+                try:
+                    await self.handle_pcm_data(force=True)
+                except Exception as e:
+                    logger.warning(f"Failed to flush tail PCM on empty audio: {e}")
+            if self.beg_loop and self.transcription_queue and not self.current_silence:
+                try:
+                    await self._begin_silence()
+                except Exception as e:
+                    logger.warning(f"Failed to trigger final silence on empty audio: {e}")
             if self.transcription_queue:
                 await self.transcription_queue.put(SENTINEL)
             if not self.is_pcm_input and self.ffmpeg_manager:
@@ -626,10 +728,11 @@ class AudioProcessor:
             if self.ffmpeg_manager:
                 await self.ffmpeg_manager.write_data(message)
 
-    async def handle_pcm_data(self) -> None:
-        if len(self.pcm_buffer) < self.bytes_per_sec:
+    async def handle_pcm_data(self, force: bool = False) -> None:
+        min_bytes = self.bytes_per_sample if force else self.bytes_per_sec
+        if len(self.pcm_buffer) < min_bytes:
             return
-        chunk_size = min(len(self.pcm_buffer), self.max_bytes_per_sec)
+        chunk_size = len(self.pcm_buffer) if force else min(len(self.pcm_buffer), self.max_bytes_per_sec)
         aligned_chunk_size = (chunk_size // self.bytes_per_sample) * self.bytes_per_sample
         if aligned_chunk_size == 0:
             return
@@ -642,15 +745,46 @@ class AudioProcessor:
         if self.args.vac:
             res = self.vac(pcm_array)
         if res is not None:
-            if "start" in res and self.current_silence:
-                await self._end_silence()
+            if "start" in res:
+                self._pending_silence_start_sample = None
+                if self.current_silence:
+                    await self._end_silence()
             if "end" in res and not self.current_silence:
-                pre_silence_chunk = self._slice_before_silence(pcm_array, chunk_sample_start, res.get("end"))
-                if pre_silence_chunk is not None and pre_silence_chunk.size > 0:
-                    await self._enqueue_active_audio(pre_silence_chunk)
-                await self._begin_silence()
+                try:
+                    end_sample = int(res.get("end"))
+                except (TypeError, ValueError):
+                    end_sample = chunk_sample_end
+                hangover_samples = int(self.sample_rate * self.silence_hangover_sec)
+                self._pending_silence_start_sample = max(
+                    chunk_sample_start,
+                    end_sample + hangover_samples,
+                )
         if not self.current_silence:
-            await self._enqueue_active_audio(pcm_array)
+            split_index = len(pcm_array)
+            should_begin_silence = (
+                self._pending_silence_start_sample is not None
+                and chunk_sample_end >= self._pending_silence_start_sample
+            )
+            if should_begin_silence:
+                split_index = max(
+                    0,
+                    min(
+                        len(pcm_array),
+                        int(self._pending_silence_start_sample - chunk_sample_start),
+                    ),
+                )
+            if split_index > 0:
+                await self._enqueue_active_audio(pcm_array[:split_index])
+            if should_begin_silence:
+                await self._begin_silence()
+        elif self.current_silence and not self._silence_force_flush_sent:
+            now_stream = chunk_sample_end / self.sample_rate
+            if self._silence_force_flush_deadline is not None and now_stream >= self._silence_force_flush_deadline:
+                if self.transcription_queue:
+                    # Send one extra silence-start event so SimulWhisper runs is_last flush
+                    # even when no new speech follows.
+                    await self.transcription_queue.put(self.current_silence)
+                self._silence_force_flush_sent = True
         self.total_pcm_samples = chunk_sample_end
         if not self.args.transcription and not self.args.diarization:
             await asyncio.sleep(0.1)
