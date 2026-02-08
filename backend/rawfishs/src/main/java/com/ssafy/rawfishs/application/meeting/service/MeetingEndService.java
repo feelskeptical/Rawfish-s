@@ -141,6 +141,7 @@ public class MeetingEndService {
 
     private void requestAndSaveMeetingReport(Long meetingId, Meeting meeting, List<Agenda> agendas) {
         try {
+            log.info("[AI 리포트] 요청 시작: meetingId={}", meetingId);
             MeetingReportDto.AiResponse response = aiRestClient.post()
                     .uri("/meetings/{meetingId}/minutes", meetingId)
                     .retrieve()
@@ -151,16 +152,35 @@ public class MeetingEndService {
                 return;
             }
 
+            log.info("[AI 리포트] 응답 수신: meetingId={}, summary?={}, keyDecisions?={}, agendaSummaries={}, actionItems={}",
+                    meetingId,
+                    response.summary() != null,
+                    response.keyDecisions() != null,
+                    response.agendaSummaries() == null ? null : response.agendaSummaries().size(),
+                    response.actionItems() == null ? null : response.actionItems().size()
+            );
+
             meeting.updateReport(response.summary(), response.keyDecisions());
 
             Map<Long, Agenda> agendaMap = new HashMap<>();
             for (Agenda agenda : agendas) {
                 agendaMap.put(agenda.getId(), agenda);
             }
+            log.info("[AI 리포트] agendaMap keys={}", agendaMap.keySet());
 
             if (response.agendaSummaries() != null) {
+                log.info("[AI 리포트] agendaSummaries keys={}",
+                        response.agendaSummaries().stream()
+                                .map(MeetingReportDto.AiAgendaSummary::agendaKey)
+                                .toList()
+                );
                 for (MeetingReportDto.AiAgendaSummary item : response.agendaSummaries()) {
                     Agenda agenda = agendaMap.get(item.agendaKey());
+                    log.info("[AI 리포트] agendaSummary: agendaKey={}, matched={}, summaryNull={}",
+                            item.agendaKey(),
+                            agenda != null,
+                            item.summary() == null
+                    );
                     if (agenda != null) {
                         agenda.updateSummary(item.summary());
                     }
@@ -168,8 +188,18 @@ public class MeetingEndService {
             }
 
             if (response.actionItems() != null) {
+                log.info("[AI 리포트] actionItems keys={}",
+                        response.actionItems().stream()
+                                .map(MeetingReportDto.AiActionItem::agendaKey)
+                                .toList()
+                );
                 for (MeetingReportDto.AiActionItem item : response.actionItems()) {
                     Agenda agenda = agendaMap.get(item.agendaKey());
+                    log.info("[AI 리포트] actionItem: agendaKey={}, matched={}, actionItemNull={}",
+                            item.agendaKey(),
+                            agenda != null,
+                            item.actionItem() == null
+                    );
                     if (agenda != null) {
                         agenda.updateActionItem(item.actionItem());
                     }
