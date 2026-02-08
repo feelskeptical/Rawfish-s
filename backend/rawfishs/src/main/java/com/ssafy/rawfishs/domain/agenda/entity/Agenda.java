@@ -25,6 +25,9 @@ public class Agenda extends BaseTimeEntity {
 
     private int estimatedMinutes;
 
+    // Redis에서 사용하던 agendaId(회의 내 로컬 id)
+    private Integer redisAgendaId;
+
     private String actionItem;
 
     private String summary;
@@ -34,11 +37,13 @@ public class Agenda extends BaseTimeEntity {
     private Meeting meeting;
 
     @Builder
-    private Agenda(String title, boolean isChecked, Integer sortOrder, int estimatedMinutes, String actionItem, String summary, Meeting meeting) {
+    private Agenda(String title, boolean isChecked, Integer sortOrder, int estimatedMinutes, Integer redisAgendaId,
+                   String actionItem, String summary, Meeting meeting) {
         this.title = title;
         this.isChecked = isChecked;
         this.sortOrder = sortOrder;
         this.estimatedMinutes = estimatedMinutes;
+        this.redisAgendaId = redisAgendaId;
         this.actionItem = actionItem;
         this.summary = summary;
         this.meeting = meeting;
