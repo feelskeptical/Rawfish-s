@@ -28,6 +28,7 @@ import io.livekit.server.AccessToken;
 import io.livekit.server.RoomJoin;
 import io.livekit.server.RoomName;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -43,6 +44,7 @@ import java.util.List;
 
 import static com.ssafy.rawfishs.presentation.websocket.constants.WebSocketConstants.*;
 
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class MeetingService {
@@ -178,6 +180,14 @@ public class MeetingService {
 
     private MeetingReportDto.Response buildReportResponse(Meeting meeting, List<Agenda> agendas) {
         Long meetingDurationMinutes = calculateMeetingDurationMinutes(meeting);
+        long nullAgendaSummaryCount = agendas.stream()
+                .filter(agenda -> agenda.getSummary() == null || agenda.getSummary().isBlank())
+                .count();
+        log.info("[리포트 조회] meetingId={}, agendas={}, agendaSummaryNullCount={}",
+                meeting.getId(),
+                agendas.size(),
+                nullAgendaSummaryCount
+        );
         List<MeetingReportDto.ActionItemDetail> items = agendas.stream()
                 .map(agenda -> new MeetingReportDto.ActionItemDetail(
                         agenda.getId(),
