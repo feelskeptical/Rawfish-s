@@ -876,6 +876,27 @@ class LiveKitService {
   }
 
   /**
+   * Send a chat message via Data Channel
+   * @param {string} message - Chat message text
+   * @param {string} senderName - Sender's display name
+   */
+  async sendChatMessage(message, senderName) {
+    if (!this.room || !this.room.localParticipant) {
+      throw new Error('Room not connected');
+    }
+
+    const payload = {
+      type: 'chat',
+      message,
+      sender: senderName,
+      timestamp: Date.now(),
+    };
+
+    const data = new TextEncoder().encode(JSON.stringify(payload));
+    await this.room.localParticipant.publishData(data, { reliable: true });
+  }
+
+  /**
    * Disconnect from room and cleanup
    */
   async disconnect() {
@@ -983,6 +1004,9 @@ class LiveKitService {
     }
     if (eventHandlers.trackUnmuted) {
       this.room.on(RoomEvent.TrackUnmuted, eventHandlers.trackUnmuted);
+    }
+    if (eventHandlers.dataReceived) {
+      this.room.on(RoomEvent.DataReceived, eventHandlers.dataReceived);
     }
   }
 

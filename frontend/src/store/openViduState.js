@@ -57,3 +57,9 @@ export const availableDevicesState = atom({
     audioDevices: [],
   },
 });
+
+// Chat messages (Data Channel, in-memory only)
+export const chatMessagesState = atom({
+  key: 'chatMessagesState',
+  default: [],
+});

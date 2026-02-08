@@ -191,6 +191,7 @@ const MeetingRoomPage = () => {
     participants,
     sessionState,
     mediaDevice,
+    chatMessages,
     joinSession,
     leaveSession,
     toggleMicrophone,
@@ -200,6 +201,7 @@ const MeetingRoomPage = () => {
     switchVideoDevice,
     switchAudioDevice,
     setSpeakingThreshold,
+    sendChatMessage,
   } = useOpenVidu();
 
   const [activeRightTab, setActiveRightTab] = useState("transcript");
@@ -1484,6 +1486,8 @@ const MeetingRoomPage = () => {
           onSidePanelToggle={() => setIsSidePanelOpen(!isSidePanelOpen)}
           transcriptItems={transcriptItems}
           speakQueue={speakQueueForSidePanel}
+          chatMessages={chatMessages}
+          onSendChat={sendChatMessage}
           // InteractionArea props
           isMicOn={mediaDevice.audioEnabled}
           isCameraOn={mediaDevice.videoEnabled}
@@ -1543,6 +1547,8 @@ const MeetingRoomPage = () => {
           onSidePanelToggle={() => setIsSidePanelOpen(!isSidePanelOpen)}
           transcriptItems={transcriptItems}
           speakQueue={speakQueueForSidePanel}
+          chatMessages={chatMessages}
+          onSendChat={sendChatMessage}
           // InteractionArea props
           isMicOn={mediaDevice.audioEnabled}
           isCameraOn={mediaDevice.videoEnabled}
