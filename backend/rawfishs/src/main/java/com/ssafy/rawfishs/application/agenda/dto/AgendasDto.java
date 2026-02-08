@@ -32,6 +32,7 @@ public class AgendasDto {
                     .isChecked(isChecked)
                     .sortOrder(sortOrder)
                     .estimatedMinutes(estimatedMinutes)
+                    .redisAgendaId(id == null ? null : id.intValue())
                     .meeting(meeting)
                     .build();
         }
