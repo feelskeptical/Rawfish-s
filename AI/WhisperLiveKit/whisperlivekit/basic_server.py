@@ -10,7 +10,7 @@ import os
 from contextlib import asynccontextmanager
 from typing import Dict, Optional, Tuple
 
-from fastapi import FastAPI, WebSocket, WebSocketDisconnect, Query
+from fastapi import FastAPI, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import HTMLResponse
 from starlette.websockets import WebSocketState
@@ -644,11 +644,7 @@ async def health_check():
 
 
 @app.websocket("/asr")
-async def websocket_endpoint(
-    websocket: WebSocket,
-    meetingId: str = Query(None, description="Meeting ID (optional, defaults to 'dev-meeting')"),
-    userId: str = Query(None, description="User ID (optional, defaults to 'anonymous')")
-):
+async def websocket_endpoint(websocket: WebSocket):
     global transcription_engine
     await websocket.accept()
 

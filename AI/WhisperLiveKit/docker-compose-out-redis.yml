@@ -1,7 +1,7 @@
 services:
   whisper-server:
     build: .
-    image: wlk_out-redis
+    image: wlk-dev-image-out-redis
     container_name: wlk-dev-container-v2-out-redis
 
     volumes:

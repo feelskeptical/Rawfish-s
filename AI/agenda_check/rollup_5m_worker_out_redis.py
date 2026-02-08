@@ -250,17 +250,13 @@ class Rollup5mWorker:
 
 
 async def main():
-    # 외부레디스
-    # redis = Redis.from_url(
-    #     os.environ["REDIS_URL"],
-    #     decode_responses=False
-    # )
-
-    # 내부레디스
-    redis = Redis(host="localhost", port=6379, decode_responses=False)
+    redis_client = Redis.from_url(
+        os.environ["REDIS_URL"],
+        decode_responses=False
+    )
 
     worker = Rollup5mWorker(
-        redis,
+        redis_client,
         meeting_id="dev-meeting",
         every_sec=10
     )
