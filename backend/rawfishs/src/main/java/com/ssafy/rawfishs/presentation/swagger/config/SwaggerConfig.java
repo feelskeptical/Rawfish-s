@@ -1,6 +1,6 @@
-package com.ssafy.rawfishs.presentation.config;
+package com.ssafy.rawfishs.presentation.swagger.config;
 
-import com.ssafy.rawfishs.presentation.annontation.ApiDocsErrorType;
+import com.ssafy.rawfishs.presentation.swagger.annontation.ApiDocsErrorType;
 import io.swagger.v3.oas.models.Components;
 import io.swagger.v3.oas.models.OpenAPI;
 import io.swagger.v3.oas.models.info.Info;
@@ -16,7 +16,6 @@ import org.springdoc.core.customizers.OperationCustomizer;
 import org.springframework.boot.info.BuildProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
-import tools.jackson.databind.json.JsonMapper;
 
 import java.time.ZoneId;
 import java.time.ZonedDateTime;

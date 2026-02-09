@@ -1,4 +1,4 @@
-package com.ssafy.rawfishs.presentation.annontation;
+package com.ssafy.rawfishs.presentation.swagger.annontation;
 
 import com.ssafy.rawfishs.common.response.error.ErrorType;
 
