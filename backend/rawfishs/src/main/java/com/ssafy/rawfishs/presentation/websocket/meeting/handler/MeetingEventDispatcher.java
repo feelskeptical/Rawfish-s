@@ -18,7 +18,6 @@ public class MeetingEventDispatcher {
     public MeetingEventDispatcher(List<MeetingEventHandler> handlerList) {
         this.handlerMap = handlerList.stream()
                 .collect(Collectors.toMap(MeetingEventHandler::getEventType, handler -> handler));
-
     }
 
     public void dispatch(MeetingDto.Request request, Long meetingId, Principal principal) {
