@@ -1,8 +1,10 @@
 package com.ssafy.rawfishs.domain.meetingparticipant.repository;
 
 import com.ssafy.rawfishs.application.meeting.dto.MeetingInfoDto;
+import com.ssafy.rawfishs.domain.meetingparticipant.model.MeetingParticipant;
 import com.ssafy.rawfishs.domain.meetingparticipant.type.ParticipantType;
 import com.ssafy.rawfishs.domain.user.type.UserType;
+import com.ssafy.rawfishs.presentation.websocket.util.JsonConverter;
 import com.ssafy.rawfishs.presentation.websocket.util.RedisOperator;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -10,7 +12,9 @@ import org.springframework.stereotype.Repository;
 
 import java.time.Duration;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 
 import static com.ssafy.rawfishs.presentation.websocket.constants.WebSocketConstants.*;
 
@@ -19,6 +23,27 @@ import static com.ssafy.rawfishs.presentation.websocket.constants.WebSocketConst
 @Repository
 public class MeetingParticipantStateRepository {
     private final RedisOperator redisOperator;
+    private final JsonConverter jsonConverter;
+
+    /**
+     * 사용자가 현재 참가한 미팅 (List)
+     * key = user:{userId}:current-meeting
+     *
+     *
+     * 특정 회의의 특정 참가자 정보 (Hash)
+     * key = meeting:{meetingId}:user:{userId}
+     * field = userId
+     * field = nickname
+     * field = userType
+     * field = participantType
+     *
+     *
+     * 특정 회의 참가자 목록 (List)
+     * key = meeting:{meetingId}:participants
+     *
+     */
+
+
 
     public static String getMeetingUserKey(Long meetingId, Long userId) {
         return String.format(MEETING_USER_KEY, meetingId, userId);
@@ -58,6 +83,14 @@ public class MeetingParticipantStateRepository {
     public String getMeetingParticipantInfo(Long meetingId, Long userId, String field) {
         String meetingUserKey = getMeetingUserKey(meetingId, userId);
         return (String) redisOperator.hGet(meetingUserKey, field);
+    }
+
+    public Optional<MeetingParticipant> findByMeetingIdAndUserId(Long meetingId, Long userId) {
+        String meetingUserKey = getMeetingUserKey(meetingId, userId);
+
+        return Optional.ofNullable(redisOperator.hEntries(meetingUserKey))
+                .filter(map -> !map.isEmpty())
+                .map(map -> jsonConverter.deserialize(map, MeetingParticipant.class));
     }
 
     // 특정 미팅의 특정 참여자 조회

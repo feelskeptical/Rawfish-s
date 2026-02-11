@@ -75,7 +75,7 @@ public class AgendaStateRepository {
     public List<AgendasDto.AgendaDto> getAgendas(Long meetingId) {
         String meetingAgendasKey = getMeetingAgendasKey(meetingId);
 
-        return redisOperator.zRangeWithScores(meetingAgendasKey)
+        return redisOperator.zRangeWithScores(meetingAgendasKey,0,-1)
                 .stream()
                 .map(tuple -> {
                     Long agendaId = Long.parseLong(tuple.getValue().toString());

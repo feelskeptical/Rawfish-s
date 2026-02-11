@@ -18,7 +18,7 @@ public final class WebSocketConstants {
     public static final String MEETING_ACTIVE_KEY = "meeting:active";
 
     // 회의 참가자 redis key
-    public static final String USER_CURRENT_MEETING_KEY = "user:%d:current-meeting";
+    public static final String USER_CURRENT_MEETING_KEY = "user:%d:current-meeting"; // 사용자가 현재 참가한 미팅
     public static final String MEETING_USER_KEY = "meeting:%d:user:%d"; // 특정 회의의 특정 참가자 정보
     public static final String MEETING_PARTICIPANTS_KEY = "meeting:%d:participants"; // 특정 회의 참가자 목록
 

@@ -15,7 +15,7 @@ import java.util.Set;
 @Service
 @RequiredArgsConstructor
 public class RedisOperator {
-    private final RedisTemplate<String, Object> redisTemplate;
+    private final RedisTemplate<String, String> redisTemplate;
 
     public void delete(String key) {
         redisTemplate.delete(key);
@@ -24,6 +24,7 @@ public class RedisOperator {
     public boolean containsKey(String key) {
         return Boolean.TRUE.equals(redisTemplate.hasKey(key));
     }
+
 
     // string
     public void set(String key, Object value, Duration duration) {
@@ -46,6 +47,7 @@ public class RedisOperator {
         return redisTemplate.opsForValue().increment(key, delta);
     }
 
+
     // list
     public void lRightPush(String key, String value) {
         redisTemplate.opsForList().rightPush(key, value);
@@ -58,6 +60,7 @@ public class RedisOperator {
     public void remove(String key, Object value) {
         redisTemplate.opsForList().remove(key, 0, value);
     }
+
 
     // sorted Set
     public void zAdd(String key, String value, Double score) {
@@ -76,13 +79,10 @@ public class RedisOperator {
         return redisTemplate.opsForZSet().score(key, String.valueOf(value));
     }
 
-    public Set<ZSetOperations.TypedTuple<Object>> zRangeWithScores(String key) {
-        return redisTemplate.opsForZSet().rangeWithScores(key, 0, -1);
+    public Set<ZSetOperations.TypedTuple<String>> zRangeWithScores(String key, long start, long end) {
+        return redisTemplate.opsForZSet().rangeWithScores(key, start, end);
     }
 
-    public Set<Object> zRange(String key) {
-        return redisTemplate.opsForZSet().range(key, 0, -1);
-    }
 
     // hash
     public Object hGet(String key, String field) {
@@ -105,19 +105,21 @@ public class RedisOperator {
         redisTemplate.delete(key);
     }
 
+
     // stream
     public List<MapRecord<String, Object, Object>> range(String key, String startId, String endId) {
         return redisTemplate.opsForStream()
                 .range(key, Range.closed(startId, endId));
     }
 
-    public void sDelete(MapRecord<String,Object,Object> record) {
+    public void sDelete(MapRecord<String, Object, Object> record) {
         redisTemplate.opsForStream().delete(record);
     }
 
     public void sAdd(String key, Map<String, String> record) {
         redisTemplate.opsForStream().add(key, record);
     }
+
 
     // set
     public void setAdd(String key, String value) {

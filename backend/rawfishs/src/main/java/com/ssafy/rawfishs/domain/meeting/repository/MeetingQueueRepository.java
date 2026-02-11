@@ -1,16 +1,14 @@
 package com.ssafy.rawfishs.domain.meeting.repository;
 
-import com.ssafy.rawfishs.application.meeting.dto.MeetingQueueDto;
+import com.ssafy.rawfishs.domain.meeting.model.MeetingQueue;
 import com.ssafy.rawfishs.domain.meetingparticipant.repository.MeetingParticipantStateRepository;
 import com.ssafy.rawfishs.presentation.websocket.util.RedisOperator;
 import lombok.RequiredArgsConstructor;
+import org.springframework.data.redis.core.ZSetOperations;
 import org.springframework.stereotype.Repository;
 
-import java.time.Instant;
-import java.time.LocalTime;
-import java.time.ZoneId;
 import java.util.List;
-import java.util.concurrent.atomic.AtomicInteger;
+import java.util.Set;
 
 import static com.ssafy.rawfishs.presentation.websocket.constants.WebSocketConstants.*;
 
@@ -19,12 +17,13 @@ import static com.ssafy.rawfishs.presentation.websocket.constants.WebSocketConst
 public class MeetingQueueRepository {
     private final RedisOperator redisOperator;
     private final MeetingParticipantStateRepository meetingParticipantStateRepository;
-    /*
-    * 발언 대기열
-    *  sortedSet
-    *
-    *
-    * */
+
+    /**
+     * 발언 대기열 (sortedSet)
+     * key = meeting:{meetingId}:queue
+     * score = System.currentTimeMillis()
+     * value = userId
+     */
 
     //  Key 생성
     public static String getMeetingQueueKey(Long meetingId) {
@@ -36,7 +35,7 @@ public class MeetingQueueRepository {
         return String.valueOf(userId);
     }
 
-    public void saveMeetingQueue(Long meetingId, Long userId) {
+    public void save(Long meetingId, Long userId) {
         String meetingQueueKey = getMeetingQueueKey(meetingId);
         String meetingQueueValue = getMeetingQueueValue(userId);
         redisOperator.zAdd(meetingQueueKey, meetingQueueValue, (double) System.currentTimeMillis());
@@ -59,24 +58,22 @@ public class MeetingQueueRepository {
         redisOperator.delete(meetingQueueKey);
     }
 
-    public List<MeetingQueueDto.QueueUserDto> getMeetingQueueUsers(Long meetingId) {
+    public List<MeetingQueue> findAll(Long meetingId) {
         String meetingQueueKey = getMeetingQueueKey(meetingId);
-        AtomicInteger order = new AtomicInteger(1);
 
-        return redisOperator.zRangeWithScores(meetingQueueKey)
-                .stream()
-                .map(tuple -> {
-                    Long queueUserId = Long.parseLong(tuple.getValue().toString());
+        Set<ZSetOperations.TypedTuple<String>> tuples = redisOperator.zRangeWithScores(meetingQueueKey, 0, -1);
 
-                    String name = meetingParticipantStateRepository.getMeetingParticipantInfo(meetingId, queueUserId, "nickname");
+        if (tuples == null || tuples.isEmpty()) {
+            return List.of();
+        }
 
-                    LocalTime enqueuedAt = Instant.ofEpochMilli(tuple.getScore().longValue())
-                            .atZone(ZoneId.systemDefault())
-                            .toLocalTime();
-
-                    return MeetingQueueDto.QueueUserDto.of(name, order.getAndIncrement(), enqueuedAt
-                    );
-                })
+        return tuples.stream()
+                .map(tuple ->
+                        new MeetingQueue(
+                                Long.parseLong(tuple.getValue()),
+                                tuple.getScore().longValue()
+                        )
+                )
                 .toList();
     }
 }
