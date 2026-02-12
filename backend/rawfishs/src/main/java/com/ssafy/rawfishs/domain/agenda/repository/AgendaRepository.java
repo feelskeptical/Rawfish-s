@@ -8,5 +8,5 @@ import java.util.List;
 
 @Repository
 public interface AgendaRepository extends JpaRepository<Agenda, Long> {
-    List<Agenda> findAllByMeeting_IdOrderBySortOrderAsc(Long meetingId);
+    List<Agenda> findAll(Long meetingId);
 }

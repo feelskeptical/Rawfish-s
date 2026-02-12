@@ -1,5 +1,6 @@
 package com.ssafy.rawfishs.presentation.agenda.controller;
 
+import com.ssafy.rawfishs.application.agenda.dto.AgendasDto;
 import com.ssafy.rawfishs.application.agenda.dto.CreateAgendasDto;
 import com.ssafy.rawfishs.application.agenda.service.AgendaService;
 import com.ssafy.rawfishs.common.auth.security.userdetails.CustomUserDetails;
@@ -17,28 +18,21 @@ import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
 
-@RestController
-@RequestMapping("/api/v1/meetings/{meetingId}/agendas")
 @RequiredArgsConstructor
+@RequestMapping("/api/v1/meetings/{meetingId}/agendas")
+@RestController
 public class AgendaController implements AgendaApi {
     private final AgendaService agendaService;
 
     @PostMapping
-    public ResponseEntity<?> registerAgendas(
-            @RequestBody List<CreateAgendasDto.Request> request,
-            @org.springframework.web.bind.annotation.PathVariable Long meetingId,
-            @AuthenticationPrincipal CustomUserDetails userDetails
-    ) {
-        CreateAgendasDto.Response response = agendaService.saveAgendas(request, meetingId);
-        return ResponseEntity.ok(SuccessResponse.from(response));
+    public ResponseEntity<?> createAgenda(@RequestBody List<CreateAgendasDto.Request> request, @PathVariable Long meetingId) {
+        agendaService.createAgenda(request, meetingId);
+        return ResponseEntity.ok(SuccessResponse.ok());
     }
 
     @GetMapping
-    public ResponseEntity<?> getAgendas(
-            @PathVariable Long meetingId,
-            @AuthenticationPrincipal CustomUserDetails userDetails
-    ) {
-        Long userId = userDetails.getUserId();
-        return ResponseEntity.ok(SuccessResponse.from(agendaService.getAgendas(meetingId, userId)));
+    public ResponseEntity<?> getAllAgendas(@PathVariable Long meetingId, @AuthenticationPrincipal CustomUserDetails userDetails) {
+        AgendasDto.Response response = agendaService.getAllAgendas(meetingId, userDetails.getUserId());
+        return ResponseEntity.ok(SuccessResponse.from(response));
     }
 }

@@ -32,6 +32,16 @@ public class AgendasDto {
             );
         }
 
+        public static AgendasDto.AgendaDto from(com.ssafy.rawfishs.domain.agenda.entity.Agenda agenda) {
+            return new AgendasDto.AgendaDto(
+                    agenda.getId(),
+                    agenda.getTitle(),
+                    agenda.isChecked(),
+                    agenda.getSortOrder(),
+                    agenda.getEstimatedMinutes()
+            );
+        }
+
         public Agenda toEntity(Meeting meeting) {
             return Agenda.builder()
                     .title(title)

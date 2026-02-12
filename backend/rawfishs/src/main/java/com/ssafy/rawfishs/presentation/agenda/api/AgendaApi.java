@@ -15,17 +15,16 @@ import java.util.List;
 
 @Tag(name = "Agenda", description = "Agenda APIs")
 public interface AgendaApi {
-    @Operation(summary = "아젠다 등록", description = "현재 미팅의 아젠다를 redis에 저장합니다.")
-    @ApiResponse(responseCode = "200", description = "아젠다 등록 완료")
-    ResponseEntity<?> registerAgendas(
+    @Operation(summary = "아젠다 등록", description = "회의의 아젠다를 등록합니다.")
+    @ApiResponse(responseCode = "200", description = "아젠다 등록 성공")
+    ResponseEntity<?> createAgenda(
             @RequestBody List<CreateAgendasDto.Request> request,
-            @PathVariable Long meetingId,
-            @Parameter(hidden = true) @AuthenticationPrincipal CustomUserDetails userDetails
+            @PathVariable Long meetingId
     );
 
-    @Operation(summary = "아젠다 전체 조회", description = "미팅에 대한 아젠다를 DB에서 전체 조회합니다.")
-    @ApiResponse(responseCode = "200", description = "아젠다 전체 조회 완료")
-    ResponseEntity<?> getAgendas(
+    @Operation(summary = "아젠다 전체 조회", description = "특정 회의의 아젠다를 전체 조회합니다.")
+    @ApiResponse(responseCode = "200", description = "아젠다 전체 조회 성공")
+    ResponseEntity<?> getAllAgendas(
             @Parameter(description = "미팅 ID") @PathVariable Long meetingId,
             @Parameter(hidden = true) @AuthenticationPrincipal CustomUserDetails userDetails
     );

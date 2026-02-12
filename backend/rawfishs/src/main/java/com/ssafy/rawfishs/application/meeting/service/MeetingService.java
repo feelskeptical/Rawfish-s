@@ -34,7 +34,6 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.json.JsonMapper;
 
-import java.io.IOException;
 import java.security.SecureRandom;
 import java.time.Duration;
 import java.time.LocalDateTime;
@@ -174,7 +173,7 @@ public class MeetingService {
         Meeting meeting = meetingRepository.findById(meetingId)
                 .orElseThrow(() -> new BusinessException(ErrorType.MEETING_NOT_FOUND));
 
-        List<Agenda> agendas = agendaRepository.findAllByMeeting_IdOrderBySortOrderAsc(meetingId);
+        List<Agenda> agendas = agendaRepository.findAll(meetingId);
         return buildReportResponse(meeting, agendas);
     }
 

@@ -14,11 +14,9 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.messaging.simp.SimpMessageSendingOperations;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
-import java.time.LocalDateTime;
-import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
 
 import static com.ssafy.rawfishs.presentation.websocket.constants.WebSocketConstants.MEETING_PRIVATE_CHANNEL;
 import static com.ssafy.rawfishs.presentation.websocket.constants.WebSocketConstants.MEETING_PUBLIC_CHANNEL;
@@ -27,6 +25,7 @@ import static com.ssafy.rawfishs.presentation.websocket.constants.WebSocketConst
 @RequiredArgsConstructor
 @Service
 public class AgendaService {
+    public static final int FIRST_SORT_ORDER = 1;
     private final AgendaStateRepository agendaStateRepository;
     private final AgendaRepository agendaRepository;
     private final MeetingParticipantRepository meetingParticipantRepository;
@@ -128,8 +127,10 @@ public class AgendaService {
         // 현재 아젠다 상태 조회
         List<Agenda> agendas = agendaStateRepository.findAll(meetingId);
 
-        // 현재 안건 세팅
-        updateCurrentAgenda(meetingId, requestPayload, agendas);
+        // 현재 아젠다 등록
+        if (requestPayload.isChecked()) { // 체크한 경우
+            updateCurrentAgenda(meetingId, requestPayload.agendaId());
+        }
 
         // 응답 생성
         List<AgendasDto.AgendaDto> agendaDtos = agendas.stream()
@@ -143,65 +144,39 @@ public class AgendaService {
         pubSubService.publish(MEETING_PUBLIC_CHANNEL + meetingId, jsonConverter.serialize(response));
     }
 
-    private void updateCurrentAgenda(Long meetingId, CheckAgendaDto.Request requestPayload, List<Agenda> agendas) {
-        if (requestPayload.isChecked()) { // 체크한 경우
-            for (int i = 0; i < agendas.size() - 1; i++) {
-                if (agendas.get(i).id().equals(requestPayload.agendaId())) {
-                    agendaStateRepository.saveCurrentAgenda(meetingId, agendas.get(i + 1).toMap());
-                    break;
-                }
+    public void createAgenda(List<CreateAgendasDto.Request> request, Long meetingId) {
+        request.forEach((createAgendasDto)->{
+            Long agendaId = agendaStateRepository.saveAgendas(meetingId, createAgendasDto.sortOrder());
+            agendaStateRepository.saveAgenda(meetingId, agendaId, createAgendasDto.toMap(agendaId));
+
+            if (createAgendasDto.sortOrder() == FIRST_SORT_ORDER) { // 현재 아젠다 등록
+                updateCurrentAgenda(meetingId, agendaId);
             }
-        }
+        });
     }
 
-
-    public CreateAgendasDto.Response saveAgendas(List<CreateAgendasDto.Request> requests, Long meetingId) {
-        List<CreateAgendasDto.AgendaDto> agendas = new ArrayList<>();
-
-        for (CreateAgendasDto.Request request : requests) {
-            Long agendaId = agendaStateRepository.saveAgendas(meetingId, request.sortOrder());
-            agendaStateRepository.saveAgenda(meetingId, agendaId, request.toMap(agendaId));
-
-            if (request.sortOrder() == 1) {
-                updateCurrentAgenda(meetingId, request.title(), agendaId.toString());
-            }
-
-            agendas.add(CreateAgendasDto.AgendaDto.of(
-                    agendaId,
-                    request.title(),
-                    false,
-                    request.sortOrder(),
-                    request.estimatedMinutes()
-            ));
-        }
-
-        return CreateAgendasDto.Response.of(agendas);
-    }
-
-    private void updateCurrentAgenda(Long meetingId, String title, String id) {
-        agendaStateRepository.saveCurrentAgenda(meetingId, Map.of(
-                "id", id,
-                "agenda", title,
-                "checkedAt", LocalDateTime.now().toString()
-        ));
-    }
-
-    public AgendasDto.Response getAgendas(Long meetingId, Long userId) {
+    @Transactional(readOnly = true)
+    public AgendasDto.Response getAllAgendas(Long meetingId, Long userId) {
         if (!meetingParticipantRepository.existsByUserIdAndMeetingId(userId, meetingId)) {
             throw new BusinessException(ErrorType.MEETING_ACCESS_DENIED);
         }
 
-        List<AgendasDto.AgendaDto> agendas = agendaRepository.findAllByMeeting_IdOrderBySortOrderAsc(meetingId)
+        List<AgendasDto.AgendaDto> agendas = agendaRepository.findAll(meetingId)
                 .stream()
-                .map(agenda -> AgendasDto.AgendaDto.of(
-                        agenda.getId(),
-                        agenda.getTitle(),
-                        agenda.isChecked(),
-                        agenda.getSortOrder(),
-                        agenda.getEstimatedMinutes()
-                ))
+                .map(AgendasDto.AgendaDto::from)
                 .toList();
 
         return AgendasDto.Response.of(agendas);
+    }
+
+    private void updateCurrentAgenda(Long meetingId, Long agendaId) {
+        List<Agenda> agendas = agendaStateRepository.findAll(meetingId);
+
+        for (int i = 0; i < agendas.size() - 1; i++) {
+            if (agendas.get(i).id().equals(agendaId)) {
+                agendaStateRepository.saveCurrentAgenda(meetingId, agendas.get(i + 1).toMap());
+                break;
+            }
+        }
     }
 }
