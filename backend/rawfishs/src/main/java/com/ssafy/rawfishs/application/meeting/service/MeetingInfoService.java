@@ -110,7 +110,7 @@ public class MeetingInfoService {
 
         // 응답 구성
         List<MeetingInfoDto.ParticipantInfo> meetingParticipants = meetingParticipantStateRepository.getMeetingParticipants(meetingId);
-        List<MeetingQueueDto.QueueUserDto> meetingQueueUsers = meetingQueueRepository.getMeetingQueueUsers(meetingId);
+        List<MeetingQueueDto.QueueUserDto> meetingQueueUsers = meetingQueueRepository.findAll(meetingId);
 
         MeetingLeaveDto.Response payload = MeetingLeaveDto.Response.of(meetingParticipants, meetingQueueUsers);
         MeetingDto.Response response = MeetingDto.Response.of(request.eventType(), payload);

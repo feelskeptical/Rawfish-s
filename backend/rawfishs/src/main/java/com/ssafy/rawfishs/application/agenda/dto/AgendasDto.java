@@ -22,8 +22,14 @@ public class AgendasDto {
             Integer sortOrder,
             int estimatedMinutes
     ){
-        public static AgendasDto.AgendaDto of(Long id, String title, boolean isChecked, Integer sortOrder, int estimatedMinutes) {
-            return new AgendasDto.AgendaDto(id,title,isChecked,sortOrder,estimatedMinutes);
+        public static AgendasDto.AgendaDto from(com.ssafy.rawfishs.domain.agenda.model.Agenda agenda) {
+            return new AgendasDto.AgendaDto(
+                    agenda.id(),
+                    agenda.title(),
+                    agenda.isChecked(),
+                    agenda.sortOrder(),
+                    agenda.estimatedMinutes()
+            );
         }
 
         public Agenda toEntity(Meeting meeting) {

@@ -1,13 +1,17 @@
 package com.ssafy.rawfishs.domain.agenda.repository;
 
-import com.ssafy.rawfishs.application.agenda.dto.AgendasDto;
+import com.ssafy.rawfishs.domain.agenda.model.Agenda;
+import com.ssafy.rawfishs.presentation.websocket.util.JsonConverter;
 import com.ssafy.rawfishs.presentation.websocket.util.RedisOperator;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.data.redis.core.ZSetOperations;
 import org.springframework.stereotype.Repository;
 
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
 
 import static com.ssafy.rawfishs.presentation.websocket.constants.WebSocketConstants.*;
 
@@ -16,24 +20,27 @@ import static com.ssafy.rawfishs.presentation.websocket.constants.WebSocketConst
 @Repository
 public class AgendaStateRepository {
     private final RedisOperator redisOperator;
+    private final JsonConverter jsonConverter;
 
     /**
-     *  안건 순서별 안건 id
-     *  자료구조: sortedSet(ZSet)
-     *  key = meeting:{meetingId}:agendas
-     *           score=1  -> value=agendaId
-     *           score=2  -> value=agendaId
-     *           score=3  -> value=agendaId
-     **/
-
-     /*  각 안건별 안건 정보
-     *  자료구조: Hash
-     *  key = meeting:{meetingId}:agenda:{agendaId}
-     *           agendaId
-     *           title
-     *           isChecked
-     *           sortOrder
-     *           estimatedMinutes
+     * 안건 id 생성용(String)
+     * key = meeting:{meetingId}:agendas-seq
+     *
+     *
+     * 특정 회의의 안건 (sortedSet)
+     * key = meeting:{meetingId}:agendas
+     * score = sortOrder
+     * value = agendaId
+     *
+     *
+     * 특정 회의의 특정 안건 정보 (Hash)
+     * key = meeting:{meetingId}:agenda:{agendaId}
+     * field = id
+     * field = title
+     * field = isChecked
+     * field = sortOrder
+     * field = estimatedMinutes
+     *
      **/
 
     private static String getMeetingAgendasKey(Long meetingId) {
@@ -53,69 +60,66 @@ public class AgendaStateRepository {
     }
 
     public static String getMeetingOffAgendaKey(Long meetingId) {
-        return String.format(MEETING_OFF_AGENDA_KEY,meetingId);
+        return String.format(MEETING_OFF_AGENDA_KEY, meetingId);
     }
 
-    public String getMeetingAgendaScore(Long meetingId, Long agendaId) {
-        return String.valueOf(redisOperator.zScore(getMeetingAgendasKey(meetingId), agendaId));
-    }
-
-    public AgendasDto.AgendaDto getAgenda(Long meetingId, Long agendaId) {
+    public Optional<Agenda> findByMeetingIdAndAgendaId(Long meetingId, Long agendaId) {
         String meetingAgendaKey = getMeetingAgendaKey(meetingId, agendaId);
-        Map<Object, Object> entry = redisOperator.hEntries(meetingAgendaKey);
-        return AgendasDto.AgendaDto.of(
-                Long.parseLong(entry.get("id").toString()),
-                entry.get("title").toString(),
-                Boolean.parseBoolean(entry.get("isChecked").toString()),
-                Integer.parseInt(entry.get("sortOrder").toString()),
-                Integer.parseInt(entry.get("estimatedMinutes").toString())
-        );
+
+        return Optional.ofNullable(redisOperator.hEntries(meetingAgendaKey))
+                .filter(map -> !map.isEmpty())
+                .map(map -> jsonConverter.deserialize(map, Agenda.class));
     }
 
-    public List<AgendasDto.AgendaDto> getAgendas(Long meetingId) {
+    public List<Agenda> findAll(Long meetingId) {
         String meetingAgendasKey = getMeetingAgendasKey(meetingId);
 
-        return redisOperator.zRangeWithScores(meetingAgendasKey,0,-1)
-                .stream()
-                .map(tuple -> {
-                    Long agendaId = Long.parseLong(tuple.getValue().toString());
-                    String meetingAgendaKey = getMeetingAgendaKey(meetingId, agendaId);
-                    String name = (String) redisOperator.hGet(meetingAgendaKey, "id");
-                    String title = (String) redisOperator.hGet(meetingAgendaKey, "title");
-                    boolean isChecked = Boolean.parseBoolean(String.valueOf(redisOperator.hGet(meetingAgendaKey, "isChecked")));
-                    int sortOrder = (int)Double.parseDouble(getMeetingAgendaScore(meetingId,agendaId));
-                    int estimatedMinutes = Integer.parseInt((String) redisOperator.hGet(meetingAgendaKey, "estimatedMinutes"));
+        Set<ZSetOperations.TypedTuple<String>> tuples = redisOperator.zRangeWithScores(meetingAgendasKey, 0, -1);
 
-                    return AgendasDto.AgendaDto.of(agendaId,title,isChecked,sortOrder,estimatedMinutes);
-                })
+        if (tuples == null || tuples.isEmpty()) {
+            return List.of();
+        }
+
+        return tuples.stream()
+                .map(tuple ->
+                        findByMeetingIdAndAgendaId(meetingId, Long.parseLong(tuple.getValue()))
+                )
+                .flatMap(Optional::stream)
                 .toList();
     }
 
-    public boolean existsMeetingAgenda(Long meetingId, Long agendaId) {
-        String meetingAgendaKey = getMeetingAgendaKey(meetingId, agendaId);
-        return redisOperator.containsKey(meetingAgendaKey);
-    }
+    // 아젠다 id를 얻고, 아젠다 목록에 id를 등록
+    public Long saveAgendas(Long meetingId, int sortOrder) {
+        // 아젠다 id 생성
+        String meetingAgendaSequenceKey = getMeetingAgendaSequenceKey(meetingId);
+        Long agendaId = redisOperator.increment(meetingAgendaSequenceKey);
 
-    public Long saveAgendas(Long meetingId, Integer score) {
-        Long agendaId = redisOperator.increment(getMeetingAgendaSequenceKey(meetingId)); // 아젠다 id 생성
+        // 아젠다 목록에 id 등록
         String meetingAgendasKey = getMeetingAgendasKey(meetingId);
-        redisOperator.zAdd(meetingAgendasKey, String.valueOf(agendaId), Double.valueOf(score));
+        redisOperator.zAdd(meetingAgendasKey, String.valueOf(agendaId), (double) sortOrder);
+
         return agendaId;
     }
 
-    public void saveAgenda(Long meetingId, Long agendaId, Map<String,Object> map) {
+    public void saveAgenda(Long meetingId, Long agendaId, Map<String, String> map) {
         String meetingAgendaKey = getMeetingAgendaKey(meetingId, agendaId);
         redisOperator.hPutAll(meetingAgendaKey, map);
     }
 
-    public void saveCurrentAgenda(Long meetingId, Map<String,String> agenda) {
+    public void saveCurrentAgenda(Long meetingId, Map<String, String> agenda) {
         String meetingCurrentAgendaKey = getMeetingCurrentAgendaKey(meetingId);
         redisOperator.sAdd(meetingCurrentAgendaKey, agenda);
     }
 
-    public void updateAgenda(Long meetingId, Long agendaId, String field, Object value) {
+    public void updateAgenda(Long meetingId, Long agendaId, String title, int estimatedMinutes) {
         String meetingAgendaKey = getMeetingAgendaKey(meetingId, agendaId);
-        redisOperator.hSet(meetingAgendaKey, field, String.valueOf(value));
+        redisOperator.hSet(meetingAgendaKey, "title", title);
+        redisOperator.hSet(meetingAgendaKey, "estimatedMinutes", String.valueOf(estimatedMinutes));
+    }
+
+    public void updateAgendaCheck(Long meetingId, Long agendaId, boolean isChecked) {
+        String meetingAgendaKey = getMeetingAgendaKey(meetingId, agendaId);
+        redisOperator.hSet(meetingAgendaKey, "isChecked", isChecked);
     }
 
     public void deleteAgendas(Long meetingId, Long agendaId) {

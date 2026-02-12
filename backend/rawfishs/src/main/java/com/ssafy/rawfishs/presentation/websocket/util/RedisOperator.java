@@ -97,7 +97,7 @@ public class RedisOperator {
         redisTemplate.opsForHash().put(key, field, value);
     }
 
-    public void hPutAll(String key, Map<String, Object> values) {
+    public void hPutAll(String key, Map<String, String> values) {
         redisTemplate.opsForHash().putAll(key, values);
     }
 
