@@ -2,9 +2,9 @@ package com.ssafy.rawfishs.application.meeting.service;
 
 import com.ssafy.rawfishs.application.meeting.dto.MeetingQueueDto;
 import com.ssafy.rawfishs.common.response.error.ErrorType;
-import com.ssafy.rawfishs.domain.meeting.model.MeetingQueue;
+import com.ssafy.rawfishs.domain.meeting.model.MeetingQueueState;
 import com.ssafy.rawfishs.domain.meeting.repository.MeetingQueueRepository;
-import com.ssafy.rawfishs.domain.meetingparticipant.model.MeetingParticipant;
+import com.ssafy.rawfishs.domain.meetingparticipant.model.MeetingParticipantState;
 import com.ssafy.rawfishs.domain.meetingparticipant.repository.MeetingParticipantStateRepository;
 import com.ssafy.rawfishs.infrastructure.redis.pubsub.service.RedisPubSubService;
 import com.ssafy.rawfishs.presentation.websocket.exception.WebSocketException;
@@ -40,10 +40,10 @@ public class MeetingQueueService {
         meetingQueueRepository.save(meetingId, userId);
 
         // 현재 큐 상태 조회
-        List<MeetingQueue> meetingQueues = meetingQueueRepository.findAll(meetingId);
+        List<MeetingQueueState> meetingQueueStates = meetingQueueRepository.findAll(meetingId);
 
         // 응답 생성
-        List<MeetingQueueDto.QueueUserDto> queueUserDtos = toQueueUserDto(meetingId, meetingQueues);
+        List<MeetingQueueDto.QueueUserDto> queueUserDtos = toQueueUserDto(meetingId, meetingQueueStates);
         MeetingQueueDto.Response payload = MeetingQueueDto.Response.of(queueUserDtos);
         MeetingDto.Response response = MeetingDto.Response.of(request.eventType(), payload);
 
@@ -61,10 +61,10 @@ public class MeetingQueueService {
         meetingQueueRepository.deleteMeetingQueue(meetingId, userId);
 
         // 현재 큐 상태 조회
-        List<MeetingQueue> meetingQueues = meetingQueueRepository.findAll(meetingId);
+        List<MeetingQueueState> meetingQueueStates = meetingQueueRepository.findAll(meetingId);
 
         // 응답 생성
-        List<MeetingQueueDto.QueueUserDto> queueUserDtos = toQueueUserDto(meetingId, meetingQueues);
+        List<MeetingQueueDto.QueueUserDto> queueUserDtos = toQueueUserDto(meetingId, meetingQueueStates);
         MeetingQueueDto.Response payload = MeetingQueueDto.Response.of(queueUserDtos);
         MeetingDto.Response response = MeetingDto.Response.of(request.eventType(), payload);
 
@@ -74,10 +74,10 @@ public class MeetingQueueService {
 
     public void syncQueue(MeetingDto.Request request, Long meetingId, String name) {
         // 현재 큐 상태 조회
-        List<MeetingQueue> meetingQueues = meetingQueueRepository.findAll(meetingId);
+        List<MeetingQueueState> meetingQueueStates = meetingQueueRepository.findAll(meetingId);
 
         // 응답 생성
-        List<MeetingQueueDto.QueueUserDto> queueUserDtos = toQueueUserDto(meetingId, meetingQueues);
+        List<MeetingQueueDto.QueueUserDto> queueUserDtos = toQueueUserDto(meetingId, meetingQueueStates);
         MeetingQueueDto.Response payload = MeetingQueueDto.Response.of(queueUserDtos);
         MeetingDto.Response response = MeetingDto.Response.of(request.eventType(), payload);
 
@@ -85,17 +85,17 @@ public class MeetingQueueService {
         messageTemplate.convertAndSendToUser(name, "/queue" + MEETING_PRIVATE_CHANNEL, response);
     }
 
-    private List<MeetingQueueDto.QueueUserDto> toQueueUserDto(Long meetingId, List<MeetingQueue> meetingQueues) {
-        return IntStream.range(0, meetingQueues.size())
+    private List<MeetingQueueDto.QueueUserDto> toQueueUserDto(Long meetingId, List<MeetingQueueState> meetingQueueStates) {
+        return IntStream.range(0, meetingQueueStates.size())
                 .mapToObj(i -> {
-                    MeetingQueue meetingQueue = meetingQueues.get(i);
-                    MeetingParticipant meetingParticipant = meetingParticipantStateRepository.findByMeetingIdAndUserId(meetingId, meetingQueue.userId())
+                    MeetingQueueState meetingQueueState = meetingQueueStates.get(i);
+                    MeetingParticipantState meetingParticipantState = meetingParticipantStateRepository.findByMeetingIdAndUserId(meetingId, meetingQueueState.userId())
                             .orElseThrow(() -> new WebSocketException(ErrorType.MEETING_PARTICIPANT_NOT_FOUND));
 
                     return MeetingQueueDto.QueueUserDto.of(
-                            meetingParticipant.nickname(),
+                            meetingParticipantState.nickname(),
                             i + 1,
-                            meetingQueue.currentTimeMillis()
+                            meetingQueueState.currentTimeMillis()
                     );
                 })
                 .toList();

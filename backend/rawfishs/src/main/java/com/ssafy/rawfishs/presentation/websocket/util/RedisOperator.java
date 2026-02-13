@@ -53,7 +53,7 @@ public class RedisOperator {
         redisTemplate.opsForList().rightPush(key, value);
     }
 
-    public List<Object> lRange(String key, long start, long end) {
+    public List<String> lRange(String key, long start, long end) {
         return redisTemplate.opsForList().range(key, start, end);
     }
 

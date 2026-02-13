@@ -1,6 +1,6 @@
 package com.ssafy.rawfishs.domain.agenda.repository;
 
-import com.ssafy.rawfishs.domain.agenda.model.Agenda;
+import com.ssafy.rawfishs.domain.agenda.model.AgendaState;
 import com.ssafy.rawfishs.presentation.websocket.util.JsonConverter;
 import com.ssafy.rawfishs.presentation.websocket.util.RedisOperator;
 import lombok.RequiredArgsConstructor;
@@ -63,15 +63,15 @@ public class AgendaStateRepository {
         return String.format(MEETING_OFF_AGENDA_KEY, meetingId);
     }
 
-    public Optional<Agenda> findByMeetingIdAndAgendaId(Long meetingId, Long agendaId) {
+    public Optional<AgendaState> findByMeetingIdAndAgendaId(Long meetingId, Long agendaId) {
         String meetingAgendaKey = getMeetingAgendaKey(meetingId, agendaId);
 
         return Optional.ofNullable(redisOperator.hEntries(meetingAgendaKey))
                 .filter(map -> !map.isEmpty())
-                .map(map -> jsonConverter.deserialize(map, Agenda.class));
+                .map(map -> jsonConverter.deserialize(map, AgendaState.class));
     }
 
-    public List<Agenda> findAll(Long meetingId) {
+    public List<AgendaState> findAll(Long meetingId) {
         String meetingAgendasKey = getMeetingAgendasKey(meetingId);
 
         Set<ZSetOperations.TypedTuple<String>> tuples = redisOperator.zRangeWithScores(meetingAgendasKey, 0, -1);

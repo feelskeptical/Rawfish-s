@@ -2,6 +2,7 @@ package com.ssafy.rawfishs.application.agenda.dto;
 
 
 import com.ssafy.rawfishs.domain.agenda.entity.Agenda;
+import com.ssafy.rawfishs.domain.agenda.model.AgendaState;
 import com.ssafy.rawfishs.domain.meeting.entity.Meeting;
 
 import java.util.List;
@@ -22,13 +23,13 @@ public class AgendasDto {
             Integer sortOrder,
             int estimatedMinutes
     ){
-        public static AgendasDto.AgendaDto from(com.ssafy.rawfishs.domain.agenda.model.Agenda agenda) {
+        public static AgendasDto.AgendaDto from(AgendaState agendaState) {
             return new AgendasDto.AgendaDto(
-                    agenda.id(),
-                    agenda.title(),
-                    agenda.isChecked(),
-                    agenda.sortOrder(),
-                    agenda.estimatedMinutes()
+                    agendaState.id(),
+                    agendaState.title(),
+                    agendaState.isChecked(),
+                    agendaState.sortOrder(),
+                    agendaState.estimatedMinutes()
             );
         }
 

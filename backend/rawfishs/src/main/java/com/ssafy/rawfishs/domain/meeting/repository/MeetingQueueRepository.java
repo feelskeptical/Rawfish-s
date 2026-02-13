@@ -1,6 +1,6 @@
 package com.ssafy.rawfishs.domain.meeting.repository;
 
-import com.ssafy.rawfishs.domain.meeting.model.MeetingQueue;
+import com.ssafy.rawfishs.domain.meeting.model.MeetingQueueState;
 import com.ssafy.rawfishs.domain.meetingparticipant.repository.MeetingParticipantStateRepository;
 import com.ssafy.rawfishs.presentation.websocket.util.RedisOperator;
 import lombok.RequiredArgsConstructor;
@@ -58,7 +58,7 @@ public class MeetingQueueRepository {
         redisOperator.delete(meetingQueueKey);
     }
 
-    public List<MeetingQueue> findAll(Long meetingId) {
+    public List<MeetingQueueState> findAll(Long meetingId) {
         String meetingQueueKey = getMeetingQueueKey(meetingId);
 
         Set<ZSetOperations.TypedTuple<String>> tuples = redisOperator.zRangeWithScores(meetingQueueKey, 0, -1);
@@ -69,7 +69,7 @@ public class MeetingQueueRepository {
 
         return tuples.stream()
                 .map(tuple ->
-                        new MeetingQueue(
+                        new MeetingQueueState(
                                 Long.parseLong(tuple.getValue()),
                                 tuple.getScore().longValue()
                         )

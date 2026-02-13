@@ -4,7 +4,7 @@ import com.ssafy.rawfishs.domain.meetingparticipant.type.ParticipantType;
 import com.ssafy.rawfishs.domain.user.type.UserType;
 
 
-public record MeetingParticipant(
+public record MeetingParticipantState(
         Long userId,
         String nickname,
         UserType userType,

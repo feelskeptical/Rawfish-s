@@ -3,7 +3,7 @@ package com.ssafy.rawfishs.domain.agenda.model;
 import java.time.LocalDateTime;
 import java.util.Map;
 
-public record Agenda(
+public record AgendaState(
     Long id,
     String title,
     int sortOrder,

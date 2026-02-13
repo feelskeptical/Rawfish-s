@@ -1,8 +1,6 @@
 package com.ssafy.rawfishs.domain.meetingparticipant.repository;
 
-import com.ssafy.rawfishs.application.meeting.dto.MeetingInfoDto;
-import com.ssafy.rawfishs.domain.meetingparticipant.model.MeetingParticipant;
-import com.ssafy.rawfishs.domain.meetingparticipant.type.ParticipantType;
+import com.ssafy.rawfishs.domain.meetingparticipant.model.MeetingParticipantState;
 import com.ssafy.rawfishs.domain.user.type.UserType;
 import com.ssafy.rawfishs.presentation.websocket.util.JsonConverter;
 import com.ssafy.rawfishs.presentation.websocket.util.RedisOperator;
@@ -12,7 +10,6 @@ import org.springframework.stereotype.Repository;
 
 import java.time.Duration;
 import java.util.List;
-import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 
@@ -28,21 +25,20 @@ public class MeetingParticipantStateRepository {
     /**
      * 사용자가 현재 참가한 미팅 (List)
      * key = user:{userId}:current-meeting
-     *
-     *
+     * <p>
+     * <p>
      * 특정 회의의 특정 참가자 정보 (Hash)
      * key = meeting:{meetingId}:user:{userId}
      * field = userId
      * field = nickname
      * field = userType
      * field = participantType
-     *
-     *
+     * <p>
+     * <p>
      * 특정 회의 참가자 목록 (List)
      * key = meeting:{meetingId}:participants
      *
      */
-
 
 
     public static String getMeetingUserKey(Long meetingId, Long userId) {
@@ -85,33 +81,25 @@ public class MeetingParticipantStateRepository {
         return (String) redisOperator.hGet(meetingUserKey, field);
     }
 
-    public Optional<MeetingParticipant> findByMeetingIdAndUserId(Long meetingId, Long userId) {
+    // 특정 미팅의 특정 참여자 정보 조회
+    public Optional<MeetingParticipantState> findByMeetingIdAndUserId(Long meetingId, Long userId) {
         String meetingUserKey = getMeetingUserKey(meetingId, userId);
 
         return Optional.ofNullable(redisOperator.hEntries(meetingUserKey))
                 .filter(map -> !map.isEmpty())
-                .map(map -> jsonConverter.deserialize(map, MeetingParticipant.class));
-    }
-
-    // 특정 미팅의 특정 참여자 조회
-    public MeetingInfoDto.ParticipantInfo getMeetingParticipant(Long meetingId, Long userId) {
-        String meetingUserKey = getMeetingUserKey(meetingId, userId);
-
-        String nickname = redisOperator.hGet(meetingUserKey, "nickname").toString();
-        ParticipantType participantType = ParticipantType.from(redisOperator.hGet(meetingUserKey, "participantType").toString());
-        UserType userType = UserType.from(redisOperator.hGet(meetingUserKey, "userType").toString());
-
-        return new MeetingInfoDto.ParticipantInfo(Long.valueOf(userId.toString()), nickname, participantType, userType);
+                .map(map -> jsonConverter.deserialize(map, MeetingParticipantState.class));
     }
 
     // 특정 미팅의 모든 참여자 조회
-    public List<MeetingInfoDto.ParticipantInfo> getMeetingParticipants(Long meetingId) {
+    public List<MeetingParticipantState> findAll(Long meetingId) {
         String meetingParticipantsKey = getMeetingParticipantsKey(meetingId);
-        List<Object> range = redisOperator.lRange(meetingParticipantsKey, 0, -1);
+        List<String> range = redisOperator.lRange(meetingParticipantsKey, 0, -1);
 
         return range.stream()
-                .map((userId)->
-                getMeetingParticipant(meetingId, Long.valueOf(userId.toString())))
+                .map((userId) ->
+                        findByMeetingIdAndUserId(meetingId, Long.valueOf(userId))
+                )
+                .flatMap(Optional::stream)
                 .toList();
     }
 

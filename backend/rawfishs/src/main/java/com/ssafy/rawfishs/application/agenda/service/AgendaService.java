@@ -3,7 +3,7 @@ package com.ssafy.rawfishs.application.agenda.service;
 import com.ssafy.rawfishs.application.agenda.dto.*;
 import com.ssafy.rawfishs.common.exception.BusinessException;
 import com.ssafy.rawfishs.common.response.error.ErrorType;
-import com.ssafy.rawfishs.domain.agenda.model.Agenda;
+import com.ssafy.rawfishs.domain.agenda.model.AgendaState;
 import com.ssafy.rawfishs.domain.agenda.repository.AgendaRepository;
 import com.ssafy.rawfishs.domain.agenda.repository.AgendaStateRepository;
 import com.ssafy.rawfishs.domain.meetingparticipant.repository.MeetingParticipantRepository;
@@ -35,10 +35,10 @@ public class AgendaService {
 
     public void syncAgenda(MeetingDto.Request request, Long meetingId, String name) {
         // 현재 아젠다 상태 조회
-        List<Agenda> agendas = agendaStateRepository.findAll(meetingId);
+        List<AgendaState> agendaStates = agendaStateRepository.findAll(meetingId);
 
         // 응답 생성
-        List<AgendasDto.AgendaDto> agendaDtos = agendas.stream()
+        List<AgendasDto.AgendaDto> agendaDtos = agendaStates.stream()
                 .map(AgendasDto.AgendaDto::from)
                 .toList();
 
@@ -59,10 +59,10 @@ public class AgendaService {
         agendaStateRepository.saveAgenda(meetingId, agendaId, requestPayload.toMap(agendaId.toString()));
 
         // 현재 아젠다 상태 조회
-        List<Agenda> agendas = agendaStateRepository.findAll(meetingId);
+        List<AgendaState> agendaStates = agendaStateRepository.findAll(meetingId);
 
         // 응답 생성
-        List<AgendasDto.AgendaDto> agendaDtos = agendas.stream()
+        List<AgendasDto.AgendaDto> agendaDtos = agendaStates.stream()
                 .map(AgendasDto.AgendaDto::from)
                 .toList();
 
@@ -80,10 +80,10 @@ public class AgendaService {
         agendaStateRepository.updateAgenda(meetingId, requestPayload.agendaId(), requestPayload.title(), requestPayload.estimatedMinutes());
 
         // 현재 아젠다 상태 조회
-        List<Agenda> agendas = agendaStateRepository.findAll(meetingId);
+        List<AgendaState> agendaStates = agendaStateRepository.findAll(meetingId);
 
         // 응답 생성
-        List<AgendasDto.AgendaDto> agendaDtos = agendas.stream()
+        List<AgendasDto.AgendaDto> agendaDtos = agendaStates.stream()
                 .map(AgendasDto.AgendaDto::from)
                 .toList();
 
@@ -104,10 +104,10 @@ public class AgendaService {
         agendaStateRepository.deleteAgenda(meetingId, requestPayload.agendaId());
 
         // 현재 아젠다 상태 조회
-        List<Agenda> agendas = agendaStateRepository.findAll(meetingId);
+        List<AgendaState> agendaStates = agendaStateRepository.findAll(meetingId);
 
         // 응답 생성
-        List<AgendasDto.AgendaDto> agendaDtos = agendas.stream()
+        List<AgendasDto.AgendaDto> agendaDtos = agendaStates.stream()
                 .map(AgendasDto.AgendaDto::from)
                 .toList();
 
@@ -125,7 +125,7 @@ public class AgendaService {
         agendaStateRepository.updateAgendaCheck(meetingId, requestPayload.agendaId(), requestPayload.isChecked());
 
         // 현재 아젠다 상태 조회
-        List<Agenda> agendas = agendaStateRepository.findAll(meetingId);
+        List<AgendaState> agendaStates = agendaStateRepository.findAll(meetingId);
 
         // 현재 아젠다 등록
         if (requestPayload.isChecked()) { // 체크한 경우
@@ -133,7 +133,7 @@ public class AgendaService {
         }
 
         // 응답 생성
-        List<AgendasDto.AgendaDto> agendaDtos = agendas.stream()
+        List<AgendasDto.AgendaDto> agendaDtos = agendaStates.stream()
                 .map(AgendasDto.AgendaDto::from)
                 .toList();
 
@@ -170,11 +170,11 @@ public class AgendaService {
     }
 
     private void updateCurrentAgenda(Long meetingId, Long agendaId) {
-        List<Agenda> agendas = agendaStateRepository.findAll(meetingId);
+        List<AgendaState> agendaStates = agendaStateRepository.findAll(meetingId);
 
-        for (int i = 0; i < agendas.size() - 1; i++) {
-            if (agendas.get(i).id().equals(agendaId)) {
-                agendaStateRepository.saveCurrentAgenda(meetingId, agendas.get(i + 1).toMap());
+        for (int i = 0; i < agendaStates.size() - 1; i++) {
+            if (agendaStates.get(i).id().equals(agendaId)) {
+                agendaStateRepository.saveCurrentAgenda(meetingId, agendaStates.get(i + 1).toMap());
                 break;
             }
         }
