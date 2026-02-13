@@ -19,11 +19,11 @@ public class MeetingParticipant extends BaseTimeEntity {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    @Enumerated(EnumType.STRING)
-    private ParticipantType role;
-
     @Column(nullable = false)
     private String nickname;
+
+    @Enumerated(EnumType.STRING)
+    private ParticipantType participantType;
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "user_id", nullable = false)
@@ -34,8 +34,8 @@ public class MeetingParticipant extends BaseTimeEntity {
     private Meeting meeting;
 
     @Builder
-    private MeetingParticipant(ParticipantType role, User user, Meeting meeting, String nickname) {
-        this.role = role;
+    private MeetingParticipant(ParticipantType participantType, User user, Meeting meeting, String nickname) {
+        this.participantType = participantType;
         this.user = user;
         this.meeting = meeting;
         this.nickname = nickname;

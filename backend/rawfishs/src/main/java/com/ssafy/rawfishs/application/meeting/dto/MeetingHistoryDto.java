@@ -29,7 +29,7 @@ public class MeetingHistoryDto {
                     meeting.getTitle(),
                     durationMinutes,
                     date,
-                    participant.getRole(),
+                    participant.getParticipantType(),
                     meeting.getParticipantCount()
             );
         }

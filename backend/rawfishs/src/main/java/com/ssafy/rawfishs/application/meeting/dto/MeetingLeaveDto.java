@@ -4,10 +4,10 @@ import java.util.List;
 
 public class MeetingLeaveDto {
     public record Response(
-            List<MeetingInfoDto.ParticipantInfo> participants,
+            List<MeetingParticipantsDto.ParticipantInfo> participants,
             List<MeetingQueueDto.QueueUserDto> queueUsers
     ) {
-        public static MeetingLeaveDto.Response of(List<MeetingInfoDto.ParticipantInfo> participants, List<MeetingQueueDto.QueueUserDto> queueUsers) {
+        public static MeetingLeaveDto.Response of(List<MeetingParticipantsDto.ParticipantInfo> participants, List<MeetingQueueDto.QueueUserDto> queueUsers) {
             return new MeetingLeaveDto.Response(participants, queueUsers);
         }
     }

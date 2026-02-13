@@ -25,16 +25,16 @@ public class MeetingParticipantStateRepository {
     /**
      * 사용자가 현재 참가한 미팅 (List)
      * key = user:{userId}:current-meeting
-     * <p>
-     * <p>
+     *
+     *
      * 특정 회의의 특정 참가자 정보 (Hash)
      * key = meeting:{meetingId}:user:{userId}
      * field = userId
      * field = nickname
      * field = userType
      * field = participantType
-     * <p>
-     * <p>
+     *
+     *
      * 특정 회의 참가자 목록 (List)
      * key = meeting:{meetingId}:participants
      *
@@ -162,7 +162,7 @@ public class MeetingParticipantStateRepository {
 
     public void deleteMeetingParticipants(Long meetingId, Long userId) {
         String meetingParticipantsKey = getMeetingParticipantsKey(meetingId);
-        redisOperator.remove(meetingParticipantsKey, String.valueOf(userId));
+        redisOperator.lRemove(meetingParticipantsKey, String.valueOf(userId));
     }
 
     public void deleteMeetingParticipantsInBatch(Long meetingId) {

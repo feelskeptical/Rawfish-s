@@ -7,6 +7,7 @@ import com.ssafy.rawfishs.common.response.error.ErrorType;
 import com.ssafy.rawfishs.domain.agenda.model.AgendaState;
 import com.ssafy.rawfishs.domain.agenda.repository.AgendaStateRepository;
 import com.ssafy.rawfishs.domain.meeting.entity.Meeting;
+import com.ssafy.rawfishs.domain.meeting.model.MeetingQueueState;
 import com.ssafy.rawfishs.domain.meeting.repository.MeetingStateRepository;
 import com.ssafy.rawfishs.domain.meeting.repository.MeetingQueueRepository;
 import com.ssafy.rawfishs.domain.meeting.repository.MeetingRepository;
@@ -28,9 +29,9 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.stream.IntStream;
 
 import static com.ssafy.rawfishs.domain.meetingparticipant.type.ParticipantType.HOST;
-import static com.ssafy.rawfishs.domain.meetingparticipant.type.ParticipantType.PARTICIPANT;
 import static com.ssafy.rawfishs.domain.user.type.UserType.USER;
 import static com.ssafy.rawfishs.presentation.websocket.constants.WebSocketConstants.MEETING_PRIVATE_CHANNEL;
 import static com.ssafy.rawfishs.presentation.websocket.constants.WebSocketConstants.MEETING_PUBLIC_CHANNEL;
@@ -95,55 +96,44 @@ public class MeetingInfoService {
         messageTemplate.convertAndSendToUser(username, "/queue" + MEETING_PRIVATE_CHANNEL, response);
     }
 
+    @Transactional
     public void leaveMeeting(Long meetingId, MeetingDto.Request request, Long userId) {
-        String userType = meetingParticipantStateRepository.getMeetingParticipantInfo(meetingId, userId, "userType");
+        MeetingParticipantState meetingParticipantState = meetingParticipantStateRepository.findByMeetingIdAndUserId(meetingId, userId)
+                .orElseThrow(() -> new WebSocketException(ErrorType.MEETING_PARTICIPANT_NOT_FOUND));
 
-        //if(유저) db 저장
-        if (USER.name().equals(userType)) {
-            MeetingInfoDto.ParticipantInfo meetingParticipantInfo = meetingParticipantStateRepository.getMeetingParticipant(meetingId, userId);
-
-            User user = userRepository.findById(userId)
-                    .orElseThrow(() -> new BusinessException(ErrorType.USER_NOT_FOUND));
-
-            Meeting meeting = meetingRepository.findById(meetingId)
-                    .orElseThrow(() -> new BusinessException(ErrorType.MEETING_NOT_FOUND));
-
-            MeetingParticipant meetingParticipant = meetingParticipantInfo.of(
-                    PARTICIPANT,
-                    user,
-                    meeting
-            );
-
-            meetingParticipantRepository.save(meetingParticipant);
+        // 인증한 사용자인 경우, 참석자 정보 db에 저장
+        if (USER == meetingParticipantState.userType()) {
+            saveMeetingParticipant(meetingId, userId, meetingParticipantState);
         }
 
-        //레디스 삭제
+        //레디스 데이터 삭제
         // 1. 발언 대기열 삭제
         if (meetingQueueRepository.existsByMeetingIdAndUserId(meetingId, userId)) {
             meetingQueueRepository.deleteMeetingQueue(meetingId, userId);
         }
 
-        // 2. 회의 참가자 관련 삭제
-        meetingParticipantStateRepository.deleteUserCurrentMeeting(userId);
-        meetingParticipantStateRepository.deleteMeetingUser(meetingId, userId);
-        meetingParticipantStateRepository.deleteMeetingParticipants(meetingId, userId);
+        // 2. 회의 참가자 관련 정보 삭제
+        deleteMeetingParticipantState(meetingId, userId);
 
         // 응답 구성
-        List<MeetingInfoDto.ParticipantInfo> meetingParticipants = meetingParticipantStateRepository.getMeetingParticipants(meetingId);
-        List<MeetingQueueDto.QueueUserDto> meetingQueueUsers = meetingQueueRepository.findAll(meetingId);
+        // 1. 회의 참여자 상태
+        List<MeetingParticipantState> meetingParticipantStates = meetingParticipantStateRepository.findAll(meetingId);
+        List<MeetingParticipantsDto.ParticipantInfo> meetingParticipants = meetingParticipantStates.stream()
+                .map(MeetingParticipantsDto.ParticipantInfo::from)
+                .toList();
+
+        // 2. 현재 발언 대기열 상태
+        List<MeetingQueueState> meetingQueueStates = meetingQueueRepository.findAll(meetingId);
+        List<MeetingQueueDto.QueueUserDto> meetingQueueUsers = toQueueUserDto(meetingId, meetingQueueStates);
 
         MeetingLeaveDto.Response payload = MeetingLeaveDto.Response.of(meetingParticipants, meetingQueueUsers);
         MeetingDto.Response response = MeetingDto.Response.of(request.eventType(), payload);
 
-        try {
-            pubSubService.publish(MEETING_PUBLIC_CHANNEL + meetingId, jsonConverter.serialize(response));
-        } catch (Exception e) {
-            log.warn("회의 나가기 이벤트 발행 실패. meetingId={}, userId={}, message={}",
-                    meetingId, userId, e.getMessage());
-        }
+        pubSubService.publish(MEETING_PUBLIC_CHANNEL + meetingId, jsonConverter.serialize(response));
     }
 
     public void endMeeting(Long meetingId, MeetingDto.Request request) {
+        validateMeetingHost(meetingId, null);
         // 즉시 응답 전송
         MeetingDto.Response response = MeetingDto.Response.of(request.eventType(), null);
 
@@ -157,13 +147,6 @@ public class MeetingInfoService {
         meetingEndService.processEndMeetingAsync(meetingId);
     }
 
-    private void validateMeetingHost(Long meetingId, Long userId) {
-        String participantType = meetingParticipantStateRepository.getMeetingParticipantInfo(meetingId, userId, "participantType");
-        if (!HOST.name().equals(participantType)) {
-            throw new WebSocketException(ErrorType.MEETING_HOST_REQUIRED);
-        }
-    }
-
     private MeetingInfoDto.AgendaSchedule calculateAgendaSchedule(Meeting meeting, List<AgendaState> agendaStates) {
         LocalDateTime startDateTime = meeting.getCreatedAt();
 
@@ -174,5 +157,48 @@ public class MeetingInfoService {
         LocalDateTime estimatedEndDateTime = startDateTime.plusMinutes(totalEstimatedMinutes);
 
         return MeetingInfoDto.AgendaSchedule.of(startDateTime, estimatedEndDateTime, estimatedEndDateTime);
+    }
+
+    private void deleteMeetingParticipantState(Long meetingId, Long userId) {
+        meetingParticipantStateRepository.deleteUserCurrentMeeting(userId);
+        meetingParticipantStateRepository.deleteMeetingUser(meetingId, userId);
+        meetingParticipantStateRepository.deleteMeetingParticipants(meetingId, userId);
+    }
+
+    private void saveMeetingParticipant(Long meetingId, Long userId, MeetingParticipantState meetingParticipantState) {
+        User user = userRepository.findById(userId)
+                .orElseThrow(() -> new BusinessException(ErrorType.USER_NOT_FOUND));
+
+        Meeting meeting = meetingRepository.findById(meetingId)
+                .orElseThrow(() -> new BusinessException(ErrorType.MEETING_NOT_FOUND));
+
+        MeetingParticipant meetingParticipant = meetingParticipantState.toEntity(user, meeting);
+
+        meetingParticipantRepository.save(meetingParticipant);
+    }
+
+    private List<MeetingQueueDto.QueueUserDto> toQueueUserDto(Long meetingId, List<MeetingQueueState> meetingQueueStates) {
+        return IntStream.range(0, meetingQueueStates.size())
+                .mapToObj(i -> {
+                    MeetingQueueState meetingQueueState = meetingQueueStates.get(i);
+                    MeetingParticipantState meetingParticipantState = meetingParticipantStateRepository.findByMeetingIdAndUserId(meetingId, meetingQueueState.userId())
+                            .orElseThrow(() -> new WebSocketException(ErrorType.MEETING_PARTICIPANT_NOT_FOUND));
+
+                    return MeetingQueueDto.QueueUserDto.of(
+                            meetingParticipantState.nickname(),
+                            i + 1,
+                            meetingQueueState.currentTimeMillis()
+                    );
+                })
+                .toList();
+    }
+
+    private void validateMeetingHost(Long meetingId, Long userId) {
+        MeetingParticipantState meetingParticipantState = meetingParticipantStateRepository.findByMeetingIdAndUserId(meetingId, userId)
+                .orElseThrow(() -> new WebSocketException(ErrorType.MEETING_PARTICIPANT_NOT_FOUND));
+
+        if (HOST != meetingParticipantState.participantType()) {
+            throw new WebSocketException(ErrorType.MEETING_HOST_REQUIRED);
+        }
     }
 }
