@@ -15,14 +15,14 @@ import java.util.concurrent.ConcurrentHashMap;
 @Slf4j
 @RequiredArgsConstructor
 @Service
-public class OffAgendaSubscriptionService {
+public class OffAgendaSubscriptionService implements SubscriptionService{
     private final StreamMessageListenerContainer<String, MapRecord<String, String, String>> container;
     private final OffAgendaStreamListener offAgendaStreamListener;
     private final ConcurrentHashMap<Long, Subscription> activeSubscriptions = new ConcurrentHashMap<>();
 
     public void subscribe(Long meetingId) {
         if (activeSubscriptions.containsKey(meetingId)) {
-            log.error("이미 안건 이탈 redis stream을 구독한 회의입니다.");
+            log.error("[error] meetingId={}, 이미 안건 이탈 redis stream을 구독한 회의입니다.", meetingId);
             return;
         }
 
@@ -37,7 +37,7 @@ public class OffAgendaSubscriptionService {
         log.info("[info] meetingId={} 안건 이탈 redis stream 구독 시작", meetingId);
     }
 
-    public void unSubscribe(Long meetingId) {
+    public void unsubscribe(Long meetingId) {
         Subscription subscription = activeSubscriptions.remove(meetingId);
 
         if (subscription != null) {

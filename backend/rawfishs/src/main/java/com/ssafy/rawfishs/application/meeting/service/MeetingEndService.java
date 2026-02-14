@@ -127,8 +127,8 @@ public class MeetingEndService {
 
 
         // 8. redis stream 구독 해제
-        sttSubscriptionService.unSubscribe(meetingId);
-        offAgendaSubscriptionService.unSubscribe(meetingId);
+        sttSubscriptionService.unsubscribe(meetingId);
+        offAgendaSubscriptionService.unsubscribe(meetingId);
 
         // 9. 회의 상태 삭제
         meetingStateRepository.deleteMeeting(meetingId);

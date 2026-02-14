@@ -29,7 +29,7 @@ public class OffAgendaStreamListener implements StreamListener<String, MapRecord
 
         OffAgendaDto offAgendaDto = objectMapper.convertValue(message.getValue(), OffAgendaDto.class);
 
-        log.info("안건이탈 감지 offAgendaDto={}",offAgendaDto);
+        log.info("[info] meetingId={}, 안건이탈 감지={}", meetingId, offAgendaDto);
 
         MeetingDto.Response response = MeetingDto.Response.of(OFF_AGENDA, offAgendaDto);
         messagingTemplate.convertAndSend("/topic"+ MEETING_PUBLIC_CHANNEL + meetingId, response);
