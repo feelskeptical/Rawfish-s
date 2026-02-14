@@ -4,7 +4,7 @@ import com.ssafy.rawfishs.application.meeting.dto.SttMessagesDto;
 import com.ssafy.rawfishs.common.response.error.ErrorType;
 import com.ssafy.rawfishs.domain.meetingparticipant.model.MeetingParticipantState;
 import com.ssafy.rawfishs.domain.meetingparticipant.repository.MeetingParticipantStateRepository;
-import com.ssafy.rawfishs.infrastructure.redis.stream.dto.MeetingSttDto;
+import com.ssafy.rawfishs.infrastructure.redis.stream.model.MeetingSttState;
 import com.ssafy.rawfishs.presentation.websocket.exception.WebSocketException;
 import com.ssafy.rawfishs.presentation.websocket.meeting.dto.MeetingDto;
 import com.ssafy.rawfishs.presentation.websocket.util.JsonConverter;
@@ -35,13 +35,13 @@ public class SttStreamListener implements StreamListener<String, MapRecord<Strin
         String streamKey = message.getStream(); // meeting:1:stt
         Long meetingId = extractMeetingIdFrom(streamKey);
 
-        MeetingSttDto meetingSttDto = jsonConverter.deserialize(message.getValue(), MeetingSttDto.class);
-        log.info("[info] meetingId={}, STT={}", meetingId, meetingSttDto);
+        MeetingSttState meetingSttState = jsonConverter.deserialize(message.getValue(), MeetingSttState.class);
+        log.info("[info] meetingId={}, STT={}", meetingId, meetingSttState);
 
-        String spokenAt = getSpokenAt(Long.parseLong(meetingSttDto.relativeTime()));
-        String nickname = getSpeakerNickname(meetingSttDto, meetingId);
+        String spokenAt = getSpokenAt(Long.parseLong(meetingSttState.relativeTime()));
+        String nickname = getSpeakerNickname(meetingSttState.userId(), meetingId);
 
-        SttMessagesDto.SttMessageDto payload = SttMessagesDto.SttMessageDto.of(nickname, meetingSttDto.stt(), spokenAt);
+        SttMessagesDto.SttMessageDto payload = SttMessagesDto.SttMessageDto.of(nickname, meetingSttState.stt(), spokenAt);
         MeetingDto.Response response = MeetingDto.Response.of(STT_LIVE, payload);
         messagingTemplate.convertAndSend("/topic" + MEETING_PUBLIC_CHANNEL + meetingId, response);
     }
@@ -60,11 +60,11 @@ public class SttStreamListener implements StreamListener<String, MapRecord<Strin
         return String.format("%02d:%02d:%02d", hours, minutes, seconds);
     }
 
-    private String getSpeakerNickname(MeetingSttDto meetingSttDto, Long meetingId) {
-        String nickname = meetingSttDto.userId();
+    private String getSpeakerNickname(String sttUserId, Long meetingId) {
+        String nickname = sttUserId;
 
-        if (meetingSttDto.userId() != null && meetingSttDto.userId().matches("^-?\\d+$")) {
-            Long userId = Long.parseLong(meetingSttDto.userId());
+        if (sttUserId != null && sttUserId.matches("^-?\\d+$")) {
+            Long userId = Long.parseLong(sttUserId);
 
             MeetingParticipantState meetingParticipantState = meetingParticipantStateRepository.findByMeetingIdAndUserId(meetingId, userId)
                     .orElseThrow(() -> new WebSocketException(ErrorType.MEETING_PARTICIPANT_NOT_FOUND));

@@ -1,6 +1,6 @@
 package com.ssafy.rawfishs.infrastructure.redis.stream.listener;
 
-import com.ssafy.rawfishs.infrastructure.redis.stream.dto.OffAgendaDto;
+import com.ssafy.rawfishs.infrastructure.redis.stream.model.OffAgendaState;
 import com.ssafy.rawfishs.presentation.websocket.meeting.dto.MeetingDto;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -27,11 +27,11 @@ public class OffAgendaStreamListener implements StreamListener<String, MapRecord
         String streamKey = message.getStream();
         Long meetingId = extractMeetingIdFrom(streamKey);
 
-        OffAgendaDto offAgendaDto = objectMapper.convertValue(message.getValue(), OffAgendaDto.class);
+        OffAgendaState offAgendaState = objectMapper.convertValue(message.getValue(), OffAgendaState.class);
 
-        log.info("[info] meetingId={}, 안건이탈 감지={}", meetingId, offAgendaDto);
+        log.info("[info] meetingId={}, 안건이탈 감지={}", meetingId, offAgendaState);
 
-        MeetingDto.Response response = MeetingDto.Response.of(OFF_AGENDA, offAgendaDto);
+        MeetingDto.Response response = MeetingDto.Response.of(OFF_AGENDA, offAgendaState);
         messagingTemplate.convertAndSend("/topic"+ MEETING_PUBLIC_CHANNEL + meetingId, response);
     }
 

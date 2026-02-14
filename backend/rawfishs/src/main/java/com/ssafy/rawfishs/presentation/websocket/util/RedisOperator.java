@@ -4,6 +4,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Range;
 import org.springframework.data.redis.connection.stream.MapRecord;
 import org.springframework.data.redis.core.RedisTemplate;
+import org.springframework.data.redis.core.StreamOperations;
 import org.springframework.data.redis.core.ZSetOperations;
 import org.springframework.stereotype.Service;
 
@@ -27,11 +28,11 @@ public class RedisOperator {
 
 
     // string
-    public void set(String key, Object value, Duration duration) {
+    public void set(String key, String value, Duration duration) {
         redisTemplate.opsForValue().set(key, value, duration);
     }
 
-    public void set(String key, Object value) {
+    public void set(String key, String value) {
         redisTemplate.opsForValue().set(key, value);
     }
 
@@ -107,9 +108,9 @@ public class RedisOperator {
 
 
     // stream
-    public List<MapRecord<String, Object, Object>> range(String key, String startId, String endId) {
-        return redisTemplate.opsForStream()
-                .range(key, Range.closed(startId, endId));
+    public List<MapRecord<String, String, String>> range(String key, String startId, String endId) {
+        StreamOperations<String, String, String> streamOperations = redisTemplate.opsForStream();
+        return streamOperations.range(key, Range.closed(startId, endId));
     }
 
     public void sDelete(MapRecord<String, Object, Object> record) {
@@ -128,9 +129,5 @@ public class RedisOperator {
 
     public void setRemove(String key, String value) {
         redisTemplate.opsForSet().remove(key, value);
-    }
-
-    public boolean setContains(String key, Object object) {
-        return redisTemplate.opsForSet().isMember(key, object);
     }
 }

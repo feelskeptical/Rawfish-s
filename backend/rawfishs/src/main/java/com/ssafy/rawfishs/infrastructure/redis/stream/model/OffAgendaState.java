@@ -1,6 +1,6 @@
-package com.ssafy.rawfishs.infrastructure.redis.stream.dto;
+package com.ssafy.rawfishs.infrastructure.redis.stream.model;
 
-public record OffAgendaDto(
+public record OffAgendaState(
         String topic,
         String leavedAt,
         String reason,
