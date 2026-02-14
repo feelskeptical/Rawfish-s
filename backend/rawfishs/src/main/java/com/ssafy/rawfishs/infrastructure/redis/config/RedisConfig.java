@@ -1,9 +1,8 @@
 package com.ssafy.rawfishs.infrastructure.redis.config;
 
-import com.ssafy.rawfishs.infrastructure.redis.pubsub.service.RedisPubSubService;
-import io.lettuce.core.RedisURI;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.data.redis.autoconfigure.DataRedisProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.data.redis.connection.RedisConnectionFactory;
@@ -12,10 +11,9 @@ import org.springframework.data.redis.connection.RedisStandaloneConfiguration;
 import org.springframework.data.redis.connection.lettuce.LettuceClientConfiguration;
 import org.springframework.data.redis.connection.lettuce.LettuceConnectionFactory;
 import org.springframework.data.redis.core.RedisTemplate;
-import org.springframework.data.redis.listener.PatternTopic;
-import org.springframework.data.redis.listener.RedisMessageListenerContainer;
-import org.springframework.data.redis.listener.adapter.MessageListenerAdapter;
 import org.springframework.data.redis.serializer.StringRedisSerializer;
+import org.springframework.util.StringUtils;
+
 
 @RequiredArgsConstructor
 @Configuration
@@ -23,35 +21,30 @@ public class RedisConfig {
     @Value("${spring.data.redis.url}")
     private String url;
 
+    private final DataRedisProperties redisProperties;
+
     // 기본 연결 객체
     @Bean
     public RedisConnectionFactory redisConnectionFactory() {
-        RedisURI redisURI = RedisURI.create(url);
 
-        RedisStandaloneConfiguration config =
-                new RedisStandaloneConfiguration(
-                        redisURI.getHost(),
-                        redisURI.getPort()
-                );
+        RedisStandaloneConfiguration standaloneConfig = new RedisStandaloneConfiguration(
+                redisProperties.getHost(),
+                redisProperties.getPort()
+        );
 
-        if (redisURI.getUsername() != null) {
-            config.setUsername(redisURI.getUsername());
+        if (StringUtils.hasText(redisProperties.getPassword())) {
+            standaloneConfig.setPassword(RedisPassword.of(redisProperties.getPassword()));
         }
 
-        if (redisURI.getPassword() != null) {
-            config.setPassword(RedisPassword.of(redisURI.getPassword()));
+        if (!redisProperties.getSsl().isEnabled()) {
+            return new LettuceConnectionFactory(standaloneConfig);
         }
 
-        LettuceClientConfiguration.LettuceClientConfigurationBuilder builder =
-                LettuceClientConfiguration.builder();
+        LettuceClientConfiguration clientConfig = LettuceClientConfiguration.builder()
+                .useSsl()
+                .build();
 
-        if (redisURI.isSsl()) {
-            builder.useSsl();
-        }
-
-        LettuceClientConfiguration clientConfig = builder.build();
-
-        return new LettuceConnectionFactory(config, clientConfig);
+        return new LettuceConnectionFactory(standaloneConfig, clientConfig);
     }
 
     @Bean
