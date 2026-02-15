@@ -20,7 +20,7 @@ import com.ssafy.rawfishs.domain.user.repository.UserRepository;
 import com.ssafy.rawfishs.infrastructure.redis.pubsub.service.RedisPubSubService;
 import com.ssafy.rawfishs.presentation.websocket.exception.WebSocketException;
 import com.ssafy.rawfishs.presentation.websocket.meeting.dto.MeetingDto;
-import com.ssafy.rawfishs.presentation.websocket.util.JsonConverter;
+import com.ssafy.rawfishs.common.response.converter.JsonConverter;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.messaging.simp.SimpMessageSendingOperations;

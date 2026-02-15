@@ -29,7 +29,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.client.HttpClientErrorException;
 import org.springframework.web.client.RestClient;
-import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.ObjectMapper;
 
 import java.time.LocalDateTime;
 import java.util.HashMap;
@@ -48,7 +48,7 @@ public class MeetingEndService {
     private final AgendaStateRepository agendaStateRepository;
     private final MeetingSttRepository meetingSttRepository;
     private final FileStorageClient fileStorageClient;
-    private final JsonMapper jsonMapper;
+    private final ObjectMapper objectMapper;
     private final RestClient aiRestClient;
 
     private final UserRepository userRepository;
@@ -101,7 +101,7 @@ public class MeetingEndService {
 
         // 7. stt 저장 및 삭제
         List<SttMessagesDto.SttMessageDto> meetingSttHistory = meetingSttRepository.getMeetingSttHistory(meetingId);
-        byte[] file = jsonMapper.writeValueAsBytes(meetingSttHistory);
+        byte[] file = objectMapper.writeValueAsBytes(meetingSttHistory);
         String scriptUrl = fileStorageClient.upload("scripts", file, "meeting" + meetingId);
 //        meetingSttRepository.deleteMeetingSttHistory(meetingId);
 

@@ -1,6 +1,5 @@
 package com.ssafy.rawfishs.presentation.websocket.config;
 
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 
@@ -29,48 +28,36 @@ public class DisconnectionGracePeriodManager {
 
     /**
      * 유예 기간 후 실행될 작업을 예약
-     * @param userId 사용자 ID
+     *
+     * @param userId         사용자 ID
      * @param disconnectTask 실행할 작업 (미팅 종료/퇴장 로직)
      */
     public void scheduleDisconnection(Long userId, Runnable disconnectTask) {
-        // 이미 예약된 작업이 있다면 취소 (중복 방지)
-        cancelScheduledDisconnection(userId);
+        cancelScheduledDisconnection(userId);  // 이미 예약된 작업이 있다면 취소 (중복 방지)
 
-        log.info("[Disconnect Grace Period] 사용자 {} 의 연결 종료 처리를 {}초 후 예약", userId, GRACE_PERIOD_SECONDS);
-
-        ScheduledFuture<?> future = scheduler.schedule(
+        ScheduledFuture<?> schedule = scheduler.schedule(
                 () -> {
-                    try {
-                        log.info("[Disconnect Grace Period] 사용자 {} 의 유예 기간 만료. 연결 종료 처리 시작", userId);
-                        disconnectTask.run();
-                        scheduledDisconnections.remove(userId);
-                        log.info("[Disconnect Grace Period] 사용자 {} 의 연결 종료 처리 완료", userId);
-                    } catch (Exception e) {
-                        log.error("[Disconnect Grace Period] 사용자 {} 의 연결 종료 처리 중 에러 발생", userId, e);
-                        scheduledDisconnections.remove(userId);
-                    }
+                    disconnectTask.run();
+                    scheduledDisconnections.remove(userId);
                 },
                 GRACE_PERIOD_SECONDS,
                 TimeUnit.SECONDS
         );
 
-        scheduledDisconnections.put(userId, future);
+        scheduledDisconnections.put(userId, schedule);
     }
 
     /**
      * 재연결 시 예약된 작업을 취소
+     *
      * @param userId 사용자 ID
      * @return 취소 성공 여부 (예약된 작업이 있었는지)
      */
     public boolean cancelScheduledDisconnection(Long userId) {
-        ScheduledFuture<?> future = scheduledDisconnections.remove(userId);
+        ScheduledFuture<?> schedule = scheduledDisconnections.remove(userId);
 
-        if (future != null && !future.isDone()) {
-            boolean cancelled = future.cancel(false);
-            if (cancelled) {
-                log.info("[Disconnect Grace Period] 사용자 {} 재연결 감지. 예약된 연결 종료 처리 취소", userId);
-            }
-            return cancelled;
+        if (schedule != null && !schedule.isDone()) {
+            return schedule.cancel(false);
         }
 
         return false;

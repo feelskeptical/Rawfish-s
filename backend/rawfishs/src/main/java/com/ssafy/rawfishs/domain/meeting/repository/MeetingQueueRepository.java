@@ -2,7 +2,7 @@ package com.ssafy.rawfishs.domain.meeting.repository;
 
 import com.ssafy.rawfishs.domain.meeting.model.MeetingQueueState;
 import com.ssafy.rawfishs.domain.meetingparticipant.repository.MeetingParticipantStateRepository;
-import com.ssafy.rawfishs.presentation.websocket.util.RedisOperator;
+import com.ssafy.rawfishs.infrastructure.redis.RedisOperator;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.redis.core.ZSetOperations;
 import org.springframework.stereotype.Repository;

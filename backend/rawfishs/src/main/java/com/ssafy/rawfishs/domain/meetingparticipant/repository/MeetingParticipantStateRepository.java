@@ -2,8 +2,8 @@ package com.ssafy.rawfishs.domain.meetingparticipant.repository;
 
 import com.ssafy.rawfishs.domain.meetingparticipant.model.MeetingParticipantState;
 import com.ssafy.rawfishs.domain.user.type.UserType;
-import com.ssafy.rawfishs.presentation.websocket.util.JsonConverter;
-import com.ssafy.rawfishs.presentation.websocket.util.RedisOperator;
+import com.ssafy.rawfishs.common.response.converter.JsonConverter;
+import com.ssafy.rawfishs.infrastructure.redis.RedisOperator;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Repository;
@@ -57,23 +57,20 @@ public class MeetingParticipantStateRepository {
         return String.format(MEETING_PARTICIPANT_COUNT_KEY, meetingId);
     }
 
-    public Long getUserCurrentMeetingId(Long userId) {
-        String userCurrentMeetingKey = getUserCurrentMeetingKey(userId);
-        Object value = redisOperator.get(userCurrentMeetingKey);
-        if (value == null) {
-            return null;
-        }
-        return Long.valueOf(value.toString());
-    }
-
     // 특정 유저에 대응하는 특정 미팅이 있는지
     public boolean existsUserCurrentMeeting(Long userId, Long meetingId) {
         return Objects.equals(getUserCurrentMeetingId(userId), meetingId);
     }
 
-    public boolean existsUserCurrentMeetingKey(Long userId) {
+    public boolean existsUserCurrentMeeting(Long userId) {
         String userCurrentMeetingKey = getUserCurrentMeetingKey(userId);
         return redisOperator.containsKey(userCurrentMeetingKey);
+    }
+
+    public Long findUserCurrentMeetingId(Long userId) {
+        String userCurrentMeetingKey = getUserCurrentMeetingKey(userId);
+        String value = redisOperator.get(userCurrentMeetingKey);
+        return Long.parseLong(value);
     }
 
     public String getMeetingParticipantInfo(Long meetingId, Long userId, String field) {

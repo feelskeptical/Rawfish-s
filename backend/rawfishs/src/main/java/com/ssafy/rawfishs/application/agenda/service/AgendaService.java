@@ -9,7 +9,7 @@ import com.ssafy.rawfishs.domain.agenda.repository.AgendaStateRepository;
 import com.ssafy.rawfishs.domain.meetingparticipant.repository.MeetingParticipantRepository;
 import com.ssafy.rawfishs.infrastructure.redis.pubsub.service.RedisPubSubService;
 import com.ssafy.rawfishs.presentation.websocket.meeting.dto.MeetingDto;
-import com.ssafy.rawfishs.presentation.websocket.util.JsonConverter;
+import com.ssafy.rawfishs.common.response.converter.JsonConverter;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.messaging.simp.SimpMessageSendingOperations;

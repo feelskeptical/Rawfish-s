@@ -1,4 +1,4 @@
-package com.ssafy.rawfishs.presentation.websocket.util;
+package com.ssafy.rawfishs.common.auth.util;
 
 import com.ssafy.rawfishs.common.auth.security.userdetails.CustomUserDetails;
 import org.springframework.security.core.Authentication;

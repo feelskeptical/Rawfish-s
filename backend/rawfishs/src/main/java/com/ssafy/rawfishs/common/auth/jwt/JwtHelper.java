@@ -3,10 +3,9 @@ package com.ssafy.rawfishs.common.auth.jwt;
 
 import com.ssafy.rawfishs.application.auth.dto.JwtTokenDto;
 import com.ssafy.rawfishs.application.auth.service.RefreshTokenService;
-import com.ssafy.rawfishs.common.auth.cookie.util.CookieUtil;
+import com.ssafy.rawfishs.common.auth.util.CookieUtil;
 import com.ssafy.rawfishs.common.exception.BusinessException;
 import com.ssafy.rawfishs.common.response.error.ErrorType;
-import com.ssafy.rawfishs.domain.user.type.UserType;
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;

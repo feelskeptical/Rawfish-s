@@ -1,6 +1,5 @@
 package com.ssafy.rawfishs.infrastructure.redis.pubsub.service;
 
-import com.ssafy.rawfishs.presentation.websocket.util.JsonConverter;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.redis.connection.Message;

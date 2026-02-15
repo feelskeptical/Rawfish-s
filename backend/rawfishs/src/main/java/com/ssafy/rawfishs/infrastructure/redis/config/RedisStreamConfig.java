@@ -22,7 +22,7 @@ public class RedisStreamConfig {
         StreamMessageListenerContainer.StreamMessageListenerContainerOptions<String, MapRecord<String, String, String>> options =
                 StreamMessageListenerContainer.StreamMessageListenerContainerOptions.builder()
                         .pollTimeout(Duration.ofSeconds(1)) // 데이터 없을 경우 최대 대기 시간 1s
-                        .errorHandler((t) -> log.error("[error] {}", t.getMessage()))
+                        .errorHandler((ex) -> log.error("[error] {}", ex.getMessage()))
                         .build();
 
         return StreamMessageListenerContainer.create(redisConnectionFactory, options);

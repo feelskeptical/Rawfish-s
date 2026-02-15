@@ -1,4 +1,4 @@
-package com.ssafy.rawfishs.presentation.websocket.util;
+package com.ssafy.rawfishs.common.response.converter;
 
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;

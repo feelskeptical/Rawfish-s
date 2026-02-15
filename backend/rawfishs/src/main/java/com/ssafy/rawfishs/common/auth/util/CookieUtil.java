@@ -1,4 +1,4 @@
-package com.ssafy.rawfishs.common.auth.cookie.util;
+package com.ssafy.rawfishs.common.auth.util;
 
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.http.ResponseCookie;

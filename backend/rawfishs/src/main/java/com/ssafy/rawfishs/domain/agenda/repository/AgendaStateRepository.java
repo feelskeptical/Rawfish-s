@@ -1,8 +1,8 @@
 package com.ssafy.rawfishs.domain.agenda.repository;
 
 import com.ssafy.rawfishs.domain.agenda.model.AgendaState;
-import com.ssafy.rawfishs.presentation.websocket.util.JsonConverter;
-import com.ssafy.rawfishs.presentation.websocket.util.RedisOperator;
+import com.ssafy.rawfishs.common.response.converter.JsonConverter;
+import com.ssafy.rawfishs.infrastructure.redis.RedisOperator;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.redis.core.ZSetOperations;

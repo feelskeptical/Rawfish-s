@@ -1,10 +1,8 @@
 package com.ssafy.rawfishs.presentation.websocket.meeting.handler;
 
-import com.ssafy.rawfishs.application.meeting.service.MeetingEndService;
 import com.ssafy.rawfishs.application.meeting.service.MeetingInfoService;
 import com.ssafy.rawfishs.presentation.websocket.meeting.dto.MeetingDto;
 import com.ssafy.rawfishs.presentation.websocket.meeting.dto.MeetingEventType;
-import com.ssafy.rawfishs.presentation.websocket.util.SecurityUtil;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 

@@ -18,7 +18,7 @@ import org.springframework.messaging.simp.stomp.StompHeaderAccessor;
 import org.springframework.messaging.support.MessageBuilder;
 import org.springframework.security.authentication.AuthenticationCredentialsNotFoundException;
 import org.springframework.web.socket.messaging.StompSubProtocolErrorHandler;
-import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.ObjectMapper;
 
 import java.nio.charset.StandardCharsets;
 
@@ -26,7 +26,7 @@ import java.nio.charset.StandardCharsets;
 @RequiredArgsConstructor
 @Configuration
 public class WebSocketErrorHandler extends StompSubProtocolErrorHandler {
-    private final JsonMapper jsonMapper;
+    private final ObjectMapper objectMapper;
 
     @Override
     public Message<byte[]> handleClientMessageProcessingError(Message<byte[]> clientMessage, Throwable ex) {
@@ -63,7 +63,7 @@ public class WebSocketErrorHandler extends StompSubProtocolErrorHandler {
         headers.setMessage(errorResponse.getMessage());
         headers.setLeaveMutable(true);
 
-        String json = jsonMapper.writeValueAsString(errorResponse);
+        String json = objectMapper.writeValueAsString(errorResponse);
         return MessageBuilder.createMessage(json.getBytes(StandardCharsets.UTF_8), headers.getMessageHeaders());
     }
 }

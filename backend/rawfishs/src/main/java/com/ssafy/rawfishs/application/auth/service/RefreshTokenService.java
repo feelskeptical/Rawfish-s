@@ -1,6 +1,6 @@
 package com.ssafy.rawfishs.application.auth.service;
 
-import com.ssafy.rawfishs.presentation.websocket.util.RedisOperator;
+import com.ssafy.rawfishs.infrastructure.redis.RedisOperator;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;

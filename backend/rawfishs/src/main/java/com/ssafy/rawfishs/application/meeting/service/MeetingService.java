@@ -23,7 +23,7 @@ import com.ssafy.rawfishs.domain.user.repository.UserRepository;
 import com.ssafy.rawfishs.infrastructure.redis.stream.service.OffAgendaSubscriptionService;
 import com.ssafy.rawfishs.infrastructure.redis.stream.service.SttSubscriptionService;
 import com.ssafy.rawfishs.infrastructure.storage.FileStorageClient;
-import com.ssafy.rawfishs.presentation.websocket.util.RedisOperator;
+import com.ssafy.rawfishs.infrastructure.redis.RedisOperator;
 import io.livekit.server.AccessToken;
 import io.livekit.server.RoomJoin;
 import io.livekit.server.RoomName;
@@ -32,7 +32,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.ObjectMapper;
 
 import java.security.SecureRandom;
 import java.time.Duration;
@@ -62,7 +62,7 @@ public class MeetingService {
     private final OffAgendaSubscriptionService offAgendaSubscriptionService;
     private final MeetingStateRepository meetingStateRepository;
     private final FileStorageClient fileStorageClient;
-    private final JsonMapper jsonMapper;
+    private final ObjectMapper objectMapper;
 
     @Value("${livekit.api.key}")
     private String liveKitApiKey;
@@ -221,7 +221,7 @@ public class MeetingService {
             return List.of();
         }
 
-        SttMessagesDto.SttMessageDto[] scripts = jsonMapper.readValue(bytes, SttMessagesDto.SttMessageDto[].class);
+        SttMessagesDto.SttMessageDto[] scripts = objectMapper.readValue(bytes, SttMessagesDto.SttMessageDto[].class);
         if (scripts == null || scripts.length == 0) {
             return List.of();
         }

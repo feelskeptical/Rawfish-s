@@ -26,7 +26,7 @@ public class WebSocketConfig implements WebSocketMessageBrokerConfigurer {
                 .setAllowedOrigins(corsAllowOrigins)
                 .withSockJS();
 
-        registry.setErrorHandler(webSocketErrorHandler);
+        registry.setErrorHandler(webSocketErrorHandler); // 인터셉터 에러용
     }
 
     @Override

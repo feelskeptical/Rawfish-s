@@ -1,4 +1,4 @@
-package com.ssafy.rawfishs.presentation.websocket.util;
+package com.ssafy.rawfishs.infrastructure.redis;
 
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Range;
@@ -36,7 +36,7 @@ public class RedisOperator {
         redisTemplate.opsForValue().set(key, value);
     }
 
-    public Object get(String key) {
+    public String get(String key) {
         return redisTemplate.opsForValue().get(key);
     }
 

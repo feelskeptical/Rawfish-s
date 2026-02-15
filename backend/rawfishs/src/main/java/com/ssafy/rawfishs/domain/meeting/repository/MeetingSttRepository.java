@@ -2,8 +2,8 @@ package com.ssafy.rawfishs.domain.meeting.repository;
 
 import com.ssafy.rawfishs.domain.meetingparticipant.repository.MeetingParticipantStateRepository;
 import com.ssafy.rawfishs.infrastructure.redis.stream.model.MeetingSttState;
-import com.ssafy.rawfishs.presentation.websocket.util.JsonConverter;
-import com.ssafy.rawfishs.presentation.websocket.util.RedisOperator;
+import com.ssafy.rawfishs.common.response.converter.JsonConverter;
+import com.ssafy.rawfishs.infrastructure.redis.RedisOperator;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.redis.connection.stream.MapRecord;
 import org.springframework.stereotype.Repository;

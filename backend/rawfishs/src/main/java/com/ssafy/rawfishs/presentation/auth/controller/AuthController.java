@@ -8,7 +8,7 @@ import com.ssafy.rawfishs.common.auth.jwt.JwtConstants;
 import com.ssafy.rawfishs.common.exception.BusinessException;
 import com.ssafy.rawfishs.common.response.error.ErrorType;
 import com.ssafy.rawfishs.common.response.success.SuccessResponse;
-import com.ssafy.rawfishs.common.auth.cookie.util.CookieUtil;
+import com.ssafy.rawfishs.common.auth.util.CookieUtil;
 import com.ssafy.rawfishs.presentation.auth.api.AuthApi;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;

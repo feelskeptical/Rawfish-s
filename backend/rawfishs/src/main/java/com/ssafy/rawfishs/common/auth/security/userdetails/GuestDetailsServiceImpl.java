@@ -17,7 +17,7 @@ public class GuestDetailsServiceImpl implements UserDetailsService {
     @Override
     public UserDetails loadUserByUsername(String userId) throws UsernameNotFoundException {
         // 게스트 정보가 있는지 확인
-        if (!meetingParticipantStateRepository.existsUserCurrentMeetingKey(Long.valueOf(userId))) {
+        if (!meetingParticipantStateRepository.existsUserCurrentMeeting(Long.valueOf(userId))) {
             throw new BusinessException(ErrorType.FAILED_AUTHENTICATION);
         }
 
