@@ -1,5 +1,6 @@
 package com.ssafy.rawfishs.application.meeting.dto;
 
+import com.ssafy.rawfishs.domain.meeting.entity.Meeting;
 import com.ssafy.rawfishs.domain.meetingparticipant.type.ParticipantType;
 import com.fasterxml.jackson.annotation.JsonFormat;
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -27,6 +28,13 @@ public class MeetingJoinDto {
             @Schema(description = "Meeting title", example = "미팅 제목")
             String title
     ) {
+        public static Response of(String hostNickname, Meeting meeting) {
+            return new MeetingJoinDto.Response(
+                    hostNickname,
+                    meeting.getDescription(),
+                    meeting.getTitle()
+            );
+        }
     }
 
     @Schema(name = "MeetingJoinDto.JoinResponse", description = "미팅 참여 응답")

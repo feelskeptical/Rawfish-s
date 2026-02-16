@@ -2,7 +2,6 @@ package com.ssafy.rawfishs.application.meeting.service;
 
 import com.ssafy.rawfishs.application.meeting.dto.MeetingCreateDto;
 import com.ssafy.rawfishs.application.meeting.dto.MeetingHistoryDto;
-import com.ssafy.rawfishs.application.meeting.dto.MeetingInfoDto;
 import com.ssafy.rawfishs.application.meeting.dto.MeetingJoinDto;
 import com.ssafy.rawfishs.application.meeting.dto.MeetingReportDto;
 import com.ssafy.rawfishs.application.meeting.dto.SttMessagesDto;
@@ -42,7 +41,9 @@ import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Optional;
 
+import static com.ssafy.rawfishs.domain.meetingparticipant.type.ParticipantType.HOST;
 import static com.ssafy.rawfishs.presentation.websocket.constants.WebSocketConstants.*;
 
 @Slf4j
@@ -92,18 +93,30 @@ public class MeetingService {
         return MeetingCreateDto.Response.of(meeting, user.getId(), request.nickname(), livekitToken);
     }
 
-    @Transactional(readOnly = true)
     public MeetingJoinDto.Response getMeetingJoinInfo(String joinCode) {
         Meeting meeting = getActiveMeetingByJoinCode(joinCode);
-        Long meetingId = meeting.getId();
 
-        String hostNickname = findHostNicknameFromCache(meetingId);
+        String hostNickname = meetingParticipantStateRepository.findAll(meeting.getId()).stream()
+                .filter(participant -> HOST.equals(participant.participantType()))
+                .map(MeetingParticipantState::nickname)
+                .findFirst()
+                .orElse(null);
 
-        return new MeetingJoinDto.Response(
-                hostNickname,
-                meeting.getDescription(),
-                meeting.getTitle()
-        );
+        return MeetingJoinDto.Response.of(hostNickname, meeting);
+    }
+
+    @Transactional(readOnly = true)
+    private Meeting getActiveMeetingByJoinCode(String joinCode) {
+        Long meetingId = meetingStateRepository.findByJoinCode(joinCode);
+
+        Meeting meeting = meetingRepository.findById(meetingId)
+                .orElseThrow(() -> new BusinessException(ErrorType.MEETING_NOT_FOUND));
+
+        if (!meeting.isActive() || meeting.getEndedAt() != null) {
+            throw new BusinessException(ErrorType.MEETING_NOT_ACTIVE);
+        }
+
+        return meeting;
     }
 
     @Transactional
@@ -215,42 +228,11 @@ public class MeetingService {
         return token.toJwt();
     }
 
-    private Meeting getActiveMeetingByJoinCode(String joinCode) {
-        String joinCodeKey = String.format(MEETING_JOIN_CODE_KEY, joinCode);
-        Object meetingIdValue = redisOperator.get(joinCodeKey);
-        if (meetingIdValue == null) {
-            throw new BusinessException(ErrorType.MEETING_NOT_FOUND);
-        }
-        Long meetingId = Long.valueOf(meetingIdValue.toString());
-
-        Meeting meeting = meetingRepository.findById(meetingId)
-                .orElseThrow(() -> new BusinessException(ErrorType.MEETING_NOT_FOUND));
-
-        if (!meeting.isActive() || meeting.getEndedAt() != null) {
-            throw new BusinessException(ErrorType.MEETING_NOT_ACTIVE);
-        }
-        return meeting;
-    }
-
 
     private void saveHostParticipantCache(Long meetingId, User user, String nickname) {
-        saveParticipantCache(meetingId, user.getId(), nickname, UserType.USER, ParticipantType.HOST);
+        saveParticipantCache(meetingId, user.getId(), nickname, UserType.USER, HOST);
     }
 
-    private String findHostNicknameFromCache(Long meetingId) {
-        List<MeetingInfoDto.ParticipantInfo> participants =
-                meetingParticipantStateRepository.getMeetingParticipants(meetingId);
-        if (participants == null || participants.isEmpty()) {
-            return null;
-        }
-
-        for (MeetingInfoDto.ParticipantInfo participant : participants) {
-            if (ParticipantType.HOST.equals(participant.participantType())) {
-                return participant.nickname();
-            }
-        }
-        return null;
-    }
 
     public void saveParticipantCacheForJoin(Long meetingId, Long userId, String nickname, boolean isGuest) {
         UserType userType = isGuest ? UserType.GUEST : UserType.USER;
