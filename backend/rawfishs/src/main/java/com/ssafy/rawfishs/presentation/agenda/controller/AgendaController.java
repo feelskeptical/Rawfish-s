@@ -1,7 +1,7 @@
 package com.ssafy.rawfishs.presentation.agenda.controller;
 
 import com.ssafy.rawfishs.application.agenda.dto.AgendasDto;
-import com.ssafy.rawfishs.application.agenda.dto.CreateAgendasDto;
+import com.ssafy.rawfishs.application.agenda.dto.CreateAgendaDto;
 import com.ssafy.rawfishs.application.agenda.service.AgendaService;
 import com.ssafy.rawfishs.common.auth.security.userdetails.CustomUserDetails;
 import com.ssafy.rawfishs.common.response.success.SuccessResponse;
@@ -25,7 +25,7 @@ public class AgendaController implements AgendaApi {
     private final AgendaService agendaService;
 
     @PostMapping
-    public ResponseEntity<?> createAgenda(@RequestBody List<CreateAgendasDto.Request> request, @PathVariable Long meetingId) {
+    public ResponseEntity<?> createAgenda(@RequestBody List<CreateAgendaDto.Request> request, @PathVariable Long meetingId) {
         agendaService.createAgenda(request, meetingId);
         return ResponseEntity.ok(SuccessResponse.ok());
     }

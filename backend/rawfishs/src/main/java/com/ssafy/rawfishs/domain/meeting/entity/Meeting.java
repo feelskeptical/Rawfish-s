@@ -62,4 +62,8 @@ public class Meeting extends BaseTimeEntity {
         this.summary = summary;
         this.keyDecisions = keyDecisions;
     }
+
+    public void updateJoinCode(String joinCode) {
+        this.joinCode = joinCode;
+    }
 }

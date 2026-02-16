@@ -101,9 +101,9 @@ public class AgendaStateRepository {
         return agendaId;
     }
 
-    public void saveAgenda(Long meetingId, Long agendaId, Map<String, String> map) {
+    public void saveAgenda(Long meetingId, Long agendaId, AgendaState agenda) {
         String meetingAgendaKey = getMeetingAgendaKey(meetingId, agendaId);
-        redisOperator.hPutAll(meetingAgendaKey, map);
+        redisOperator.hPutAll(meetingAgendaKey, agenda.toMap());
     }
 
     public void saveCurrentAgenda(Long meetingId, Map<String, String> agenda) {

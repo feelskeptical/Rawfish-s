@@ -1,6 +1,6 @@
 package com.ssafy.rawfishs.presentation.agenda.api;
 
-import com.ssafy.rawfishs.application.agenda.dto.CreateAgendasDto;
+import com.ssafy.rawfishs.application.agenda.dto.CreateAgendaDto;
 import com.ssafy.rawfishs.common.auth.security.userdetails.CustomUserDetails;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
@@ -18,7 +18,7 @@ public interface AgendaApi {
     @Operation(summary = "아젠다 등록", description = "회의의 아젠다를 등록합니다.")
     @ApiResponse(responseCode = "200", description = "아젠다 등록 성공")
     ResponseEntity<?> createAgenda(
-            @RequestBody List<CreateAgendasDto.Request> request,
+            @RequestBody List<CreateAgendaDto.Request> request,
             @PathVariable Long meetingId
     );
 

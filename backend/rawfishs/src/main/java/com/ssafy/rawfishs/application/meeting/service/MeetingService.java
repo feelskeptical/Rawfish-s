@@ -6,6 +6,7 @@ import com.ssafy.rawfishs.application.meeting.dto.MeetingInfoDto;
 import com.ssafy.rawfishs.application.meeting.dto.MeetingJoinDto;
 import com.ssafy.rawfishs.application.meeting.dto.MeetingReportDto;
 import com.ssafy.rawfishs.application.meeting.dto.SttMessagesDto;
+import com.ssafy.rawfishs.application.meeting.util.MeetingJoinCodeGenerator;
 import com.ssafy.rawfishs.common.exception.BusinessException;
 import com.ssafy.rawfishs.common.response.error.ErrorType;
 import com.ssafy.rawfishs.domain.agenda.entity.Agenda;
@@ -14,12 +15,14 @@ import com.ssafy.rawfishs.domain.meeting.entity.Meeting;
 import com.ssafy.rawfishs.domain.meeting.repository.MeetingRepository;
 import com.ssafy.rawfishs.domain.meeting.repository.MeetingStateRepository;
 import com.ssafy.rawfishs.domain.meetingparticipant.entity.MeetingParticipant;
+import com.ssafy.rawfishs.domain.meetingparticipant.model.MeetingParticipantState;
 import com.ssafy.rawfishs.domain.meetingparticipant.repository.MeetingParticipantRepository;
 import com.ssafy.rawfishs.domain.meetingparticipant.repository.MeetingParticipantStateRepository;
 import com.ssafy.rawfishs.domain.meetingparticipant.type.ParticipantType;
 import com.ssafy.rawfishs.domain.user.type.UserType;
 import com.ssafy.rawfishs.domain.user.entity.User;
 import com.ssafy.rawfishs.domain.user.repository.UserRepository;
+import com.ssafy.rawfishs.infrastructure.livekit.LiveKitTokenGenerator;
 import com.ssafy.rawfishs.infrastructure.redis.stream.service.OffAgendaSubscriptionService;
 import com.ssafy.rawfishs.infrastructure.redis.stream.service.SttSubscriptionService;
 import com.ssafy.rawfishs.infrastructure.storage.FileStorageClient;
@@ -34,7 +37,6 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.ObjectMapper;
 
-import java.security.SecureRandom;
 import java.time.Duration;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
@@ -47,70 +49,47 @@ import static com.ssafy.rawfishs.presentation.websocket.constants.WebSocketConst
 @Service
 @RequiredArgsConstructor
 public class MeetingService {
-    private static final String CODE_CHARS = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
-    private static final int CODE_LENGTH = 8;
-    private static final Duration MEETING_CACHE_TTL = Duration.ofDays(1);
-
     private final MeetingRepository meetingRepository;
     private final UserRepository userRepository;
     private final RedisOperator redisOperator;
     private final MeetingParticipantStateRepository meetingParticipantStateRepository;
     private final MeetingParticipantRepository meetingParticipantRepository;
     private final AgendaRepository agendaRepository;
-    private final SecureRandom random = new SecureRandom();
     private final SttSubscriptionService sttSubscriptionService;
     private final OffAgendaSubscriptionService offAgendaSubscriptionService;
     private final MeetingStateRepository meetingStateRepository;
     private final FileStorageClient fileStorageClient;
     private final ObjectMapper objectMapper;
 
-    @Value("${livekit.api.key}")
-    private String liveKitApiKey;
-
-    @Value("${livekit.api.secret}")
-    private String liveKitApiSecret;
+    private final MeetingJoinCodeGenerator meetingJoinCodeGenerator;
+    private final LiveKitTokenGenerator liveKitTokenGenerator;
 
     @Transactional
-    public MeetingCreateDto.Response createMeeting(MeetingCreateDto.Request request, Long userId, String username) {
-        String joinCode = generateUniqueJoinCode();
+    public MeetingCreateDto.Response createMeeting(MeetingCreateDto.Request request, Long userId) {
+        // 미팅 엔티티 생성하여 db에 저장
+        Meeting meeting = request.toEntity();
+        meetingRepository.save(meeting);
+        meetingStateRepository.saveActiveMeeting(meeting.getId()); // redis의 활성화된 미팅 목록에 저장
 
-        Meeting meeting = Meeting.builder()
-                .title(request.title())
-                .description(request.description())
-                .isActive(true)
-                .joinCode(joinCode)
-                .endedAt(null)
-                .build();
+        // 회의 참여 코드 생성
+        String joinCode = meetingJoinCodeGenerator.generateUniqueJoinCode(meeting.getId());
+        meeting.updateJoinCode(joinCode);
 
-        Meeting savedMeeting = meetingRepository.saveAndFlush(meeting);
-        String joinCodeKey = String.format(MEETING_JOIN_CODE_KEY, joinCode);
-        redisOperator.set(joinCodeKey, String.valueOf(savedMeeting.getId()));
-        User hostUser = userRepository.findById(userId)
+        // 호스트 정보 redis에 저장
+        User user = userRepository.findById(userId)
                 .orElseThrow(() -> new BusinessException(ErrorType.USER_NOT_FOUND));
 
-        saveHostParticipantCache(savedMeeting.getId(), hostUser, request.nickname());
-        String token = createToken(String.valueOf(savedMeeting.getId()), request.nickname());
+        MeetingParticipantState host = MeetingParticipantState.createHost(user.getId(), request.nickname());
+        saveMeetingParticipant(meeting.getId(), user.getId(), host);
 
-        LocalTime meetingStartTime = toLocalTimeOrNull(savedMeeting.getCreatedAt());
-        LocalTime serverNow = LocalTime.now();
+        // livekit 토큰 생성
+        String livekitToken = liveKitTokenGenerator.generateToken(meeting.getId().toString(), request.nickname());
 
-        meetingStateRepository.addMeeting(meeting.getId());
-
+        // redis stream 구독
         sttSubscriptionService.subscribe(meeting.getId());
         offAgendaSubscriptionService.subscribe(meeting.getId());
 
-        return new MeetingCreateDto.Response(
-                savedMeeting.getId(),
-                hostUser.getId(),
-                joinCode,
-                token,
-                request.title(),
-                request.description(),
-                request.nickname(),
-                ParticipantType.HOST,
-                meetingStartTime,
-                serverNow
-        );
+        return MeetingCreateDto.Response.of(meeting, user.getId(), request.nickname(), livekitToken);
     }
 
     @Transactional(readOnly = true)
@@ -253,22 +232,6 @@ public class MeetingService {
         return meeting;
     }
 
-    private String generateUniqueJoinCode() {
-        String joinCode = generateJoinCode();
-        while (meetingRepository.existsByJoinCode(joinCode)) {
-            joinCode = generateJoinCode();
-        }
-        return joinCode;
-    }
-
-    private String generateJoinCode() {
-        StringBuilder builder = new StringBuilder(CODE_LENGTH);
-        for (int i = 0; i < CODE_LENGTH; i++) {
-            int index = random.nextInt(CODE_CHARS.length());
-            builder.append(CODE_CHARS.charAt(index));
-        }
-        return builder.toString();
-    }
 
     private void saveHostParticipantCache(Long meetingId, User user, String nickname) {
         saveParticipantCache(meetingId, user.getId(), nickname, UserType.USER, ParticipantType.HOST);
@@ -294,15 +257,11 @@ public class MeetingService {
         saveParticipantCache(meetingId, userId, nickname, userType, ParticipantType.PARTICIPANT);
     }
 
-    private void saveParticipantCache(Long meetingId, Long userId, String nickname, UserType userType, ParticipantType participantType) {
-        meetingParticipantStateRepository.saveMeetingParticipant(
-                meetingId,
-                userId,
-                nickname,
-                userType.name(),
-                participantType.name(),
-                MEETING_CACHE_TTL
-        );
+    private void saveMeetingParticipant(Long meetingId, Long userId, MeetingParticipantState meetingParticipantState) {
+        meetingParticipantStateRepository.saveMeetingParticipants(meetingId, userId);
+        meetingParticipantStateRepository.saveUserCurrentMeeting(userId, meetingId);
+        meetingParticipantStateRepository.saveMeetingUser(meetingId, userId, meetingParticipantState);
+        meetingParticipantStateRepository.saveMeetingParticipantCount(meetingId, userId);
     }
 
     private Long generateGuestUserId() {
@@ -314,13 +273,6 @@ public class MeetingService {
             }
         } while (redisOperator.containsKey(String.format(USER_CURRENT_MEETING_KEY, userId)));
         return userId;
-    }
-
-    private LocalTime toLocalTimeOrNull(LocalDateTime dateTime) {
-        if (dateTime == null) {
-            return null;
-        }
-        return dateTime.toLocalTime();
     }
 
     private Long calculateMeetingDurationMinutes(Meeting meeting) {

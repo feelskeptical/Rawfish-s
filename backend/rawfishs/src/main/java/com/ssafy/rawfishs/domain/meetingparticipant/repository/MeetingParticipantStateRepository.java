@@ -27,7 +27,7 @@ public class MeetingParticipantStateRepository {
      * key = user:{userId}:current-meeting
      *
      *
-     * 특정 회의의 특정 참가자 정보 (Hash)
+     * 회의의 특정 참가자 정보 (Hash)
      * key = meeting:{meetingId}:user:{userId}
      * field = userId
      * field = nickname
@@ -35,11 +35,14 @@ public class MeetingParticipantStateRepository {
      * field = participantType
      *
      *
-     * 특정 회의 참가자 목록 (List)
+     * 회의 참가자 목록 (List)
      * key = meeting:{meetingId}:participants
      *
+     *
+     * 회의의 누적 참가자 수
+     * key = meeting:{meetingId}:participant-count
+     *
      */
-
 
     public static String getMeetingUserKey(Long meetingId, Long userId) {
         return String.format(MEETING_USER_KEY, meetingId, userId);
@@ -59,7 +62,7 @@ public class MeetingParticipantStateRepository {
 
     // 특정 유저에 대응하는 특정 미팅이 있는지
     public boolean existsUserCurrentMeeting(Long userId, Long meetingId) {
-        return Objects.equals(getUserCurrentMeetingId(userId), meetingId);
+        return Objects.equals(findUserCurrentMeetingId(userId), meetingId);
     }
 
     public boolean existsUserCurrentMeeting(Long userId) {
@@ -109,42 +112,33 @@ public class MeetingParticipantStateRepository {
         return Integer.parseInt(countValue.toString());
     }
 
-    public void saveMeetingParticipant(Long meetingId,
-                                       Long userId,
-                                       String nickname,
-                                       String userType,
-                                       String participantType,
-                                       Duration ttl) {
+    // 회의의 참가자 목록
+    public void saveMeetingParticipants(Long meetingId, Long userId) {
         String meetingParticipantsKey = getMeetingParticipantsKey(meetingId);
+        redisOperator.lRightPush(meetingParticipantsKey, String.valueOf(userId));
+    }
+
+    // 회의 누적 참가자 수
+    public void saveMeetingParticipantCount(Long meetingId, Long userId) {
         String meetingParticipantCountKey = getMeetingParticipantCountKey(meetingId);
+
+        if (!redisOperator.containsKey(meetingParticipantCountKey)) {
+            redisOperator.set(meetingParticipantCountKey, "0");
+        }
+
+        redisOperator.incrementBy(meetingParticipantCountKey, 1);
+    }
+
+    // 사용자의 현재 참가중인 회의
+    public void saveUserCurrentMeeting(Long userId, Long meetingId) {
+        String userCurrentMeetingKey = getUserCurrentMeetingKey(userId);
+        redisOperator.set(userCurrentMeetingKey, String.valueOf(meetingId));
+    }
+
+    // 참가자 정보 저장
+    public void saveMeetingUser(Long meetingId, Long userId, MeetingParticipantState meetingParticipant) {
         String meetingUserKey = getMeetingUserKey(meetingId, userId);
-        String userMeetingKey = getUserCurrentMeetingKey(userId);
-
-        boolean isNewParticipant = !redisOperator.containsKey(meetingUserKey);
-        if (isNewParticipant) {
-            List<Object> participantIds = redisOperator.lRange(meetingParticipantsKey, 0, -1);
-            boolean alreadyInList = participantIds != null && participantIds.stream()
-                    .anyMatch((id) -> String.valueOf(userId).equals(id.toString()));
-            if (!alreadyInList) {
-                redisOperator.lRightPush(meetingParticipantsKey, String.valueOf(userId));
-            }
-        }
-
-        boolean shouldIncrementCount = UserType.USER.name().equals(userType) ? isNewParticipant : true;
-        if (shouldIncrementCount) {
-            if (!redisOperator.containsKey(meetingParticipantCountKey)) {
-                redisOperator.set(meetingParticipantCountKey, "0", ttl);
-            }
-            redisOperator.incrementBy(meetingParticipantCountKey, 1);
-        }
-
-        redisOperator.hPutAll(meetingUserKey, java.util.Map.of(
-                "userId", String.valueOf(userId),
-                "nickname", nickname,
-                "userType", userType,
-                "participantType", participantType
-        ));
-        redisOperator.set(userMeetingKey, String.valueOf(meetingId), ttl);
+        redisOperator.hPutAll(meetingUserKey, meetingParticipant.toMap());
     }
 
     public void deleteUserCurrentMeeting(Long userId) {

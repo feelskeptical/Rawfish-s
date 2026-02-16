@@ -32,33 +32,24 @@ public class MeetingController implements MeetingApi {
 
     @Override
     @PostMapping
-    public ResponseEntity<?> createMeeting(
-            @AuthenticationPrincipal CustomUserDetails userDetails,
-            @RequestBody @Valid MeetingCreateDto.Request request
-    ) {
-        MeetingCreateDto.Response response = meetingService.createMeeting(
-                request,
-                userDetails.getUserId(),
-                userDetails.getUsername()
-        );
+    public ResponseEntity<?> createMeeting(@AuthenticationPrincipal CustomUserDetails userDetails,
+                                           @RequestBody @Valid MeetingCreateDto.Request request) {
+        MeetingCreateDto.Response response = meetingService.createMeeting(request, userDetails.getUserId());
         return ResponseEntity.ok(SuccessResponse.from(response));
     }
 
     @Override
     @GetMapping("/join")
-    public ResponseEntity<?> joinMeeting(
-            @RequestParam("code") String joinCode
-    ) {
+    public ResponseEntity<?> joinMeeting(@RequestParam("code") String joinCode) {
         MeetingJoinDto.Response response = meetingService.getMeetingJoinInfo(joinCode);
         return ResponseEntity.ok(SuccessResponse.from(response));
     }
 
     @Override
     @PostMapping("/join")
-    public ResponseEntity<?> joinMeeting(
-            @AuthenticationPrincipal CustomUserDetails userDetails,
-            @RequestParam("code") String joinCode,
-            @RequestBody @Valid MeetingJoinDto.Request request
+    public ResponseEntity<?> joinMeeting(@AuthenticationPrincipal CustomUserDetails userDetails,
+                                         @RequestParam("code") String joinCode,
+                                         @RequestBody @Valid MeetingJoinDto.Request request
     ) {
         boolean isGuest = userDetails == null;
         Long userId = isGuest ? null : userDetails.getUserId();
@@ -76,18 +67,14 @@ public class MeetingController implements MeetingApi {
 
     @Override
     @GetMapping("/historys")
-    public ResponseEntity<?> getMeetingHistory(
-            @AuthenticationPrincipal CustomUserDetails userDetails
-    ) {
+    public ResponseEntity<?> getMeetingHistory(@AuthenticationPrincipal CustomUserDetails userDetails) {
         Long userId = userDetails.getUserId();
         return ResponseEntity.ok(SuccessResponse.from(meetingService.getMeetingHistory(userId)));
     }
 
     @Override
     @GetMapping("/historys/{meetingId}/report")
-    public ResponseEntity<?> getMeetingReportFromHistory(
-            @PathVariable("meetingId") Long meetingId
-    ) {
+    public ResponseEntity<?> getMeetingReportFromHistory(@PathVariable("meetingId") Long meetingId) {
         MeetingReportDto.Response response = meetingService.getMeetingReportFromDb(meetingId);
         return ResponseEntity.ok(response);
     }

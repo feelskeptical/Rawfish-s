@@ -56,7 +56,7 @@ public class AgendaService {
         Long agendaId = agendaStateRepository.saveAgendas(meetingId, requestPayload.sortOrder());
 
         // 해당 아젠다에 대한 상세 정보 저장
-        agendaStateRepository.saveAgenda(meetingId, agendaId, requestPayload.toMap(agendaId.toString()));
+        agendaStateRepository.saveAgenda(meetingId, agendaId, requestPayload.toAgendaState(agendaId));
 
         // 현재 아젠다 상태 조회
         List<AgendaState> agendaStates = agendaStateRepository.findAll(meetingId);
@@ -144,10 +144,10 @@ public class AgendaService {
         pubSubService.publish(MEETING_PUBLIC_CHANNEL + meetingId, jsonConverter.serialize(response));
     }
 
-    public void createAgenda(List<CreateAgendasDto.Request> request, Long meetingId) {
+    public void createAgenda(List<CreateAgendaDto.Request> request, Long meetingId) {
         request.forEach((createAgendasDto)->{
             Long agendaId = agendaStateRepository.saveAgendas(meetingId, createAgendasDto.sortOrder());
-            agendaStateRepository.saveAgenda(meetingId, agendaId, createAgendasDto.toMap(agendaId));
+            agendaStateRepository.saveAgenda(meetingId, agendaId, createAgendasDto.toAgendaState(agendaId));
 
             if (createAgendasDto.sortOrder() == FIRST_SORT_ORDER) { // 현재 아젠다 등록
                 updateCurrentAgenda(meetingId, agendaId);

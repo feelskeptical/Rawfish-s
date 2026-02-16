@@ -1,6 +1,6 @@
 package com.ssafy.rawfishs.application.agenda.dto;
 
-import java.util.Map;
+import com.ssafy.rawfishs.domain.agenda.model.AgendaState;
 
 public class CreateAgendaDto {
     public record Request(
@@ -8,13 +8,13 @@ public class CreateAgendaDto {
             Integer sortOrder,
             int estimatedMinutes
     ) {
-        public Map<String, String> toMap(String agendaId) {
-            return Map.of(
-                    "id", agendaId,
-                    "title", title,
-                    "sortOrder", String.valueOf(sortOrder),
-                    "estimatedMinutes", String.valueOf(estimatedMinutes),
-                    "isChecked", String.valueOf(false)
+        public AgendaState toAgendaState(Long agendaId) {
+            return new AgendaState(
+                    agendaId,
+                    title,
+                    sortOrder,
+                    false,
+                    estimatedMinutes
             );
         }
     }

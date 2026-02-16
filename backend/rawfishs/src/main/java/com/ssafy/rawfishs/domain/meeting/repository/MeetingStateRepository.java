@@ -21,8 +21,13 @@ public class MeetingStateRepository {
         redisOperator.delete(metingJoinCodeKey);
     }
 
-    public void addMeeting(Long meetingId) {
+    public void saveActiveMeeting(Long meetingId) {
         redisOperator.setAdd(MEETING_ACTIVE_KEY, meetingId.toString());
+    }
+
+    public boolean tryReserveJoinCode(Long meetingId, String joinCode) {
+        String meetingJoinCodeKey = getMeetingJoinCodeKey(joinCode);
+        return redisOperator.setnx(meetingJoinCodeKey, meetingId.toString());
     }
 
     public void deleteMeeting(Long meetingId) {

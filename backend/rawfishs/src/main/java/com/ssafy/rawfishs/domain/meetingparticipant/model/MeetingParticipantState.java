@@ -6,6 +6,11 @@ import com.ssafy.rawfishs.domain.meetingparticipant.type.ParticipantType;
 import com.ssafy.rawfishs.domain.user.entity.User;
 import com.ssafy.rawfishs.domain.user.type.UserType;
 
+import java.util.Map;
+
+import static com.ssafy.rawfishs.domain.meetingparticipant.type.ParticipantType.HOST;
+import static com.ssafy.rawfishs.domain.user.type.UserType.USER;
+
 
 public record MeetingParticipantState(
         Long userId,
@@ -13,6 +18,15 @@ public record MeetingParticipantState(
         UserType userType,
         ParticipantType participantType
 ) {
+    public static MeetingParticipantState createHost(Long userId, String nickname) {
+        return new MeetingParticipantState(
+                userId,
+                nickname,
+                USER,
+                HOST
+        );
+    }
+
     public MeetingParticipant toEntity(User user, Meeting meeting) {
         return MeetingParticipant.builder()
                 .nickname(nickname)
@@ -20,5 +34,14 @@ public record MeetingParticipantState(
                 .user(user)
                 .meeting(meeting)
                 .build();
+    }
+
+    public Map<String, String> toMap() {
+        return Map.of(
+                "userId", String.valueOf(userId),
+                "nickname", nickname,
+                "userType", userType.name(),
+                "participantType", participantType.name()
+        );
     }
 }

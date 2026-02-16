@@ -1,5 +1,6 @@
 package com.ssafy.rawfishs.application.meeting.dto;
 
+import com.ssafy.rawfishs.domain.meeting.entity.Meeting;
 import com.ssafy.rawfishs.domain.meetingparticipant.type.ParticipantType;
 import com.fasterxml.jackson.annotation.JsonFormat;
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -22,6 +23,13 @@ public class MeetingCreateDto {
             @NotBlank
             String nickname
     ) {
+        public Meeting toEntity() {
+            return Meeting.builder()
+                    .title(title)
+                    .description(description)
+                    .isActive(true)
+                    .build();
+        }
     }
 
     @Schema(name = "MeetingCreateDto.Response", description = "미팅 생성 응답")
@@ -58,5 +66,19 @@ public class MeetingCreateDto {
             @Schema(description = "server current time", example = "18:03:42")
             LocalTime serverNow
     ) {
+        public static Response of(Meeting meeting, Long hostUserId, String hostNickname, String livekitToken) {
+            return new Response(
+                    meeting.getId(),
+                    hostUserId,
+                    meeting.getJoinCode(),
+                    livekitToken,
+                    meeting.getTitle(),
+                    meeting.getDescription(),
+                    hostNickname,
+                    ParticipantType.HOST,
+                    meeting.getCreatedAt().toLocalTime(),
+                    LocalTime.now()
+            );
+        }
     }
 }

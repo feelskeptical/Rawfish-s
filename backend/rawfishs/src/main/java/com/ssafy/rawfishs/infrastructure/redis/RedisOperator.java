@@ -36,6 +36,10 @@ public class RedisOperator {
         redisTemplate.opsForValue().set(key, value);
     }
 
+    public boolean setnx(String key, String value) {
+        return redisTemplate.opsForValue().setIfAbsent(key, value);
+    }
+
     public String get(String key) {
         return redisTemplate.opsForValue().get(key);
     }

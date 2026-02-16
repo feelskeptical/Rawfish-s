@@ -1,6 +1,5 @@
 package com.ssafy.rawfishs.domain.agenda.model;
 
-import java.time.LocalDateTime;
 import java.util.Map;
 
 public record AgendaState(
@@ -13,8 +12,10 @@ public record AgendaState(
     public Map<String, String> toMap() {
         return Map.of(
                 "id", id.toString(),
-                "agenda", title,
-                "checkedAt", LocalDateTime.now().toString()
+                "title", title,
+                "sortOrder", String.valueOf(sortOrder),
+                "estimatedMinutes", String.valueOf(estimatedMinutes),
+                "isChecked", String.valueOf(false)
         );
     }
 }
