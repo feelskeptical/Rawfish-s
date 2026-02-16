@@ -23,7 +23,6 @@ import com.ssafy.rawfishs.infrastructure.livekit.LiveKitTokenGenerator;
 import com.ssafy.rawfishs.infrastructure.redis.stream.service.OffAgendaSubscriptionService;
 import com.ssafy.rawfishs.infrastructure.redis.stream.service.SttSubscriptionService;
 import com.ssafy.rawfishs.infrastructure.storage.FileStorageClient;
-import com.ssafy.rawfishs.infrastructure.redis.RedisOperator;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -112,12 +111,11 @@ public class MeetingService {
     }
 
     @Transactional(readOnly = true)
-    public List<MeetingHistoryDto.Item> getMeetingHistory(Long userId) {
-        List<MeetingParticipant> participants =
-                meetingParticipantRepository.findAllByUserIdAndMeeting_EndedAtIsNotNullOrderByMeeting_CreatedAtDesc(userId);
+    public List<MeetingHistoryDto.Response> getMeetingHistory(Long userId) {
+        List<MeetingParticipant> participants = meetingParticipantRepository.findAllByUserId(userId);
 
         return participants.stream()
-                .map(MeetingHistoryDto.Item::from)
+                .map(MeetingHistoryDto.Response::from)
                 .toList();
     }
 

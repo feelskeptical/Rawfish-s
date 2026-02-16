@@ -6,10 +6,9 @@ import com.ssafy.rawfishs.domain.meetingparticipant.type.ParticipantType;
 
 import java.time.Duration;
 import java.time.LocalDate;
-import java.time.LocalDateTime;
 
 public class MeetingHistoryDto {
-    public record Item(
+    public record Response(
             Long meetingId,
             String title,
             long durationMinutes,
@@ -17,18 +16,14 @@ public class MeetingHistoryDto {
             ParticipantType participantType,
             int participantCount
     ) {
-        public static Item from(MeetingParticipant participant) {
+        public static Response from(MeetingParticipant participant) {
             Meeting meeting = participant.getMeeting();
-            LocalDateTime startedAt = meeting.getCreatedAt();
-            LocalDateTime endedAt = meeting.getEndedAt();
-            long durationMinutes = endedAt == null ? 0 : Duration.between(startedAt, endedAt).toMinutes();
-            LocalDate date = startedAt == null ? null : startedAt.toLocalDate();
 
-            return new Item(
+            return new Response(
                     meeting.getId(),
                     meeting.getTitle(),
-                    durationMinutes,
-                    date,
+                    Duration.between(meeting.getCreatedAt(), meeting.getEndedAt()).toMinutes(),
+                    meeting.getCreatedAt().toLocalDate(),
                     participant.getParticipantType(),
                     meeting.getParticipantCount()
             );
