@@ -161,7 +161,7 @@ public class AgendaService {
             throw new BusinessException(ErrorType.MEETING_ACCESS_DENIED);
         }
 
-        List<AgendasDto.AgendaDto> agendas = agendaRepository.findAll(meetingId)
+        List<AgendasDto.AgendaDto> agendas = agendaRepository.findAllByMeetingId(meetingId)
                 .stream()
                 .map(AgendasDto.AgendaDto::from)
                 .toList();

@@ -1,5 +1,6 @@
 package com.ssafy.rawfishs.application.meeting.service;
 
+import com.ssafy.rawfishs.application.agenda.dto.AgendaDto;
 import com.ssafy.rawfishs.application.meeting.dto.MeetingCreateDto;
 import com.ssafy.rawfishs.application.meeting.dto.MeetingHistoryDto;
 import com.ssafy.rawfishs.application.meeting.dto.MeetingJoinDto;
@@ -22,15 +23,10 @@ import com.ssafy.rawfishs.domain.user.repository.UserRepository;
 import com.ssafy.rawfishs.infrastructure.livekit.LiveKitTokenGenerator;
 import com.ssafy.rawfishs.infrastructure.redis.stream.service.OffAgendaSubscriptionService;
 import com.ssafy.rawfishs.infrastructure.redis.stream.service.SttSubscriptionService;
-import com.ssafy.rawfishs.infrastructure.storage.FileStorageClient;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import tools.jackson.databind.ObjectMapper;
 
-import java.time.Duration;
-import java.time.LocalDateTime;
-import java.util.Arrays;
 import java.util.List;
 import java.util.UUID;
 
@@ -39,17 +35,15 @@ import static com.ssafy.rawfishs.domain.meetingparticipant.type.ParticipantType.
 @Service
 @RequiredArgsConstructor
 public class MeetingService {
+    private final MeetingSttService meetingSttService;
+    private final SttSubscriptionService sttSubscriptionService;
+    private final OffAgendaSubscriptionService offAgendaSubscriptionService;
     private final MeetingRepository meetingRepository;
     private final UserRepository userRepository;
     private final MeetingParticipantStateRepository meetingParticipantStateRepository;
     private final MeetingParticipantRepository meetingParticipantRepository;
     private final AgendaRepository agendaRepository;
-    private final SttSubscriptionService sttSubscriptionService;
-    private final OffAgendaSubscriptionService offAgendaSubscriptionService;
     private final MeetingStateRepository meetingStateRepository;
-    private final FileStorageClient fileStorageClient;
-    private final ObjectMapper objectMapper;
-
     private final MeetingJoinCodeGenerator meetingJoinCodeGenerator;
     private final LiveKitTokenGenerator liveKitTokenGenerator;
 
@@ -112,7 +106,10 @@ public class MeetingService {
 
     @Transactional(readOnly = true)
     public List<MeetingHistoryDto.Response> getMeetingHistory(Long userId) {
-        List<MeetingParticipant> participants = meetingParticipantRepository.findAllByUserId(userId);
+        User user = userRepository.findById(userId)
+                .orElseThrow(() -> new BusinessException(ErrorType.USER_NOT_FOUND));
+
+        List<MeetingParticipant> participants = meetingParticipantRepository.findAllByUser(user);
 
         return participants.stream()
                 .map(MeetingHistoryDto.Response::from)
@@ -120,56 +117,19 @@ public class MeetingService {
     }
 
     @Transactional(readOnly = true)
-    public MeetingReportDto.Response getMeetingReportFromDb(Long meetingId) {
+    public MeetingReportDto.Response getMeetingReport(Long meetingId) {
         Meeting meeting = meetingRepository.findById(meetingId)
                 .orElseThrow(() -> new BusinessException(ErrorType.MEETING_NOT_FOUND));
 
-        List<Agenda> agendas = agendaRepository.findAll(meetingId);
-        return buildReportResponse(meeting, agendas);
-    }
+        List<Agenda> agendas = agendaRepository.findAllByMeeting(meeting);
 
-
-    private MeetingReportDto.Response buildReportResponse(Meeting meeting, List<Agenda> agendas) {
-        Long meetingDurationMinutes = calculateMeetingDurationMinutes(meeting);
-        List<MeetingReportDto.ActionItemDetail> items = agendas.stream()
-                .map(agenda -> new MeetingReportDto.ActionItemDetail(
-                        agenda.getId(),
-                        agenda.getTitle(),
-                        agenda.getSortOrder(),
-                        agenda.getEstimatedMinutes(),
-                        agenda.getActionItem(),
-                        agenda.getSummary()
-                ))
+        List<AgendaDto.Response> agendaDto = agendas.stream()
+                .map(AgendaDto.Response::from)
                 .toList();
-        List<SttMessagesDto.SttMessageDto> scripts = loadScripts(meeting.getScriptUrl());
 
-        return new MeetingReportDto.Response(
-                meeting.getTitle(),
-                meeting.getDescription(),
-                meeting.getSummary(),
-                meeting.getKeyDecisions(),
-                meetingDurationMinutes,
-                meeting.getParticipantCount(),
-                items,
-                scripts
-        );
-    }
+        List<SttMessagesDto.SttMessageDto> scripts = meetingSttService.getMeetingScripts(meeting);
 
-    private List<SttMessagesDto.SttMessageDto> loadScripts(String scriptUrl) {
-        if (scriptUrl == null || scriptUrl.isBlank()) {
-            return List.of();
-        }
-
-        byte[] bytes = fileStorageClient.download(scriptUrl);
-        if (bytes == null || bytes.length == 0) {
-            return List.of();
-        }
-
-        SttMessagesDto.SttMessageDto[] scripts = objectMapper.readValue(bytes, SttMessagesDto.SttMessageDto[].class);
-        if (scripts == null || scripts.length == 0) {
-            return List.of();
-        }
-        return Arrays.asList(scripts);
+        return MeetingReportDto.Response.of(meeting, agendaDto, scripts);
     }
 
     private void saveMeetingParticipant(Long meetingId, Long userId, MeetingParticipantState meetingParticipantState) {
@@ -201,14 +161,5 @@ public class MeetingService {
         } while (meetingParticipantStateRepository.existsMeetingUser(guestId, meetingId));
 
         return guestId;
-    }
-
-    private Long calculateMeetingDurationMinutes(Meeting meeting) {
-        LocalDateTime start = meeting.getCreatedAt();
-        LocalDateTime end = meeting.getEndedAt();
-        if (start == null || end == null) {
-            return null;
-        }
-        return Duration.between(start, end).toMinutes();
     }
 }

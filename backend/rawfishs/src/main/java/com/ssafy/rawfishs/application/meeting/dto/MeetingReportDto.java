@@ -1,5 +1,10 @@
 package com.ssafy.rawfishs.application.meeting.dto;
 
+import com.ssafy.rawfishs.application.agenda.dto.AgendaDto;
+import com.ssafy.rawfishs.domain.agenda.entity.Agenda;
+import com.ssafy.rawfishs.domain.meeting.entity.Meeting;
+
+import java.time.Duration;
 import java.util.List;
 
 public class MeetingReportDto {
@@ -10,19 +15,21 @@ public class MeetingReportDto {
             String keyDecisions,
             Long meetingDurationMinutes,
             int participantCount,
-            List<ActionItemDetail> actionItems,
+            List<AgendaDto.Response> actionItems,
             List<SttMessagesDto.SttMessageDto> scripts
     ) {
-    }
-
-    public record ActionItemDetail(
-            Long agendaId,
-            String title,
-            Integer sortOrder,
-            int estimatedMinutes,
-            String actionItem,
-            String agendaSummary
-    ) {
+        public static Response of(Meeting meeting, List<AgendaDto.Response> agendaDtos, List<SttMessagesDto.SttMessageDto> scripts) {
+            return new MeetingReportDto.Response(
+                    meeting.getTitle(),
+                    meeting.getDescription(),
+                    meeting.getSummary(),
+                    meeting.getKeyDecisions(),
+                    Duration.between(meeting.getCreatedAt(), meeting.getEndedAt()).toMinutes(),
+                    meeting.getParticipantCount(),
+                    agendaDtos,
+                    scripts
+            );
+        }
     }
 
     public record AiResponse(

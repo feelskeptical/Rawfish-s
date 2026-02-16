@@ -33,7 +33,7 @@ public class AgendasDto {
             );
         }
 
-        public static AgendasDto.AgendaDto from(com.ssafy.rawfishs.domain.agenda.entity.Agenda agenda) {
+        public static AgendasDto.AgendaDto from(Agenda agenda) {
             return new AgendasDto.AgendaDto(
                     agenda.getId(),
                     agenda.getTitle(),

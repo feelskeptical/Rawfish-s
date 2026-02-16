@@ -21,8 +21,6 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 
-import static com.ssafy.rawfishs.domain.user.type.UserType.*;
-
 
 @RestController
 @RequestMapping("/api/v1/meetings")
@@ -75,7 +73,7 @@ public class MeetingController implements MeetingApi {
     @Override
     @GetMapping("/historys/{meetingId}/report")
     public ResponseEntity<?> getMeetingReportFromHistory(@PathVariable("meetingId") Long meetingId) {
-        MeetingReportDto.Response response = meetingService.getMeetingReportFromDb(meetingId);
+        MeetingReportDto.Response response = meetingService.getMeetingReport(meetingId);
         return ResponseEntity.ok(response);
     }
 }

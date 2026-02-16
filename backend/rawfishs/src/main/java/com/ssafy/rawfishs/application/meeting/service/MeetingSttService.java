@@ -1,11 +1,14 @@
 package com.ssafy.rawfishs.application.meeting.service;
 
 import com.ssafy.rawfishs.application.meeting.dto.SttMessagesDto;
+import com.ssafy.rawfishs.common.response.converter.JsonConverter;
 import com.ssafy.rawfishs.common.response.error.ErrorType;
+import com.ssafy.rawfishs.domain.meeting.entity.Meeting;
 import com.ssafy.rawfishs.domain.meeting.repository.MeetingSttRepository;
 import com.ssafy.rawfishs.domain.meetingparticipant.model.MeetingParticipantState;
 import com.ssafy.rawfishs.domain.meetingparticipant.repository.MeetingParticipantStateRepository;
 import com.ssafy.rawfishs.infrastructure.redis.stream.model.MeetingSttState;
+import com.ssafy.rawfishs.infrastructure.storage.FileStorageClient;
 import com.ssafy.rawfishs.presentation.websocket.exception.WebSocketException;
 import com.ssafy.rawfishs.presentation.websocket.meeting.dto.MeetingDto;
 import lombok.RequiredArgsConstructor;
@@ -14,6 +17,7 @@ import org.springframework.messaging.simp.SimpMessageSendingOperations;
 import org.springframework.stereotype.Service;
 
 import java.time.Duration;
+import java.util.Arrays;
 import java.util.List;
 
 import static com.ssafy.rawfishs.presentation.websocket.constants.WebSocketConstants.MEETING_PRIVATE_CHANNEL;
@@ -25,6 +29,8 @@ public class MeetingSttService {
     private final MeetingSttRepository meetingSttRepository;
     private final MeetingParticipantStateRepository meetingParticipantStateRepository;
     private final SimpMessageSendingOperations messageTemplate;
+    private final FileStorageClient fileStorageClient;
+    private final JsonConverter jsonConverter;
 
     public void syncSTT(MeetingDto.Request request, Long meetingId, String name) {
         List<MeetingSttState> meetingSttStates = meetingSttRepository.getMeetingSttHistory(meetingId);
@@ -43,7 +49,12 @@ public class MeetingSttService {
         messageTemplate.convertAndSendToUser(name, "/queue" + MEETING_PRIVATE_CHANNEL, response);
     }
 
-    public static String getSpokenAt(long relativeTime) {
+    public List<SttMessagesDto.SttMessageDto> getMeetingScripts(Meeting meeting) {
+        byte[] scriptsBytes = fileStorageClient.download(meeting.getScriptUrl());
+        return Arrays.asList(jsonConverter.deserialize(scriptsBytes, SttMessagesDto.SttMessageDto[].class));
+    }
+
+    private String getSpokenAt(long relativeTime) {
         Duration duration = Duration.ofSeconds(relativeTime);
         long hours = duration.toHours();
         long minutes = duration.toMinutesPart();
