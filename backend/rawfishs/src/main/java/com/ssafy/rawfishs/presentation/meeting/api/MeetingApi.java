@@ -29,22 +29,17 @@ public interface MeetingApi {
                     schema = @Schema(implementation = MeetingCreateDto.Response.class)
             )
     )
-    ResponseEntity<?> createMeeting(
-            @AuthenticationPrincipal CustomUserDetails userDetails,
-            @RequestBody @Valid MeetingCreateDto.Request request
-    );
+    ResponseEntity<?> createMeeting(@AuthenticationPrincipal CustomUserDetails userDetails, @RequestBody @Valid MeetingCreateDto.Request request);
 
     @Operation(summary = "미팅 참여", description = "참여 코드로 미팅 참여")
     @ApiResponse(responseCode = "200", description = "미팅에 정상적으로 참여 되었습니다.",
             content = @Content(
                     mediaType = MediaType.APPLICATION_JSON_VALUE,
-                    schema = @Schema(implementation = MeetingJoinDto.Response.class)
+                    schema = @Schema(implementation = MeetingJoinDto.JoinInfoResponse.class)
             )
     )
     @GetMapping("/join")
-    ResponseEntity<?> joinMeeting(
-            @RequestParam("code") String joinCode
-    );
+    ResponseEntity<?> getMeetingJoinInfo(@RequestParam("code") String joinCode);
 
     @Operation(summary = "미팅 참여 토큰 발급", description = "미팅 참여 토큰 발급")
     @ApiResponse(responseCode = "200", description = "미팅 참여 토큰 발급 완료",
@@ -54,10 +49,9 @@ public interface MeetingApi {
             )
     )
     @PostMapping("/join")
-    ResponseEntity<?> joinMeeting(
-            @AuthenticationPrincipal CustomUserDetails userDetails,
-            @RequestParam("code") String joinCode,
-            @RequestBody @Valid MeetingJoinDto.Request request
+    ResponseEntity<?> joinMeeting(@RequestParam("code") String joinCode,
+                                  @RequestBody @Valid MeetingJoinDto.Request request,
+                                  @AuthenticationPrincipal CustomUserDetails userDetails
     );
 
     @Operation(summary = "미팅 히스토리", description = "사용자의 회의 기록 조회")

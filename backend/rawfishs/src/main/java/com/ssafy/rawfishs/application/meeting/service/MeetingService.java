@@ -17,8 +17,6 @@ import com.ssafy.rawfishs.domain.meetingparticipant.entity.MeetingParticipant;
 import com.ssafy.rawfishs.domain.meetingparticipant.model.MeetingParticipantState;
 import com.ssafy.rawfishs.domain.meetingparticipant.repository.MeetingParticipantRepository;
 import com.ssafy.rawfishs.domain.meetingparticipant.repository.MeetingParticipantStateRepository;
-import com.ssafy.rawfishs.domain.meetingparticipant.type.ParticipantType;
-import com.ssafy.rawfishs.domain.user.type.UserType;
 import com.ssafy.rawfishs.domain.user.entity.User;
 import com.ssafy.rawfishs.domain.user.repository.UserRepository;
 import com.ssafy.rawfishs.infrastructure.livekit.LiveKitTokenGenerator;
@@ -26,33 +24,24 @@ import com.ssafy.rawfishs.infrastructure.redis.stream.service.OffAgendaSubscript
 import com.ssafy.rawfishs.infrastructure.redis.stream.service.SttSubscriptionService;
 import com.ssafy.rawfishs.infrastructure.storage.FileStorageClient;
 import com.ssafy.rawfishs.infrastructure.redis.RedisOperator;
-import io.livekit.server.AccessToken;
-import io.livekit.server.RoomJoin;
-import io.livekit.server.RoomName;
 import lombok.RequiredArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.ObjectMapper;
 
 import java.time.Duration;
 import java.time.LocalDateTime;
-import java.time.LocalTime;
 import java.util.Arrays;
 import java.util.List;
-import java.util.Optional;
+import java.util.UUID;
 
 import static com.ssafy.rawfishs.domain.meetingparticipant.type.ParticipantType.HOST;
-import static com.ssafy.rawfishs.presentation.websocket.constants.WebSocketConstants.*;
 
-@Slf4j
 @Service
 @RequiredArgsConstructor
 public class MeetingService {
     private final MeetingRepository meetingRepository;
     private final UserRepository userRepository;
-    private final RedisOperator redisOperator;
     private final MeetingParticipantStateRepository meetingParticipantStateRepository;
     private final MeetingParticipantRepository meetingParticipantRepository;
     private final AgendaRepository agendaRepository;
@@ -93,7 +82,7 @@ public class MeetingService {
         return MeetingCreateDto.Response.of(meeting, user.getId(), request.nickname(), livekitToken);
     }
 
-    public MeetingJoinDto.Response getMeetingJoinInfo(String joinCode) {
+    public MeetingJoinDto.JoinInfoResponse getMeetingJoinInfo(String joinCode) {
         Meeting meeting = getActiveMeetingByJoinCode(joinCode);
 
         String hostNickname = meetingParticipantStateRepository.findAll(meeting.getId()).stream()
@@ -102,51 +91,24 @@ public class MeetingService {
                 .findFirst()
                 .orElse(null);
 
-        return MeetingJoinDto.Response.of(hostNickname, meeting);
-    }
-
-    @Transactional(readOnly = true)
-    private Meeting getActiveMeetingByJoinCode(String joinCode) {
-        Long meetingId = meetingStateRepository.findByJoinCode(joinCode);
-
-        Meeting meeting = meetingRepository.findById(meetingId)
-                .orElseThrow(() -> new BusinessException(ErrorType.MEETING_NOT_FOUND));
-
-        if (!meeting.isActive() || meeting.getEndedAt() != null) {
-            throw new BusinessException(ErrorType.MEETING_NOT_ACTIVE);
-        }
-
-        return meeting;
+        return MeetingJoinDto.JoinInfoResponse.of(hostNickname, meeting);
     }
 
     @Transactional
     public MeetingJoinDto.JoinResponse joinMeeting(String joinCode, MeetingJoinDto.Request request, Long userId, boolean isGuest) {
         Meeting meeting = getActiveMeetingByJoinCode(joinCode);
-        Long meetingId = meeting.getId();
 
-        Long joinUserId = userId;
-        if (isGuest) {
-            joinUserId = generateGuestUserId();
-        } else {
-            User user = userRepository.findById(userId)
-                    .orElseThrow(() -> new BusinessException(ErrorType.USER_NOT_FOUND));
-            joinUserId = user.getId();
-        }
-        saveParticipantCacheForJoin(meetingId, joinUserId, request.nickname(), isGuest);
+        Long joinUserId = isGuest ? generateGuestUserId(meeting.getId()): userId;
 
-        String token = createToken(String.valueOf(meetingId), request.nickname());
+        MeetingParticipantState participant = isGuest ?
+                MeetingParticipantState.createGuestParticipant(joinUserId, request.nickname())
+                : MeetingParticipantState.createUserParticipant(joinUserId, request.nickname());
 
-        LocalTime meetingStartTime = toLocalTimeOrNull(meeting.getCreatedAt());
-        LocalTime serverNow = LocalTime.now();
+        saveMeetingParticipant(meeting.getId(), joinUserId, participant);
 
-        return new MeetingJoinDto.JoinResponse(
-                meetingId,
-                joinUserId,
-                token,
-                ParticipantType.PARTICIPANT,
-                meetingStartTime,
-                serverNow
-        );
+        String livekitToken = liveKitTokenGenerator.generateToken(meeting.getId().toString(), request.nickname());
+
+        return MeetingJoinDto.JoinResponse.of(meeting, joinUserId, livekitToken);
     }
 
     @Transactional(readOnly = true)
@@ -159,7 +121,6 @@ public class MeetingService {
                 .toList();
     }
 
-
     @Transactional(readOnly = true)
     public MeetingReportDto.Response getMeetingReportFromDb(Long meetingId) {
         Meeting meeting = meetingRepository.findById(meetingId)
@@ -169,16 +130,9 @@ public class MeetingService {
         return buildReportResponse(meeting, agendas);
     }
 
+
     private MeetingReportDto.Response buildReportResponse(Meeting meeting, List<Agenda> agendas) {
         Long meetingDurationMinutes = calculateMeetingDurationMinutes(meeting);
-        long nullAgendaSummaryCount = agendas.stream()
-                .filter(agenda -> agenda.getSummary() == null || agenda.getSummary().isBlank())
-                .count();
-        log.info("[리포트 조회] meetingId={}, agendas={}, agendaSummaryNullCount={}",
-                meeting.getId(),
-                agendas.size(),
-                nullAgendaSummaryCount
-        );
         List<MeetingReportDto.ActionItemDetail> items = agendas.stream()
                 .map(agenda -> new MeetingReportDto.ActionItemDetail(
                         agenda.getId(),
@@ -220,25 +174,6 @@ public class MeetingService {
         return Arrays.asList(scripts);
     }
 
-    private String createToken(String roomName, String participantName) {
-        AccessToken token = new AccessToken(liveKitApiKey, liveKitApiSecret);
-        token.setName(participantName);
-        token.setIdentity(participantName);
-        token.addGrants(new RoomJoin(true), new RoomName(roomName));
-        return token.toJwt();
-    }
-
-
-    private void saveHostParticipantCache(Long meetingId, User user, String nickname) {
-        saveParticipantCache(meetingId, user.getId(), nickname, UserType.USER, HOST);
-    }
-
-
-    public void saveParticipantCacheForJoin(Long meetingId, Long userId, String nickname, boolean isGuest) {
-        UserType userType = isGuest ? UserType.GUEST : UserType.USER;
-        saveParticipantCache(meetingId, userId, nickname, userType, ParticipantType.PARTICIPANT);
-    }
-
     private void saveMeetingParticipant(Long meetingId, Long userId, MeetingParticipantState meetingParticipantState) {
         meetingParticipantStateRepository.saveMeetingParticipants(meetingId, userId);
         meetingParticipantStateRepository.saveUserCurrentMeeting(userId, meetingId);
@@ -246,15 +181,28 @@ public class MeetingService {
         meetingParticipantStateRepository.saveMeetingParticipantCount(meetingId, userId);
     }
 
-    private Long generateGuestUserId() {
-        long userId;
+    @Transactional(readOnly = true)
+    private Meeting getActiveMeetingByJoinCode(String joinCode) {
+        Long meetingId = meetingStateRepository.findByJoinCode(joinCode);
+
+        Meeting meeting = meetingRepository.findById(meetingId)
+                .orElseThrow(() -> new BusinessException(ErrorType.MEETING_NOT_FOUND));
+
+        if (!meeting.isActive() || meeting.getEndedAt() != null) {
+            throw new BusinessException(ErrorType.MEETING_NOT_ACTIVE);
+        }
+
+        return meeting;
+    }
+
+    private Long generateGuestUserId(Long meetingId) {
+        long guestId;
+
         do {
-            userId = -Math.abs(random.nextLong());
-            if (userId == 0) {
-                userId = -1;
-            }
-        } while (redisOperator.containsKey(String.format(USER_CURRENT_MEETING_KEY, userId)));
-        return userId;
+            guestId = UUID.randomUUID().getMostSignificantBits() & Long.MAX_VALUE;
+        } while (meetingParticipantStateRepository.existsMeetingUser(guestId, meetingId));
+
+        return guestId;
     }
 
     private Long calculateMeetingDurationMinutes(Meeting meeting) {

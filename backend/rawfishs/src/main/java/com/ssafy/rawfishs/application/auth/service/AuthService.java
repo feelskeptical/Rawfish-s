@@ -45,7 +45,7 @@ public class AuthService {
             throw new BusinessException(ErrorType.FAILED_AUTHENTICATION);
         }
 
-        return jwtHelper.createToken(user.getId(), user.getUsername(), USER.name());
+        return jwtHelper.createUserToken(user.getId(), user.getUsername());
     }
 
     public JwtTokenDto reissueToken(String refreshToken) {

@@ -9,6 +9,8 @@ import com.ssafy.rawfishs.domain.user.type.UserType;
 import java.util.Map;
 
 import static com.ssafy.rawfishs.domain.meetingparticipant.type.ParticipantType.HOST;
+import static com.ssafy.rawfishs.domain.meetingparticipant.type.ParticipantType.PARTICIPANT;
+import static com.ssafy.rawfishs.domain.user.type.UserType.GUEST;
 import static com.ssafy.rawfishs.domain.user.type.UserType.USER;
 
 
@@ -23,6 +25,24 @@ public record MeetingParticipantState(
                 userId,
                 nickname,
                 USER,
+                HOST
+        );
+    }
+
+    public static MeetingParticipantState createUserParticipant(Long userId, String nickname) {
+        return new MeetingParticipantState(
+                userId,
+                nickname,
+                USER,
+                HOST
+        );
+    }
+
+    public static MeetingParticipantState createGuestParticipant(Long userId, String nickname) {
+        return new MeetingParticipantState(
+                userId,
+                nickname,
+                GUEST,
                 HOST
         );
     }

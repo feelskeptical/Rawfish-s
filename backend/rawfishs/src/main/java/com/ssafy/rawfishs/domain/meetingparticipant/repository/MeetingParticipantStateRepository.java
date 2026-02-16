@@ -70,6 +70,11 @@ public class MeetingParticipantStateRepository {
         return redisOperator.containsKey(userCurrentMeetingKey);
     }
 
+    public boolean existsMeetingUser(Long userId, Long meetingId) {
+        String meetingUserKey = getMeetingUserKey(meetingId, userId);
+        return redisOperator.containsKey(meetingUserKey);
+    }
+
     public Long findUserCurrentMeetingId(Long userId) {
         String userCurrentMeetingKey = getUserCurrentMeetingKey(userId);
         String value = redisOperator.get(userCurrentMeetingKey);

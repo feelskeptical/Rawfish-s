@@ -7,7 +7,6 @@ import com.ssafy.rawfishs.application.meeting.service.MeetingService;
 import com.ssafy.rawfishs.common.auth.jwt.JwtHelper;
 import com.ssafy.rawfishs.common.auth.security.userdetails.CustomUserDetails;
 import com.ssafy.rawfishs.common.response.success.SuccessResponse;
-import com.ssafy.rawfishs.domain.user.type.UserType;
 import com.ssafy.rawfishs.presentation.auth.controller.AuthController;
 import com.ssafy.rawfishs.presentation.meeting.api.MeetingApi;
 import jakarta.validation.Valid;
@@ -21,6 +20,8 @@ import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+
+import static com.ssafy.rawfishs.domain.user.type.UserType.*;
 
 
 @RestController
@@ -40,29 +41,29 @@ public class MeetingController implements MeetingApi {
 
     @Override
     @GetMapping("/join")
-    public ResponseEntity<?> joinMeeting(@RequestParam("code") String joinCode) {
-        MeetingJoinDto.Response response = meetingService.getMeetingJoinInfo(joinCode);
+    public ResponseEntity<?> getMeetingJoinInfo(@RequestParam("code") String joinCode) {
+        MeetingJoinDto.JoinInfoResponse response = meetingService.getMeetingJoinInfo(joinCode);
         return ResponseEntity.ok(SuccessResponse.from(response));
     }
 
     @Override
     @PostMapping("/join")
-    public ResponseEntity<?> joinMeeting(@AuthenticationPrincipal CustomUserDetails userDetails,
-                                         @RequestParam("code") String joinCode,
-                                         @RequestBody @Valid MeetingJoinDto.Request request
+    public ResponseEntity<?> joinMeeting(@RequestParam("code") String joinCode,
+                                         @RequestBody @Valid MeetingJoinDto.Request request,
+                                         @AuthenticationPrincipal CustomUserDetails userDetails
     ) {
         boolean isGuest = userDetails == null;
-        Long userId = isGuest ? null : userDetails.getUserId();
 
-        MeetingJoinDto.JoinResponse response = meetingService.joinMeeting(joinCode, request, userId, isGuest);
-        if (!isGuest) {
-            return ResponseEntity.ok(SuccessResponse.from(response));
+        MeetingJoinDto.JoinResponse response = meetingService.joinMeeting(joinCode, request, userDetails.getUserId(), isGuest);
+
+        if (isGuest) {
+            return AuthController.buildTokenResponse(
+                    jwtHelper.createGuestToken(response.userId(), request.nickname()),
+                    SuccessResponse.from(response)
+            );
         }
 
-        return AuthController.buildTokenResponse(
-                jwtHelper.createToken(response.userId(), request.nickname(), UserType.GUEST.name()),
-                SuccessResponse.from(response)
-        );
+        return ResponseEntity.ok(SuccessResponse.from(response));
     }
 
     @Override

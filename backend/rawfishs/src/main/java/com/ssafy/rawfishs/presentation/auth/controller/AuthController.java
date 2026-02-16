@@ -39,7 +39,7 @@ public class AuthController implements AuthApi {
     @PostMapping("/sign-in")
     public ResponseEntity<?> signIn(@RequestBody @Valid SignInDto.Request request) {
         JwtTokenDto jwtTokenDto = authService.signIn(request);
-        return buildTokenResponse(jwtTokenDto);
+        return buildTokenResponse(jwtTokenDto, SuccessResponse.ok());
     }
 
     @Override
@@ -49,7 +49,7 @@ public class AuthController implements AuthApi {
             throw new BusinessException(ErrorType.COOKIE_NOT_FOND);
         }
         JwtTokenDto jwtTokenDto = authService.reissueToken(refreshToken);
-        return buildTokenResponse(jwtTokenDto);
+        return buildTokenResponse(jwtTokenDto, SuccessResponse.ok());
     }
 
     @Override
@@ -58,15 +58,6 @@ public class AuthController implements AuthApi {
                                      HttpServletResponse response) {
         authService.signOut(refreshToken, response);
         return ResponseEntity.ok(SuccessResponse.ok());
-    }
-
-    public static ResponseEntity<?> buildTokenResponse(JwtTokenDto jwtTokenDto) {
-        ResponseCookie cookie = CookieUtil.createCookie(REFRESH_TOKEN_COOKIE_KEY, jwtTokenDto.refreshToken(), Duration.ofDays(7).toSeconds());
-
-        return ResponseEntity.ok()
-                .header(AUTHORIZATION, ACCESS_TOKEN_HEADER_PREFIX + jwtTokenDto.accessToken())
-                .header(SET_COOKIE, cookie.toString())
-                .body(SuccessResponse.ok());
     }
 
     public static ResponseEntity<?> buildTokenResponse(JwtTokenDto jwtTokenDto, Object body) {

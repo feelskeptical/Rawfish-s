@@ -11,6 +11,8 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
 import static com.ssafy.rawfishs.common.auth.jwt.JwtConstants.*;
+import static com.ssafy.rawfishs.domain.user.type.UserType.GUEST;
+import static com.ssafy.rawfishs.domain.user.type.UserType.USER;
 
 @Component
 @RequiredArgsConstructor
@@ -18,7 +20,15 @@ public class JwtHelper {
     private final JwtProvider jwtProvider;
     private final RefreshTokenService refreshTokenService;
 
-    public JwtTokenDto createToken(Long userId, String username, String userType) {
+    public JwtTokenDto createUserToken(Long userId, String username) {
+        return createToken(userId, username, USER.name());
+    }
+
+    public JwtTokenDto createGuestToken(Long userId, String username) {
+        return createToken(userId, username, GUEST.name());
+    }
+
+    private JwtTokenDto createToken(Long userId, String username, String userType) {
         String accessToken = jwtProvider.createAccessToken(username, userId, userType);
         String refreshToken = jwtProvider.createRefreshToken(username, userId, userType);
 

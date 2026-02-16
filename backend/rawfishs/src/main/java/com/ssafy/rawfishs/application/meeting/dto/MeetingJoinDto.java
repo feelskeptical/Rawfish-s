@@ -8,6 +8,8 @@ import jakarta.validation.constraints.NotBlank;
 
 import java.time.LocalTime;
 
+import static com.ssafy.rawfishs.domain.meetingparticipant.type.ParticipantType.PARTICIPANT;
+
 public class MeetingJoinDto {
     @Schema(name = "MeetingJoinDto.Request", description = "미팅 참여 요청")
     public record Request(
@@ -17,8 +19,8 @@ public class MeetingJoinDto {
     ) {
     }
 
-    @Schema(name = "MeetingJoinDto.Response", description = "미팅 참여 미팅 정보 조회 응답")
-    public record Response(
+    @Schema(name = "MeetingJoinDto.JoinInfoResponse", description = "미팅 참여 미팅 정보 조회 응답")
+    public record JoinInfoResponse(
             @Schema(description = "Host nickname", example = "HostUser")
             String hostNickname,
 
@@ -28,8 +30,8 @@ public class MeetingJoinDto {
             @Schema(description = "Meeting title", example = "미팅 제목")
             String title
     ) {
-        public static Response of(String hostNickname, Meeting meeting) {
-            return new MeetingJoinDto.Response(
+        public static JoinInfoResponse of(String hostNickname, Meeting meeting) {
+            return new MeetingJoinDto.JoinInfoResponse(
                     hostNickname,
                     meeting.getDescription(),
                     meeting.getTitle()
@@ -59,5 +61,16 @@ public class MeetingJoinDto {
             @Schema(description = "server current time", example = "18:03:42")
             LocalTime serverNow
     ) {
+        public static JoinResponse of(Meeting meeting, Long joinUserId, String livekitToken) {
+            return new JoinResponse(
+                    meeting.getId(),
+                    joinUserId,
+                    livekitToken,
+                    PARTICIPANT,
+                    meeting.getCreatedAt().toLocalTime(),
+                    LocalTime.now()
+            );
+        }
+
     }
 }
