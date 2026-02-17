@@ -41,7 +41,6 @@ public class AuthorizationInterceptor implements ChannelInterceptor {
         switch (command) {
             case SUBSCRIBE -> handleSubscribe(destination, userId);
             case SEND -> handleSend(destination, userId);
-            default -> {}
         }
 
         return message;

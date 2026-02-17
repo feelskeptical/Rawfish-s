@@ -1,7 +1,6 @@
 package com.ssafy.rawfishs.application.meeting.dto;
 
 import com.ssafy.rawfishs.application.agenda.dto.AgendaDto;
-import com.ssafy.rawfishs.domain.agenda.entity.Agenda;
 import com.ssafy.rawfishs.domain.meeting.entity.Meeting;
 
 import java.time.Duration;
@@ -30,26 +29,5 @@ public class MeetingReportDto {
                     scripts
             );
         }
-    }
-
-    public record AiResponse(
-            String summary,
-            String keyDecisions,
-            List<AiAgendaSummary> agendaSummaries,
-            List<AiActionItem> actionItems
-    ) {
-    }
-
-    public record AiAgendaSummary(
-            Long agendaKey,
-            String agendaTitle,
-            String summary
-    ) {
-    }
-
-    public record AiActionItem(
-            Long agendaKey,
-            String actionItem
-    ) {
     }
 }

@@ -15,6 +15,8 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.messaging.simp.SimpMessageSendingOperations;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import tools.jackson.databind.ObjectMapper;
 
 import java.time.Duration;
 import java.util.Arrays;
@@ -31,18 +33,11 @@ public class MeetingSttService {
     private final SimpMessageSendingOperations messageTemplate;
     private final FileStorageClient fileStorageClient;
     private final JsonConverter jsonConverter;
+    private final ObjectMapper objectMapper;
 
     public void syncSTT(MeetingDto.Request request, Long meetingId, String name) {
         List<MeetingSttState> meetingSttStates = meetingSttRepository.getMeetingSttHistory(meetingId);
-
-        List<SttMessagesDto.SttMessageDto> sttMessageDtos = meetingSttStates.stream()
-                .map((meetingSttState) -> {
-                    String spokenAt = getSpokenAt(Long.parseLong(meetingSttState.relativeTime()));
-                    String nickname = getSpeakerNickname(meetingSttState.userId(), meetingId);
-
-                    return SttMessagesDto.SttMessageDto.of(nickname, meetingSttState.stt(), spokenAt);
-                })
-                .toList();
+        List<SttMessagesDto.SttMessageDto> sttMessageDtos = toSttMessageDtos(meetingId, meetingSttStates);
 
         MeetingDto.Response response = MeetingDto.Response.of(request.eventType(), sttMessageDtos);
 
@@ -52,6 +47,27 @@ public class MeetingSttService {
     public List<SttMessagesDto.SttMessageDto> getMeetingScripts(Meeting meeting) {
         byte[] scriptsBytes = fileStorageClient.download(meeting.getScriptUrl());
         return Arrays.asList(jsonConverter.deserialize(scriptsBytes, SttMessagesDto.SttMessageDto[].class));
+    }
+
+    @Transactional
+    public void saveMeetingScripts(Meeting meeting) {
+        List<MeetingSttState> meetingSttStates = meetingSttRepository.getMeetingSttHistory(meeting.getId());
+        List<SttMessagesDto.SttMessageDto> sttMessageDtos = toSttMessageDtos(meeting.getId(), meetingSttStates);
+
+        byte[] file = objectMapper.writeValueAsBytes(sttMessageDtos);
+        String scriptUrl = fileStorageClient.upload("scripts", file, "meeting" + meeting.getId());
+        meeting.updateScriptUrl(scriptUrl);
+    }
+
+    private List<SttMessagesDto.SttMessageDto> toSttMessageDtos(Long meetingId, List<MeetingSttState> meetingSttStates) {
+        return meetingSttStates.stream()
+                .map((meetingSttState) -> {
+                    String spokenAt = getSpokenAt(Long.parseLong(meetingSttState.relativeTime()));
+                    String nickname = getSpeakerNickname(meetingSttState.userId(), meetingId);
+
+                    return SttMessagesDto.SttMessageDto.of(nickname, meetingSttState.stt(), spokenAt);
+                })
+                .toList();
     }
 
     private String getSpokenAt(long relativeTime) {

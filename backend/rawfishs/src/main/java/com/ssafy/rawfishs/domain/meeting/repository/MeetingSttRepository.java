@@ -1,6 +1,5 @@
 package com.ssafy.rawfishs.domain.meeting.repository;
 
-import com.ssafy.rawfishs.domain.meetingparticipant.repository.MeetingParticipantStateRepository;
 import com.ssafy.rawfishs.infrastructure.redis.stream.model.MeetingSttState;
 import com.ssafy.rawfishs.common.response.converter.JsonConverter;
 import com.ssafy.rawfishs.infrastructure.redis.RedisOperator;
@@ -17,7 +16,6 @@ import static com.ssafy.rawfishs.presentation.websocket.constants.WebSocketConst
 public class MeetingSttRepository {
     private final RedisOperator redisOperator;
     private final JsonConverter jsonConverter;
-    private final MeetingParticipantStateRepository meetingParticipantStateRepository;
 
     public static String getMeetingSttStreamKey(Long meetingId) {
         return String.format(MEETING_STT_STREAM_KEY, meetingId);

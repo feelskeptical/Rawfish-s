@@ -1,4 +1,4 @@
-package com.ssafy.rawfishs.presentation.websocket.timer.dto;
+package com.ssafy.rawfishs.application.meeting.dto;
 
 import java.time.LocalDateTime;
 

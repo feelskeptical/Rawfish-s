@@ -1,7 +1,6 @@
 package com.ssafy.rawfishs.domain.meeting.repository;
 
 import com.ssafy.rawfishs.domain.meeting.model.MeetingQueueState;
-import com.ssafy.rawfishs.domain.meetingparticipant.repository.MeetingParticipantStateRepository;
 import com.ssafy.rawfishs.infrastructure.redis.RedisOperator;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.redis.core.ZSetOperations;
@@ -16,7 +15,6 @@ import static com.ssafy.rawfishs.presentation.websocket.constants.WebSocketConst
 @Repository
 public class MeetingQueueRepository {
     private final RedisOperator redisOperator;
-    private final MeetingParticipantStateRepository meetingParticipantStateRepository;
 
     /**
      * 발언 대기열 (sortedSet)
@@ -53,7 +51,7 @@ public class MeetingQueueRepository {
         redisOperator.zRemove(meetingQueueKey, meetingQueueValue);
     }
 
-    public void deleteMeetingQueueInBatch(Long meetingId) {
+    public void deleteMeetingQueue(Long meetingId) {
         String meetingQueueKey = getMeetingQueueKey(meetingId);
         redisOperator.delete(meetingQueueKey);
     }

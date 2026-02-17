@@ -1,4 +1,4 @@
-package com.ssafy.rawfishs.presentation.websocket.timer.service;
+package com.ssafy.rawfishs.application.meeting.service;
 
 import com.ssafy.rawfishs.common.response.error.ErrorType;
 import com.ssafy.rawfishs.domain.meetingparticipant.repository.MeetingParticipantStateRepository;
@@ -6,7 +6,7 @@ import com.ssafy.rawfishs.domain.meetingparticipant.type.ParticipantType;
 import com.ssafy.rawfishs.presentation.websocket.exception.WebSocketException;
 import com.ssafy.rawfishs.presentation.websocket.meeting.dto.MeetingDto;
 import com.ssafy.rawfishs.presentation.websocket.meeting.dto.MeetingEventType;
-import com.ssafy.rawfishs.presentation.websocket.timer.dto.TimerDto;
+import com.ssafy.rawfishs.application.meeting.dto.TimerDto;
 import com.ssafy.rawfishs.infrastructure.redis.pubsub.service.RedisPubSubService;
 import com.ssafy.rawfishs.common.response.converter.JsonConverter;
 import com.ssafy.rawfishs.infrastructure.redis.RedisOperator;
@@ -32,7 +32,7 @@ import static com.ssafy.rawfishs.presentation.websocket.constants.WebSocketConst
 
 @Slf4j
 @Service
-public class TimerService {
+public class MeetingTimerService {
     private static final long MAX_DURATION_SECONDS = 60L * 60L * 6L;
     private static final Duration TIMER_STATE_TTL = Duration.ofDays(1);
     private static final ZoneId KST_ZONE = ZoneId.of("Asia/Seoul");
@@ -47,11 +47,11 @@ public class TimerService {
     private final Map<Long, ScheduledFuture<?>> activeTimers = new ConcurrentHashMap<>();
     private final Map<Long, TimerState> activeTimerStates = new ConcurrentHashMap<>();
 
-    public TimerService(SimpMessageSendingOperations messageTemplate,
-                        MeetingParticipantStateRepository meetingParticipantStateRepository,
-                        RedisOperator redisOperator,
-                        RedisPubSubService pubSubService,
-                        JsonConverter jsonConverter) {
+    public MeetingTimerService(SimpMessageSendingOperations messageTemplate,
+                               MeetingParticipantStateRepository meetingParticipantStateRepository,
+                               RedisOperator redisOperator,
+                               RedisPubSubService pubSubService,
+                               JsonConverter jsonConverter) {
         this.messageTemplate = messageTemplate;
         this.meetingParticipantStateRepository = meetingParticipantStateRepository;
         this.redisOperator = redisOperator;
@@ -61,7 +61,7 @@ public class TimerService {
 
     public void startTimer(MeetingDto.Request request, Long meetingId, Long userId) {
         validateMeetingHost(meetingId, userId);
-        TimerDto.StartRequest payload = jsonConverter.convert(request.payload(), TimerDto.StartRequest.class);
+        TimerDto.StartRequest payload = jsonConverter.deserialize(request.payload(), TimerDto.StartRequest.class);
         long durationSeconds = sanitizeDuration(payload.durationSeconds());
 
         ZonedDateTime nowKst = ZonedDateTime.now(KST_ZONE);

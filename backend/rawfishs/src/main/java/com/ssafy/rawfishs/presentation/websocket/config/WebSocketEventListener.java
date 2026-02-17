@@ -1,6 +1,7 @@
 package com.ssafy.rawfishs.presentation.websocket.config;
 
-import com.ssafy.rawfishs.application.meeting.service.MeetingInfoService;
+import com.ssafy.rawfishs.application.meeting.service.MeetingParticipantService;
+import com.ssafy.rawfishs.application.meeting.service.MeetingService;
 import com.ssafy.rawfishs.common.auth.security.userdetails.CustomUserDetails;
 import com.ssafy.rawfishs.common.response.error.ErrorType;
 import com.ssafy.rawfishs.domain.meetingparticipant.model.MeetingParticipantState;
@@ -26,7 +27,8 @@ import static com.ssafy.rawfishs.presentation.websocket.meeting.dto.MeetingEvent
 @Component
 public class WebSocketEventListener {
     private final MeetingParticipantStateRepository meetingParticipantStateRepository;
-    private final MeetingInfoService meetingInfoService;
+    private final MeetingService meetingService;
+    private final MeetingParticipantService meetingParticipantService;
     private final DisconnectionGracePeriodManager gracePeriodManager;
 
     @EventListener
@@ -60,19 +62,17 @@ public class WebSocketEventListener {
     }
 
     private void handleDisconnect(Long userId) {
-        Long meetingId = meetingParticipantStateRepository.findUserCurrentMeetingId(userId);
-
-        if (meetingId == null) return;
+        Long meetingId = meetingParticipantStateRepository.findUserCurrentMeetingId(userId)
+                .orElseThrow(()-> new WebSocketException(ErrorType.CURRENT_MEETING_NOT_FOUND));
 
         MeetingParticipantState meetingParticipant = meetingParticipantStateRepository.findByMeetingIdAndUserId(meetingId, userId)
                 .orElseThrow(() -> new WebSocketException(ErrorType.MEETING_PARTICIPANT_NOT_FOUND));
 
         switch (meetingParticipant.participantType()) {
             case HOST ->
-                    meetingInfoService.endMeeting(meetingId, MeetingDto.Request.of(MEETING_END, null));
+                    meetingService.endMeeting(meetingId, MeetingDto.Request.of(MEETING_END,null),userId);
             case PARTICIPANT ->
-                    meetingInfoService.leaveMeeting(meetingId, MeetingDto.Request.of(MEETING_LEAVE, null), userId);
-            default -> {}
+                    meetingParticipantService.leaveMeeting(meetingId, MeetingDto.Request.of(MEETING_LEAVE, null), userId);
         }
     }
 

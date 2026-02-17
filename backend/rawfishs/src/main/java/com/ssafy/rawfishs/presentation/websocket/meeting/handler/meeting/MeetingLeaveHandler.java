@@ -1,9 +1,10 @@
-package com.ssafy.rawfishs.presentation.websocket.meeting.handler;
+package com.ssafy.rawfishs.presentation.websocket.meeting.handler.meeting;
 
-import com.ssafy.rawfishs.application.meeting.service.MeetingInfoService;
+import com.ssafy.rawfishs.application.meeting.service.MeetingParticipantService;
 import com.ssafy.rawfishs.presentation.websocket.meeting.dto.MeetingDto;
 import com.ssafy.rawfishs.presentation.websocket.meeting.dto.MeetingEventType;
 import com.ssafy.rawfishs.common.auth.util.SecurityUtil;
+import com.ssafy.rawfishs.presentation.websocket.meeting.handler.MeetingEventHandler;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
@@ -13,8 +14,8 @@ import static com.ssafy.rawfishs.presentation.websocket.meeting.dto.MeetingEvent
 
 @RequiredArgsConstructor
 @Component
-public class MeetingLeaveHandler implements MeetingEventHandler{
-    private final MeetingInfoService meetingInfoService;
+public class MeetingLeaveHandler implements MeetingEventHandler {
+    private final MeetingParticipantService meetingParticipantService;
 
     @Override
     public MeetingEventType getEventType() {
@@ -23,6 +24,6 @@ public class MeetingLeaveHandler implements MeetingEventHandler{
 
     @Override
     public void handle(MeetingDto.Request request, Long meetingId, Principal principal) {
-        meetingInfoService.leaveMeeting(meetingId, request, SecurityUtil.extractUserId(principal));
+        meetingParticipantService.leaveMeeting(meetingId, request, SecurityUtil.extractUserId(principal));
     }
 }

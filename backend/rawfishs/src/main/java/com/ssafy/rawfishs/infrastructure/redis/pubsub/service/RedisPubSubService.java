@@ -12,10 +12,10 @@ import org.springframework.stereotype.Service;
 @RequiredArgsConstructor
 @Service
 public class RedisPubSubService implements MessageListener {
-    private final RedisTemplate redisTemplate;
+    private final RedisTemplate<String, String> redisTemplate;
     private final SimpMessageSendingOperations messageTemplate;
 
-    public void publish(String channel, Object payload){ // 서버 -> redis
+    public void publish(String channel, Object payload) { // 서버 -> redis
         redisTemplate.convertAndSend(channel, payload);
     }
 
@@ -25,6 +25,6 @@ public class RedisPubSubService implements MessageListener {
         String channel = new String(message.getChannel());
 
         log.info("[info] channel={}, payload={}", channel, payload);
-        messageTemplate.convertAndSend("/topic"+channel, payload);
+        messageTemplate.convertAndSend("/topic" + channel, payload);
     }
 }

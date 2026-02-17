@@ -1,7 +1,6 @@
 package com.ssafy.rawfishs.presentation.websocket.meeting.controller;
 
 import com.ssafy.rawfishs.presentation.websocket.meeting.dto.MeetingDto;
-import com.ssafy.rawfishs.presentation.websocket.meeting.handler.MeetingEventDispatcher;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.messaging.handler.annotation.DestinationVariable;

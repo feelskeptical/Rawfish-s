@@ -34,7 +34,7 @@ public record MeetingParticipantState(
                 userId,
                 nickname,
                 USER,
-                HOST
+                PARTICIPANT
         );
     }
 
@@ -43,7 +43,7 @@ public record MeetingParticipantState(
                 userId,
                 nickname,
                 GUEST,
-                HOST
+                PARTICIPANT
         );
     }
 

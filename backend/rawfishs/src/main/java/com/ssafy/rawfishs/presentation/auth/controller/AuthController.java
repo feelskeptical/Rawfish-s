@@ -5,22 +5,19 @@ import com.ssafy.rawfishs.application.auth.dto.SignInDto;
 import com.ssafy.rawfishs.application.auth.dto.SignUpDto;
 import com.ssafy.rawfishs.application.auth.service.AuthService;
 import com.ssafy.rawfishs.common.auth.jwt.JwtConstants;
+import com.ssafy.rawfishs.common.auth.util.AuthResponseUtil;
 import com.ssafy.rawfishs.common.exception.BusinessException;
 import com.ssafy.rawfishs.common.response.error.ErrorType;
 import com.ssafy.rawfishs.common.response.success.SuccessResponse;
-import com.ssafy.rawfishs.common.auth.util.CookieUtil;
 import com.ssafy.rawfishs.presentation.auth.api.AuthApi;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
-import org.springframework.http.ResponseCookie;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
-import java.time.Duration;
 
 import static com.ssafy.rawfishs.common.auth.jwt.JwtConstants.*;
-import static org.springframework.http.HttpHeaders.*;
 
 @RestController
 @RequestMapping("/api/v1/auth")
@@ -39,7 +36,7 @@ public class AuthController implements AuthApi {
     @PostMapping("/sign-in")
     public ResponseEntity<?> signIn(@RequestBody @Valid SignInDto.Request request) {
         JwtTokenDto jwtTokenDto = authService.signIn(request);
-        return buildTokenResponse(jwtTokenDto, SuccessResponse.ok());
+        return AuthResponseUtil.buildTokenResponse(jwtTokenDto, SuccessResponse.ok());
     }
 
     @Override
@@ -49,7 +46,7 @@ public class AuthController implements AuthApi {
             throw new BusinessException(ErrorType.COOKIE_NOT_FOND);
         }
         JwtTokenDto jwtTokenDto = authService.reissueToken(refreshToken);
-        return buildTokenResponse(jwtTokenDto, SuccessResponse.ok());
+        return AuthResponseUtil.buildTokenResponse(jwtTokenDto, SuccessResponse.ok());
     }
 
     @Override
@@ -58,14 +55,5 @@ public class AuthController implements AuthApi {
                                      HttpServletResponse response) {
         authService.signOut(refreshToken, response);
         return ResponseEntity.ok(SuccessResponse.ok());
-    }
-
-    public static ResponseEntity<?> buildTokenResponse(JwtTokenDto jwtTokenDto, Object body) {
-        ResponseCookie cookie = CookieUtil.createCookie(REFRESH_TOKEN_COOKIE_KEY, jwtTokenDto.refreshToken(), Duration.ofDays(7).toSeconds());
-
-        return ResponseEntity.ok()
-                .header(AUTHORIZATION, ACCESS_TOKEN_HEADER_PREFIX + jwtTokenDto.accessToken())
-                .header(SET_COOKIE, cookie.toString())
-                .body(body);
     }
 }

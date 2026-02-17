@@ -122,23 +122,33 @@ public class AgendaStateRepository {
         redisOperator.hSet(meetingAgendaKey, "isChecked", isChecked);
     }
 
-    public void deleteAgendas(Long meetingId, Long agendaId) {
-        String meetingAgendasKey = getMeetingAgendasKey(meetingId);
-        redisOperator.zRemove(meetingAgendasKey, String.valueOf(agendaId));
-    }
-
     public void deleteMeetingAgendaSequence(Long meetingId) {
         String meetingAgendaSequenceKey = getMeetingAgendaSequenceKey(meetingId);
         redisOperator.delete(meetingAgendaSequenceKey);
     }
 
-    public void deleteAgendasInBatch(Long meetingId) {
+    public void deleteAgendas(Long meetingId) {
         String meetingAgendasKey = getMeetingAgendasKey(meetingId);
         redisOperator.delete(meetingAgendasKey);
+    }
+
+    public void deleteAgendas(Long meetingId, Long agendaId) {
+        String meetingAgendasKey = getMeetingAgendasKey(meetingId);
+        redisOperator.zRemove(meetingAgendasKey, agendaId.toString());
     }
 
     public void deleteAgenda(Long meetingId, Long agendaId) {
         String meetingAgendaKey = getMeetingAgendaKey(meetingId, agendaId);
         redisOperator.hDeleteAll(meetingAgendaKey);
+    }
+
+    public void deleteCurrentAgenda(Long meetingId) {
+        String meetingCurrentAgendaKey = getMeetingCurrentAgendaKey(meetingId);
+        redisOperator.delete(meetingCurrentAgendaKey);
+    }
+
+    public void deleteOffAgenda(Long meetingId) {
+        String meetingCurrentAgendaKey = getMeetingOffAgendaKey(meetingId);
+        redisOperator.delete(meetingCurrentAgendaKey);
     }
 }

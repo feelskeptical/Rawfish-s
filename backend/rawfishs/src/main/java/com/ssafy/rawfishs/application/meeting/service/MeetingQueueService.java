@@ -40,10 +40,8 @@ public class MeetingQueueService {
         meetingQueueRepository.save(meetingId, userId);
 
         // 현재 큐 상태 조회
-        List<MeetingQueueState> meetingQueueStates = meetingQueueRepository.findAll(meetingId);
+        List<MeetingQueueDto.QueueUserDto> queueUserDtos = getAllQueueUsers(meetingId);
 
-        // 응답 생성
-        List<MeetingQueueDto.QueueUserDto> queueUserDtos = toQueueUserDto(meetingId, meetingQueueStates);
         MeetingQueueDto.Response payload = MeetingQueueDto.Response.of(queueUserDtos);
         MeetingDto.Response response = MeetingDto.Response.of(request.eventType(), payload);
 
@@ -61,10 +59,8 @@ public class MeetingQueueService {
         meetingQueueRepository.deleteMeetingQueue(meetingId, userId);
 
         // 현재 큐 상태 조회
-        List<MeetingQueueState> meetingQueueStates = meetingQueueRepository.findAll(meetingId);
+        List<MeetingQueueDto.QueueUserDto> queueUserDtos = getAllQueueUsers(meetingId);
 
-        // 응답 생성
-        List<MeetingQueueDto.QueueUserDto> queueUserDtos = toQueueUserDto(meetingId, meetingQueueStates);
         MeetingQueueDto.Response payload = MeetingQueueDto.Response.of(queueUserDtos);
         MeetingDto.Response response = MeetingDto.Response.of(request.eventType(), payload);
 
@@ -74,10 +70,8 @@ public class MeetingQueueService {
 
     public void syncQueue(MeetingDto.Request request, Long meetingId, String name) {
         // 현재 큐 상태 조회
-        List<MeetingQueueState> meetingQueueStates = meetingQueueRepository.findAll(meetingId);
+        List<MeetingQueueDto.QueueUserDto> queueUserDtos = getAllQueueUsers(meetingId);
 
-        // 응답 생성
-        List<MeetingQueueDto.QueueUserDto> queueUserDtos = toQueueUserDto(meetingId, meetingQueueStates);
         MeetingQueueDto.Response payload = MeetingQueueDto.Response.of(queueUserDtos);
         MeetingDto.Response response = MeetingDto.Response.of(request.eventType(), payload);
 
@@ -85,7 +79,9 @@ public class MeetingQueueService {
         messageTemplate.convertAndSendToUser(name, "/queue" + MEETING_PRIVATE_CHANNEL, response);
     }
 
-    private List<MeetingQueueDto.QueueUserDto> toQueueUserDto(Long meetingId, List<MeetingQueueState> meetingQueueStates) {
+    public List<MeetingQueueDto.QueueUserDto> getAllQueueUsers(Long meetingId) {
+        List<MeetingQueueState> meetingQueueStates = meetingQueueRepository.findAll(meetingId);
+
         return IntStream.range(0, meetingQueueStates.size())
                 .mapToObj(i -> {
                     MeetingQueueState meetingQueueState = meetingQueueStates.get(i);

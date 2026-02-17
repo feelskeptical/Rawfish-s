@@ -1,57 +1,51 @@
 package com.ssafy.rawfishs.application.meeting.service;
 
-import com.ssafy.rawfishs.application.agenda.dto.AgendaDto;
 import com.ssafy.rawfishs.application.meeting.dto.MeetingCreateDto;
-import com.ssafy.rawfishs.application.meeting.dto.MeetingHistoryDto;
-import com.ssafy.rawfishs.application.meeting.dto.MeetingJoinDto;
-import com.ssafy.rawfishs.application.meeting.dto.MeetingReportDto;
-import com.ssafy.rawfishs.application.meeting.dto.SttMessagesDto;
 import com.ssafy.rawfishs.application.meeting.util.MeetingJoinCodeGenerator;
 import com.ssafy.rawfishs.common.exception.BusinessException;
+import com.ssafy.rawfishs.common.response.converter.JsonConverter;
 import com.ssafy.rawfishs.common.response.error.ErrorType;
-import com.ssafy.rawfishs.domain.agenda.entity.Agenda;
-import com.ssafy.rawfishs.domain.agenda.repository.AgendaRepository;
 import com.ssafy.rawfishs.domain.meeting.entity.Meeting;
 import com.ssafy.rawfishs.domain.meeting.repository.MeetingRepository;
 import com.ssafy.rawfishs.domain.meeting.repository.MeetingStateRepository;
-import com.ssafy.rawfishs.domain.meetingparticipant.entity.MeetingParticipant;
 import com.ssafy.rawfishs.domain.meetingparticipant.model.MeetingParticipantState;
-import com.ssafy.rawfishs.domain.meetingparticipant.repository.MeetingParticipantRepository;
 import com.ssafy.rawfishs.domain.meetingparticipant.repository.MeetingParticipantStateRepository;
 import com.ssafy.rawfishs.domain.user.entity.User;
 import com.ssafy.rawfishs.domain.user.repository.UserRepository;
 import com.ssafy.rawfishs.infrastructure.livekit.LiveKitTokenGenerator;
+import com.ssafy.rawfishs.infrastructure.redis.pubsub.service.RedisPubSubService;
 import com.ssafy.rawfishs.infrastructure.redis.stream.service.OffAgendaSubscriptionService;
 import com.ssafy.rawfishs.infrastructure.redis.stream.service.SttSubscriptionService;
+import com.ssafy.rawfishs.presentation.websocket.exception.WebSocketException;
+import com.ssafy.rawfishs.presentation.websocket.meeting.dto.MeetingDto;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.util.List;
-import java.util.UUID;
-
 import static com.ssafy.rawfishs.domain.meetingparticipant.type.ParticipantType.HOST;
+import static com.ssafy.rawfishs.presentation.websocket.constants.WebSocketConstants.MEETING_PUBLIC_CHANNEL;
+
 
 @Service
 @RequiredArgsConstructor
 public class MeetingService {
-    private final MeetingSttService meetingSttService;
     private final SttSubscriptionService sttSubscriptionService;
     private final OffAgendaSubscriptionService offAgendaSubscriptionService;
+    private final MeetingParticipantService meetingParticipantService;
     private final MeetingRepository meetingRepository;
-    private final UserRepository userRepository;
     private final MeetingParticipantStateRepository meetingParticipantStateRepository;
-    private final MeetingParticipantRepository meetingParticipantRepository;
-    private final AgendaRepository agendaRepository;
+    private final UserRepository userRepository;
     private final MeetingStateRepository meetingStateRepository;
-    private final MeetingJoinCodeGenerator meetingJoinCodeGenerator;
     private final LiveKitTokenGenerator liveKitTokenGenerator;
+    private final MeetingJoinCodeGenerator meetingJoinCodeGenerator;
+    private final RedisPubSubService pubSubService;
+    private final MeetingEndService meetingEndService;
+    private final JsonConverter jsonConverter;
 
     @Transactional
     public MeetingCreateDto.Response createMeeting(MeetingCreateDto.Request request, Long userId) {
         // 미팅 엔티티 생성하여 db에 저장
-        Meeting meeting = request.toEntity();
-        meetingRepository.save(meeting);
+        Meeting meeting = meetingRepository.save(request.toEntity());
         meetingStateRepository.saveActiveMeeting(meeting.getId()); // redis의 활성화된 미팅 목록에 저장
 
         // 회의 참여 코드 생성
@@ -63,7 +57,7 @@ public class MeetingService {
                 .orElseThrow(() -> new BusinessException(ErrorType.USER_NOT_FOUND));
 
         MeetingParticipantState host = MeetingParticipantState.createHost(user.getId(), request.nickname());
-        saveMeetingParticipant(meeting.getId(), user.getId(), host);
+        meetingParticipantService.saveMeetingParticipant(meeting.getId(), user.getId(), host);
 
         // livekit 토큰 생성
         String livekitToken = liveKitTokenGenerator.generateToken(meeting.getId().toString(), request.nickname());
@@ -75,91 +69,23 @@ public class MeetingService {
         return MeetingCreateDto.Response.of(meeting, user.getId(), request.nickname(), livekitToken);
     }
 
-    public MeetingJoinDto.JoinInfoResponse getMeetingJoinInfo(String joinCode) {
-        Meeting meeting = getActiveMeetingByJoinCode(joinCode);
+    public void endMeeting(Long meetingId, MeetingDto.Request request, Long userId) {
+        validateMeetingHost(meetingId, userId);
 
-        String hostNickname = meetingParticipantStateRepository.findAll(meeting.getId()).stream()
-                .filter(participant -> HOST.equals(participant.participantType()))
-                .map(MeetingParticipantState::nickname)
-                .findFirst()
-                .orElse(null);
+        // 즉시 응답 전송
+        MeetingDto.Response response = MeetingDto.Response.of(request.eventType(), null);
+        pubSubService.publish(MEETING_PUBLIC_CHANNEL + meetingId, jsonConverter.serialize(response));
 
-        return MeetingJoinDto.JoinInfoResponse.of(hostNickname, meeting);
+        // 나머지 작업은 비동기로 처리
+        meetingEndService.processEndMeetingAsync(meetingId);
     }
 
-    @Transactional
-    public MeetingJoinDto.JoinResponse joinMeeting(String joinCode, MeetingJoinDto.Request request, Long userId, boolean isGuest) {
-        Meeting meeting = getActiveMeetingByJoinCode(joinCode);
+    private void validateMeetingHost(Long meetingId, Long userId) {
+        MeetingParticipantState meetingParticipant = meetingParticipantStateRepository.findByMeetingIdAndUserId(meetingId, userId)
+                .orElseThrow(() -> new WebSocketException(ErrorType.MEETING_PARTICIPANT_NOT_FOUND));
 
-        Long joinUserId = isGuest ? generateGuestUserId(meeting.getId()): userId;
-
-        MeetingParticipantState participant = isGuest ?
-                MeetingParticipantState.createGuestParticipant(joinUserId, request.nickname())
-                : MeetingParticipantState.createUserParticipant(joinUserId, request.nickname());
-
-        saveMeetingParticipant(meeting.getId(), joinUserId, participant);
-
-        String livekitToken = liveKitTokenGenerator.generateToken(meeting.getId().toString(), request.nickname());
-
-        return MeetingJoinDto.JoinResponse.of(meeting, joinUserId, livekitToken);
-    }
-
-    @Transactional(readOnly = true)
-    public List<MeetingHistoryDto.Response> getMeetingHistory(Long userId) {
-        User user = userRepository.findById(userId)
-                .orElseThrow(() -> new BusinessException(ErrorType.USER_NOT_FOUND));
-
-        List<MeetingParticipant> participants = meetingParticipantRepository.findAllByUser(user);
-
-        return participants.stream()
-                .map(MeetingHistoryDto.Response::from)
-                .toList();
-    }
-
-    @Transactional(readOnly = true)
-    public MeetingReportDto.Response getMeetingReport(Long meetingId) {
-        Meeting meeting = meetingRepository.findById(meetingId)
-                .orElseThrow(() -> new BusinessException(ErrorType.MEETING_NOT_FOUND));
-
-        List<Agenda> agendas = agendaRepository.findAllByMeeting(meeting);
-
-        List<AgendaDto.Response> agendaDto = agendas.stream()
-                .map(AgendaDto.Response::from)
-                .toList();
-
-        List<SttMessagesDto.SttMessageDto> scripts = meetingSttService.getMeetingScripts(meeting);
-
-        return MeetingReportDto.Response.of(meeting, agendaDto, scripts);
-    }
-
-    private void saveMeetingParticipant(Long meetingId, Long userId, MeetingParticipantState meetingParticipantState) {
-        meetingParticipantStateRepository.saveMeetingParticipants(meetingId, userId);
-        meetingParticipantStateRepository.saveUserCurrentMeeting(userId, meetingId);
-        meetingParticipantStateRepository.saveMeetingUser(meetingId, userId, meetingParticipantState);
-        meetingParticipantStateRepository.saveMeetingParticipantCount(meetingId, userId);
-    }
-
-    @Transactional(readOnly = true)
-    private Meeting getActiveMeetingByJoinCode(String joinCode) {
-        Long meetingId = meetingStateRepository.findByJoinCode(joinCode);
-
-        Meeting meeting = meetingRepository.findById(meetingId)
-                .orElseThrow(() -> new BusinessException(ErrorType.MEETING_NOT_FOUND));
-
-        if (!meeting.isActive() || meeting.getEndedAt() != null) {
-            throw new BusinessException(ErrorType.MEETING_NOT_ACTIVE);
+        if (HOST != meetingParticipant.participantType()) {
+            throw new WebSocketException(ErrorType.MEETING_HOST_REQUIRED);
         }
-
-        return meeting;
-    }
-
-    private Long generateGuestUserId(Long meetingId) {
-        long guestId;
-
-        do {
-            guestId = UUID.randomUUID().getMostSignificantBits() & Long.MAX_VALUE;
-        } while (meetingParticipantStateRepository.existsMeetingUser(guestId, meetingId));
-
-        return guestId;
     }
 }

@@ -1,16 +1,14 @@
 package com.ssafy.rawfishs.domain.meetingparticipant.repository;
 
 import com.ssafy.rawfishs.domain.meetingparticipant.model.MeetingParticipantState;
-import com.ssafy.rawfishs.domain.user.type.UserType;
 import com.ssafy.rawfishs.common.response.converter.JsonConverter;
 import com.ssafy.rawfishs.infrastructure.redis.RedisOperator;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Repository;
 
-import java.time.Duration;
 import java.util.List;
-import java.util.Objects;
+
 import java.util.Optional;
 
 import static com.ssafy.rawfishs.presentation.websocket.constants.WebSocketConstants.*;
@@ -62,7 +60,9 @@ public class MeetingParticipantStateRepository {
 
     // 특정 유저에 대응하는 특정 미팅이 있는지
     public boolean existsUserCurrentMeeting(Long userId, Long meetingId) {
-        return Objects.equals(findUserCurrentMeetingId(userId), meetingId);
+        return findUserCurrentMeetingId(userId)
+                .map(id -> id.equals(meetingId))
+                .orElse(false);
     }
 
     public boolean existsUserCurrentMeeting(Long userId) {
@@ -75,10 +75,10 @@ public class MeetingParticipantStateRepository {
         return redisOperator.containsKey(meetingUserKey);
     }
 
-    public Long findUserCurrentMeetingId(Long userId) {
+    public Optional<Long> findUserCurrentMeetingId(Long userId) {
         String userCurrentMeetingKey = getUserCurrentMeetingKey(userId);
         String value = redisOperator.get(userCurrentMeetingKey);
-        return Long.parseLong(value);
+        return Optional.ofNullable(value).map(Long::parseLong);
     }
 
     public String getMeetingParticipantInfo(Long meetingId, Long userId, String field) {
@@ -110,11 +110,7 @@ public class MeetingParticipantStateRepository {
 
     public int getMeetingParticipantCount(Long meetingId) {
         String meetingParticipantCountKey = getMeetingParticipantCountKey(meetingId);
-        Object countValue = redisOperator.get(meetingParticipantCountKey);
-        if (countValue == null) {
-            return 0;
-        }
-        return Integer.parseInt(countValue.toString());
+        return Integer.parseInt(redisOperator.get(meetingParticipantCountKey));
     }
 
     // 회의의 참가자 목록
@@ -161,11 +157,14 @@ public class MeetingParticipantStateRepository {
         redisOperator.lRemove(meetingParticipantsKey, String.valueOf(userId));
     }
 
-    public void deleteMeetingParticipantsInBatch(Long meetingId) {
-        String meetingParticipantsKey = getMeetingParticipantsKey(meetingId);
+    public void deleteMeetingParticipantCount(Long meetingId) {
         String meetingParticipantCountKey = getMeetingParticipantCountKey(meetingId);
-        redisOperator.delete(meetingParticipantsKey);
         redisOperator.delete(meetingParticipantCountKey);
+    }
+
+    public void deleteMeetingParticipants(Long meetingId) {
+        String meetingParticipantsKey = getMeetingParticipantsKey(meetingId);
+        redisOperator.delete(meetingParticipantsKey);
     }
 }
 

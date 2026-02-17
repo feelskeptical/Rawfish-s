@@ -1,9 +1,10 @@
-package com.ssafy.rawfishs.presentation.websocket.meeting.handler;
+package com.ssafy.rawfishs.presentation.websocket.meeting.handler.queue;
 
 import com.ssafy.rawfishs.application.meeting.service.MeetingQueueService;
 import com.ssafy.rawfishs.presentation.websocket.meeting.dto.MeetingDto;
 import com.ssafy.rawfishs.presentation.websocket.meeting.dto.MeetingEventType;
 import com.ssafy.rawfishs.common.auth.util.SecurityUtil;
+import com.ssafy.rawfishs.presentation.websocket.meeting.handler.MeetingEventHandler;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
@@ -13,7 +14,7 @@ import static com.ssafy.rawfishs.presentation.websocket.meeting.dto.MeetingEvent
 
 @RequiredArgsConstructor
 @Component
-public class QueueRemoveHandler implements MeetingEventHandler{
+public class QueueRemoveHandler implements MeetingEventHandler {
     private final MeetingQueueService meetingQueueService;
 
     @Override

@@ -76,12 +76,8 @@ public class RedisOperator {
         return redisTemplate.opsForZSet().score(key, value) != null;
     }
 
-    public void zRemove(String key, Object value) {
+    public void zRemove(String key, String value) {
         redisTemplate.opsForZSet().remove(key, value);
-    }
-
-    public Double zScore(String key, Object value) {
-        return redisTemplate.opsForZSet().score(key, String.valueOf(value));
     }
 
     public Set<ZSetOperations.TypedTuple<String>> zRangeWithScores(String key, long start, long end) {

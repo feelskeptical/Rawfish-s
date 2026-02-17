@@ -1,9 +1,10 @@
-package com.ssafy.rawfishs.presentation.websocket.meeting.handler;
+package com.ssafy.rawfishs.presentation.websocket.meeting.controller;
 
 import com.ssafy.rawfishs.common.response.error.ErrorType;
 import com.ssafy.rawfishs.presentation.websocket.exception.WebSocketException;
 import com.ssafy.rawfishs.presentation.websocket.meeting.dto.MeetingDto;
 import com.ssafy.rawfishs.presentation.websocket.meeting.dto.MeetingEventType;
+import com.ssafy.rawfishs.presentation.websocket.meeting.handler.MeetingEventHandler;
 import org.springframework.stereotype.Component;
 
 import java.security.Principal;

@@ -1,8 +1,9 @@
-package com.ssafy.rawfishs.presentation.websocket.meeting.handler;
+package com.ssafy.rawfishs.presentation.websocket.meeting.handler.stt;
 
 import com.ssafy.rawfishs.application.meeting.service.MeetingSttService;
 import com.ssafy.rawfishs.presentation.websocket.meeting.dto.MeetingDto;
 import com.ssafy.rawfishs.presentation.websocket.meeting.dto.MeetingEventType;
+import com.ssafy.rawfishs.presentation.websocket.meeting.handler.MeetingEventHandler;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
@@ -12,7 +13,7 @@ import static com.ssafy.rawfishs.presentation.websocket.meeting.dto.MeetingEvent
 
 @RequiredArgsConstructor
 @Component
-public class SttSyncHandler implements MeetingEventHandler{
+public class SttSyncHandler implements MeetingEventHandler {
     private final MeetingSttService meetingSttService;
 
     @Override

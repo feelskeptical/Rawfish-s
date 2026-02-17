@@ -1,11 +1,13 @@
 package com.ssafy.rawfishs.application.agenda.service;
 
 import com.ssafy.rawfishs.application.agenda.dto.*;
+import com.ssafy.rawfishs.application.meeting.dto.MeetingInfoDto;
 import com.ssafy.rawfishs.common.exception.BusinessException;
 import com.ssafy.rawfishs.common.response.error.ErrorType;
 import com.ssafy.rawfishs.domain.agenda.model.AgendaState;
-import com.ssafy.rawfishs.domain.agenda.repository.AgendaRepository;
 import com.ssafy.rawfishs.domain.agenda.repository.AgendaStateRepository;
+import com.ssafy.rawfishs.domain.meeting.entity.Meeting;
+import com.ssafy.rawfishs.domain.meeting.repository.MeetingRepository;
 import com.ssafy.rawfishs.domain.meetingparticipant.repository.MeetingParticipantRepository;
 import com.ssafy.rawfishs.infrastructure.redis.pubsub.service.RedisPubSubService;
 import com.ssafy.rawfishs.presentation.websocket.meeting.dto.MeetingDto;
@@ -16,6 +18,7 @@ import org.springframework.messaging.simp.SimpMessageSendingOperations;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.LocalDateTime;
 import java.util.List;
 
 import static com.ssafy.rawfishs.presentation.websocket.constants.WebSocketConstants.MEETING_PRIVATE_CHANNEL;
@@ -26,8 +29,8 @@ import static com.ssafy.rawfishs.presentation.websocket.constants.WebSocketConst
 @Service
 public class AgendaService {
     public static final int FIRST_SORT_ORDER = 1;
+    private final MeetingRepository meetingRepository;
     private final AgendaStateRepository agendaStateRepository;
-    private final AgendaRepository agendaRepository;
     private final MeetingParticipantRepository meetingParticipantRepository;
     private final RedisPubSubService pubSubService;
     private final JsonConverter jsonConverter;
@@ -35,12 +38,7 @@ public class AgendaService {
 
     public void syncAgenda(MeetingDto.Request request, Long meetingId, String name) {
         // 현재 아젠다 상태 조회
-        List<AgendaState> agendaStates = agendaStateRepository.findAll(meetingId);
-
-        // 응답 생성
-        List<AgendasDto.AgendaDto> agendaDtos = agendaStates.stream()
-                .map(AgendasDto.AgendaDto::from)
-                .toList();
+        List<AgendasDto.AgendaDto> agendaDtos = getAllAgendas(meetingId);
 
         AgendasDto.Response payload = AgendasDto.Response.of(agendaDtos);
         MeetingDto.Response response = MeetingDto.Response.of(request.eventType(), payload);
@@ -59,12 +57,7 @@ public class AgendaService {
         agendaStateRepository.saveAgenda(meetingId, agendaId, requestPayload.toAgendaState(agendaId));
 
         // 현재 아젠다 상태 조회
-        List<AgendaState> agendaStates = agendaStateRepository.findAll(meetingId);
-
-        // 응답 생성
-        List<AgendasDto.AgendaDto> agendaDtos = agendaStates.stream()
-                .map(AgendasDto.AgendaDto::from)
-                .toList();
+        List<AgendasDto.AgendaDto> agendaDtos = getAllAgendas(meetingId);
 
         AgendasDto.Response responsePayload = AgendasDto.Response.of(agendaDtos);
         MeetingDto.Response response = MeetingDto.Response.of(request.eventType(), responsePayload);
@@ -80,12 +73,7 @@ public class AgendaService {
         agendaStateRepository.updateAgenda(meetingId, requestPayload.agendaId(), requestPayload.title(), requestPayload.estimatedMinutes());
 
         // 현재 아젠다 상태 조회
-        List<AgendaState> agendaStates = agendaStateRepository.findAll(meetingId);
-
-        // 응답 생성
-        List<AgendasDto.AgendaDto> agendaDtos = agendaStates.stream()
-                .map(AgendasDto.AgendaDto::from)
-                .toList();
+        List<AgendasDto.AgendaDto> agendaDtos = getAllAgendas(meetingId);
 
         AgendasDto.Response responsePayload = AgendasDto.Response.of(agendaDtos);
         MeetingDto.Response response = MeetingDto.Response.of(request.eventType(), responsePayload);
@@ -104,12 +92,7 @@ public class AgendaService {
         agendaStateRepository.deleteAgenda(meetingId, requestPayload.agendaId());
 
         // 현재 아젠다 상태 조회
-        List<AgendaState> agendaStates = agendaStateRepository.findAll(meetingId);
-
-        // 응답 생성
-        List<AgendasDto.AgendaDto> agendaDtos = agendaStates.stream()
-                .map(AgendasDto.AgendaDto::from)
-                .toList();
+        List<AgendasDto.AgendaDto> agendaDtos = getAllAgendas(meetingId);
 
         AgendasDto.Response responsePayload = AgendasDto.Response.of(agendaDtos);
         MeetingDto.Response response = MeetingDto.Response.of(request.eventType(), responsePayload);
@@ -118,24 +101,54 @@ public class AgendaService {
         pubSubService.publish(MEETING_PUBLIC_CHANNEL + meetingId, jsonConverter.serialize(response));
     }
 
+    public List<AgendasDto.AgendaDto> getAllAgendas(Long meetingId) {
+        List<AgendaState> agendaStates = agendaStateRepository.findAll(meetingId);
+
+        return agendaStates.stream()
+                .map(AgendasDto.AgendaDto::from)
+                .toList();
+    }
+
+    public MeetingInfoDto.AgendaSchedule calculateAgendaSchedule(Meeting meeting) {
+        List<AgendaState> agendaStates = agendaStateRepository.findAll(meeting.getId());
+
+        LocalDateTime startDateTime = meeting.getCreatedAt();
+
+        int totalEstimatedMinutes = agendaStates.stream()
+                .mapToInt(AgendaState::estimatedMinutes)
+                .sum();
+
+        LocalDateTime estimatedEndDateTime = startDateTime.plusMinutes(totalEstimatedMinutes);
+
+        return MeetingInfoDto.AgendaSchedule.of(startDateTime, estimatedEndDateTime, estimatedEndDateTime);
+    }
+
+    public void cleanupAgenda(Long meetingId) {
+        List<AgendaState> agendaStates = agendaStateRepository.findAll(meetingId);
+
+        agendaStateRepository.deleteMeetingAgendaSequence(meetingId);
+        agendaStateRepository.deleteAgendas(meetingId);
+        agendaStateRepository.deleteCurrentAgenda(meetingId);
+        agendaStateRepository.deleteOffAgenda(meetingId);
+
+        agendaStates.forEach(agendaState ->
+                agendaStateRepository.deleteAgenda(meetingId, agendaState.id())
+        );
+    }
+
     public void checkAgenda(MeetingDto.Request request, Long meetingId) {
         CheckAgendaDto.Request requestPayload = jsonConverter.deserialize(request.payload(), CheckAgendaDto.Request.class);
 
         // 아젠다 체크 상태 수정
         agendaStateRepository.updateAgendaCheck(meetingId, requestPayload.agendaId(), requestPayload.isChecked());
 
-        // 현재 아젠다 상태 조회
-        List<AgendaState> agendaStates = agendaStateRepository.findAll(meetingId);
-
-        // 현재 아젠다 등록
+        // 현재 아젠다로 등록
         if (requestPayload.isChecked()) { // 체크한 경우
             updateCurrentAgenda(meetingId, requestPayload.agendaId());
         }
 
         // 응답 생성
-        List<AgendasDto.AgendaDto> agendaDtos = agendaStates.stream()
-                .map(AgendasDto.AgendaDto::from)
-                .toList();
+        List<AgendasDto.AgendaDto> agendaDtos = getAllAgendas(meetingId);
 
         AgendasDto.Response responsePayload = AgendasDto.Response.of(agendaDtos);
         MeetingDto.Response response = MeetingDto.Response.of(request.eventType(), responsePayload);
@@ -161,12 +174,14 @@ public class AgendaService {
             throw new BusinessException(ErrorType.MEETING_ACCESS_DENIED);
         }
 
-        List<AgendasDto.AgendaDto> agendas = agendaRepository.findAllByMeetingId(meetingId)
-                .stream()
+        Meeting meeting = meetingRepository.findById(meetingId)
+                .orElseThrow(() -> new BusinessException(ErrorType.MEETING_NOT_FOUND));
+
+        List<AgendasDto.AgendaDto> agendaDtos = meeting.getAgendas().stream()
                 .map(AgendasDto.AgendaDto::from)
                 .toList();
 
-        return AgendasDto.Response.of(agendas);
+        return AgendasDto.Response.of(agendaDtos);
     }
 
     private void updateCurrentAgenda(Long meetingId, Long agendaId) {
