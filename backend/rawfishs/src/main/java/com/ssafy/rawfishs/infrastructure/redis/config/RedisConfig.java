@@ -1,7 +1,6 @@
 package com.ssafy.rawfishs.infrastructure.redis.config;
 
 import lombok.RequiredArgsConstructor;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.data.redis.autoconfigure.DataRedisProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -18,9 +17,6 @@ import org.springframework.util.StringUtils;
 @RequiredArgsConstructor
 @Configuration
 public class RedisConfig {
-    @Value("${spring.data.redis.url}")
-    private String url;
-
     private final DataRedisProperties redisProperties;
 
     // 기본 연결 객체
