@@ -1,21 +1,28 @@
 spring:
   datasource:
     driver-class-name: com.mysql.cj.jdbc.Driver
-    url: jdbc:mysql://${DATABASE_HOST:localhost}:${DATABASE_PORT:3306}/${DATABASE_NAME:rawfishs}
+    url: jdbc:mysql://${DATABASE_HOST:localhost}:${DATABASE_PORT:3306}/${DATABASE_NAME:rawfishs}?rewriteBatchedStatements=true
     username: ${DATABASE_USER:root}
     password: ${DATABASE_PASSWORD:1234}
 
   jpa:
     hibernate:
       ddl-auto: update
-    show-sql: true
+#    show-sql: true
     open-in-view: false
 
   data:
     redis:
-      url: ${REDIS_URL:}
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+      password: ${REDIS_PASSWORD:}
       ssl:
         enabled: ${REDIS_SSL_ENABLED:false}
+
+logging:
+  level:
+    org.springframework: info
+    com.mysql.cj: trace # bulk insert 모니터링용
 
 jwt:
   secret: ${JWT_SECRET_KEY:}

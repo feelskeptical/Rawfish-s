@@ -28,6 +28,7 @@ dependencies {
 	// web
 	implementation 'org.springframework.boot:spring-boot-starter-validation'
 	implementation 'org.springframework.boot:spring-boot-starter-webmvc'
+	implementation 'org.springframework.boot:spring-boot-starter-restclient'
 
 	// lombok
 	compileOnly 'org.projectlombok:lombok'
@@ -79,7 +80,18 @@ dependencies {
 	testImplementation 'org.springframework.boot:spring-boot-starter-validation-test'
 	testImplementation 'org.springframework.boot:spring-boot-starter-webmvc-test'
 	testImplementation 'org.springframework.boot:spring-boot-starter-websocket-test'
+	testImplementation 'org.springframework.boot:spring-boot-testcontainers'
 	testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+
+	// testcontainers
+	testImplementation "org.testcontainers:testcontainers:2.0.2"
+	testImplementation "org.testcontainers:testcontainers-junit-jupiter:2.0.2"
+	testImplementation "org.testcontainers:testcontainers-mysql:2.0.2"
+	testImplementation("com.redis:testcontainers-redis:2.2.2")
+
+	// lombok(test)
+	testCompileOnly 'org.projectlombok:lombok'
+	testAnnotationProcessor 'org.projectlombok:lombok'
 }
 
 tasks.named('test') {

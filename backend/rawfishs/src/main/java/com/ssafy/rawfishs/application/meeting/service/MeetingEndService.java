@@ -79,7 +79,7 @@ public class MeetingEndService {
         meetingSttRepository.deleteMeetingSttHistory(meeting.getId());
 
         // 7. 참석자 저장 및 삭제
-        meetingParticipantService.saveMeetingParticipants(meeting);
+        meetingParticipantService.saveMeetingParticipantsImproved(meeting);
         meetingParticipantService.cleanupParticipantStates(meetingId);
 
         // 8. redis stream 구독 해제

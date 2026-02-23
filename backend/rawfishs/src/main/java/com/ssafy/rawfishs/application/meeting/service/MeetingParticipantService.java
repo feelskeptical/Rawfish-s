@@ -22,12 +22,21 @@ import com.ssafy.rawfishs.infrastructure.redis.pubsub.service.RedisPubSubService
 import com.ssafy.rawfishs.presentation.websocket.exception.WebSocketException;
 import com.ssafy.rawfishs.presentation.websocket.meeting.dto.MeetingDto;
 import lombok.RequiredArgsConstructor;
+import org.springframework.jdbc.core.BatchPreparedStatementSetter;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.messaging.simp.SimpMessageSendingOperations;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.sql.PreparedStatement;
+import java.sql.SQLException;
+import java.sql.Timestamp;
+import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 
 import static com.ssafy.rawfishs.domain.meetingparticipant.type.ParticipantType.HOST;
 import static com.ssafy.rawfishs.domain.user.type.UserType.USER;
@@ -37,6 +46,11 @@ import static com.ssafy.rawfishs.presentation.websocket.constants.WebSocketConst
 @RequiredArgsConstructor
 @Service
 public class MeetingParticipantService {
+    private static final String SQL = """
+            insert into meeting_participant(nickname, participant_type, user_id, meeting_id, created_at, modified_at)
+            values(?,?,?,?,?,?)
+            """;
+
     private final MeetingParticipantStateRepository meetingParticipantStateRepository;
     private final MeetingRepository meetingRepository;
     private final MeetingQueueService meetingQueueService;
@@ -48,6 +62,7 @@ public class MeetingParticipantService {
     private final SimpMessageSendingOperations messageTemplate;
     private final RedisPubSubService pubSubService;
     private final JsonConverter jsonConverter;
+    private final JdbcTemplate jdbcTemplate;
 
     public void syncMeetingParticipants(Long meetingId, MeetingDto.Request request, String username) {
         List<MeetingParticipantsDto.ParticipantInfo> participantInfos = getAllMeetingParticipants(meetingId);
@@ -74,7 +89,7 @@ public class MeetingParticipantService {
     public MeetingJoinDto.JoinResponse joinMeeting(String joinCode, MeetingJoinDto.Request request, Long userId, boolean isGuest) {
         Meeting meeting = getActiveMeetingByJoinCode(joinCode);
 
-        Long joinUserId = isGuest ? generateGuestUserId(meeting.getId()): userId;
+        Long joinUserId = isGuest ? generateGuestUserId(meeting.getId()) : userId;
 
         MeetingParticipantState participant = isGuest ?
                 MeetingParticipantState.createGuestParticipant(joinUserId, request.nickname())
@@ -158,6 +173,32 @@ public class MeetingParticipantService {
         meetingParticipantRepository.saveAll(participants);
     }
 
+    @Transactional
+    public void saveMeetingParticipantsImproved(Meeting meeting) {
+        List<MeetingParticipantState> states = meetingParticipantStateRepository.findAll(meeting.getId());
+
+        List<MeetingParticipant> meetingParticipants = getMeetingParticipants(meeting, states);
+
+        jdbcTemplate.batchUpdate(SQL,
+                new BatchPreparedStatementSetter() {
+                    @Override
+                    public void setValues(PreparedStatement ps, int i) throws SQLException {
+                        MeetingParticipant meetingParticipant = meetingParticipants.get(i);
+                        ps.setString(1, meetingParticipant.getNickname());
+                        ps.setString(2, meetingParticipant.getParticipantType().name());
+                        ps.setLong(3, meetingParticipant.getUser().getId());
+                        ps.setLong(4, meetingParticipant.getMeeting().getId());
+                        ps.setTimestamp(5, Timestamp.valueOf(LocalDateTime.now()));
+                        ps.setTimestamp(6, Timestamp.valueOf(LocalDateTime.now()));
+                    }
+
+                    @Override
+                    public int getBatchSize() {
+                        return meetingParticipants.size();
+                    }
+                });
+    }
+
     /**
      * Redis 참가자 상태 전체 정리
      */
@@ -199,5 +240,41 @@ public class MeetingParticipantService {
         } while (meetingParticipantStateRepository.existsMeetingUser(guestId, meetingId));
 
         return guestId;
+    }
+
+    private List<MeetingParticipant> getMeetingParticipants(Meeting meeting, List<MeetingParticipantState> states) {
+        Map<Long, MeetingParticipantState> userParticipantMap = getUserParticipantMap(states);
+
+        List<User> users = userRepository.findAllById(userParticipantMap.keySet());
+
+        Map<Long, User> userMap = getUserMap(users);
+
+        return getMeetingParticipantList(meeting, userParticipantMap, userMap);
+    }
+
+    private static List<MeetingParticipant> getMeetingParticipantList(Meeting meeting, Map<Long, MeetingParticipantState> userParticipantMap, Map<Long, User> userMap) {
+        return userParticipantMap.values().stream()
+                .map(userParticipant -> {
+                    User user = userMap.get(userParticipant.userId());
+                    return userParticipant.toEntity(user, meeting);
+                })
+                .toList();
+    }
+
+    private static Map<Long, User> getUserMap(List<User> users) {
+        return users.stream()
+                .collect(Collectors.toMap(
+                        User::getId,
+                        Function.identity()
+                ));
+    }
+
+    private static Map<Long, MeetingParticipantState> getUserParticipantMap(List<MeetingParticipantState> states) {
+        return states.stream()
+                .filter(state -> USER == state.userType())
+                .collect(Collectors.toMap(
+                        MeetingParticipantState::userId,
+                        Function.identity()
+                ));
     }
 }
